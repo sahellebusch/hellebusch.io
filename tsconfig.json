@@ -9,13 +9,7 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "noEmit": true,
-    "types": [
-      "node",
-      "vite/client"
-    ]
+    "types": ["node", "vite/client"]
   },
-  "include": [
-    "apps",
-    "packages"
-  ]
+  "include": ["apps", "packages"]
 }

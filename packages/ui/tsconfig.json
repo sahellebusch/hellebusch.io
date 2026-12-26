@@ -2,12 +2,8 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@house/ui/*": [
-        "./src/*"
-      ],
-      "@/*": [
-        "./src/*"
-      ]
+      "@house/ui/*": ["./src/*"],
+      "@/*": ["./src/*"]
     }
   }
 }
