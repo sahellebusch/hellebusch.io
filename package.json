@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "concurrently \"tsx apps/api/src/main.ts\" \"vite apps/web\"",
     "build": "npm run typecheck && vite build apps/web",
+    "start": "tsx apps/api/src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test apps/api/test/*.test.ts",
     "lint": "prettier --check apps packages",

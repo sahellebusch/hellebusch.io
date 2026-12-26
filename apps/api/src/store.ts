@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ORPCError } from "@orpc/nest";
 import { settings, type Settings } from "@house/contract";
 
@@ -13,6 +14,17 @@ type Username = (typeof household)[number]["username"];
 export function localStore() {
   mkdirSync(".household", { recursive: true, mode: 0o700 });
   return new Store(".household/settings.sqlite");
+}
+
+export function hostedStore() {
+  const dir =
+    process.env.DATA_DIR ||
+    process.env.RAILWAY_VOLUME_MOUNT_PATH ||
+    ".household";
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, "settings.sqlite");
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  return new Store(path);
 }
 
 export class Store {

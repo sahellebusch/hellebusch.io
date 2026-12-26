@@ -25,6 +25,96 @@ function Gate() {
       <h1>Welcome home</h1>
       {vm.checking ? (
         <p>Checking your session…</p>
+      ) : vm.needsSetup ? (
+        <form
+          method="post"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const sean = String(form.get("sean"));
+            const kelly = String(form.get("kelly"));
+            if (
+              sean !== String(form.get("seanConfirm")) ||
+              kelly !== String(form.get("kellyConfirm"))
+            ) {
+              return;
+            }
+            void vm.configure({
+              setupToken: String(form.get("setupToken")),
+              sean,
+              kelly,
+            });
+          }}
+        >
+          <p>Set the two household passwords. This happens once.</p>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="setupToken">Setup token</FieldLabel>
+              <Input
+                name="setupToken"
+                id="setupToken"
+                type="password"
+                autoComplete="off"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="sean">Sean password</FieldLabel>
+              <Input
+                name="sean"
+                id="sean"
+                type="password"
+                minLength={15}
+                maxLength={256}
+                autoComplete="new-password"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="seanConfirm">
+                Confirm Sean password
+              </FieldLabel>
+              <Input
+                name="seanConfirm"
+                id="seanConfirm"
+                type="password"
+                minLength={15}
+                maxLength={256}
+                autoComplete="new-password"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="kelly">Kelly password</FieldLabel>
+              <Input
+                name="kelly"
+                id="kelly"
+                type="password"
+                minLength={15}
+                maxLength={256}
+                autoComplete="new-password"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="kellyConfirm">
+                Confirm Kelly password
+              </FieldLabel>
+              <Input
+                name="kellyConfirm"
+                id="kellyConfirm"
+                type="password"
+                minLength={15}
+                maxLength={256}
+                autoComplete="new-password"
+                required
+              />
+            </Field>
+            <Button size="lg" type="submit" disabled={vm.busy}>
+              {vm.busy ? "Saving…" : "Save passwords"}
+            </Button>
+          </FieldGroup>
+        </form>
       ) : (
         <form
           method="post"

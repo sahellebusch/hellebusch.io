@@ -11,7 +11,11 @@ Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run 
 
 Setup stores only salted scrypt hashes in `.household/settings.sqlite`. It preserves existing settings for the same two seats, creates any missing seat and refuses to overwrite existing passwords. The old demo database is not used. Changing a display name in chat does not change a username.
 
-Both servers bind to loopback. Use localhost in a browser that supports Secure cookies on localhost. The Nest server runs on port 3000 behind Vite. The ignored `.household/` directory holds local SQLite data; keep it private. This is a local slice, not a production deployment. PostgreSQL, hosted TLS/origin configuration, persistent distributed sessions, an installable PWA and Web Push are out of scope.
+Both servers bind to loopback. Use localhost in a browser that supports Secure cookies on localhost. The Nest server runs on port 3000 behind Vite. The ignored `.household/` directory holds local SQLite data; keep it private.
+
+## Hosted setup
+
+On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Open the site once, enter that token, and choose the two household passwords. Do not put passwords or the setup token in the repository. Chat still needs a reachable Ollama-compatible model at `OLLAMA_BASE_URL`; settings pages work without it. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice.
 
 ## Try chat
 

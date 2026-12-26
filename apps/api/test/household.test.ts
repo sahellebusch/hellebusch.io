@@ -42,6 +42,68 @@ async function provision(store: Store) {
   return { sean, kelly };
 }
 
+test("hosted setup needs the setup token and then refuses a second run", async (t) => {
+  const previous = process.env.SETUP_TOKEN;
+  process.env.SETUP_TOKEN = randomUUID();
+  t.after(() => {
+    if (previous === undefined) delete process.env.SETUP_TOKEN;
+    else process.env.SETUP_TOKEN = previous;
+  });
+  const store = new Store(":memory:");
+  const app = await createApp(store);
+  await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const post = request(await app.getUrl());
+  assert.equal((await post("identity.setupStatus")).body.ready, false);
+  const sean = `sean-${randomUUID()}-password`;
+  const kelly = `kelly-${randomUUID()}-password`;
+  assert.equal(
+    (
+      await post("identity.setup", {
+        setupToken: "wrong-token",
+        sean,
+        kelly,
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await post("identity.setup", {
+        setupToken: process.env.SETUP_TOKEN,
+        sean,
+        kelly: sean,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post("identity.setup", {
+        setupToken: process.env.SETUP_TOKEN,
+        sean,
+        kelly,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await post("identity.setupStatus")).body.ready, true);
+  assert.equal(
+    (
+      await post("identity.setup", {
+        setupToken: process.env.SETUP_TOKEN,
+        sean,
+        kelly,
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (await post("identity.login", { username: "sean", password: sean })).status,
+    200,
+  );
+});
+
 test("only the two preconfigured logins are accepted; signup and external sign-in are absent", async (t) => {
   const store = new Store(":memory:");
   assert.equal(store.ready, false);

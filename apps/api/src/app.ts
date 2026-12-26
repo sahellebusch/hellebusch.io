@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { Controller, Inject, Module, Req, Res } from "@nestjs/common";
+import { Controller, Get, Inject, Module, Req, Res } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { Implement, implement, ORPCModule } from "@orpc/nest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
@@ -28,6 +28,8 @@ class HouseholdController {
       login: api.login.handler(({ input }) =>
         this.access.login(req, res, input),
       ),
+      setupStatus: api.setupStatus.handler(() => this.access.setupStatus()),
+      setup: api.setup.handler(({ input }) => this.access.setup(input)),
       me: api.me.handler(() => ({ sessionKey: session.key })),
       logout: api.logout.handler(() => this.access.logout(req, res)),
       getSettings: api.getSettings.handler(() =>
@@ -55,17 +57,25 @@ class HouseholdController {
   }
 }
 
+@Controller()
+class HealthController {
+  @Get("/health")
+  health() {
+    return { ok: true };
+  }
+}
+
 export function localModel() {
   return createOpenAICompatible({
     name: "ollama",
-    baseURL: "http://127.0.0.1:11434/v1",
+    baseURL: process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434/v1",
   })(process.env.OLLAMA_MODEL || "qwen3:4b-instruct");
 }
 
 export function createApp(store: Store, model: LanguageModelV4 = localModel()) {
   @Module({
     imports: [ORPCModule.forRoot({})],
-    controllers: [HouseholdController],
+    controllers: [HouseholdController, HealthController],
     providers: [
       { provide: Store, useValue: store },
       { provide: CHAT_MODEL, useValue: model },

@@ -19,11 +19,17 @@ export const headings = {
 };
 
 export function useIdentity() {
+  const setup = useQuery({
+    queryKey: ["setup"],
+    queryFn: () => identity.setupStatus({}),
+    retry: false,
+  });
   const session = useQuery({
     queryKey: ["session"],
     queryFn: () => identity.me({}),
     retry: false,
     refetchInterval: 60_000,
+    enabled: setup.data?.ready === true,
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,11 +48,33 @@ export function useIdentity() {
       setBusy(false);
     }
   }
+  async function configure(input: {
+    setupToken: string;
+    sean: string;
+    kelly: string;
+  }) {
+    setBusy(true);
+    setError("");
+    try {
+      await identity.setup(input);
+      location.replace("/");
+    } catch (e) {
+      if (e instanceof ORPCError && e.status === 429)
+        setError("Too many attempts. Try again in a minute.");
+      else if (e instanceof ORPCError && e.status === 400)
+        setError("Use two different passwords of 15–256 characters.");
+      else setError("Setup was refused. Check the setup token and try again.");
+      setBusy(false);
+    }
+  }
   return {
     sessionKey: session.isSuccess ? session.data.sessionKey : undefined,
-    checking: session.isPending,
+    checking:
+      setup.isPending || (setup.data?.ready === true && session.isPending),
+    needsSetup: setup.data?.ready === false,
     busy,
     login,
+    configure,
     error,
   };
 }

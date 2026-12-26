@@ -165,9 +165,20 @@ const login = z.strictObject({
   password: z.string().min(1).max(256),
 });
 export type Login = z.infer<typeof login>;
+const setupPassword = z.string().min(15).max(256);
+const setup = z.strictObject({
+  setupToken: z.string().min(1).max(256),
+  sean: setupPassword,
+  kelly: setupPassword,
+});
+export type Setup = z.infer<typeof setup>;
 export const contract = {
   ...operations,
   login: post("identity.login").input(login).output(member),
+  setupStatus: post("identity.setupStatus")
+    .input(empty)
+    .output(z.strictObject({ ready: z.boolean() })),
+  setup: post("identity.setup").input(setup).output(empty),
   me: post("identity.me").input(empty).output(member),
   logout: post("identity.logout").input(empty).output(empty),
   send: post("chat.send")
