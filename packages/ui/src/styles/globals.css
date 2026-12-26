@@ -1,0 +1,61 @@
+@import "@fontsource-variable/inter/latin.css";
+@import "@fontsource-variable/lora/latin.css";
+@import "tailwindcss";
+@source "../components";
+@source "../../../../apps/web/src";
+
+:root {
+  --charcoal: #3f4238;
+  --olive: #6b705c;
+  --sage: #a5a58d;
+  --ash: #b7b7a4;
+  --oak: #d4c7b0;
+  --taupe: #b98b73;
+  --cream: #f5f0e8;
+  --surface: #faf8f5;
+  --ink: #2c2a26;
+  --clay: #914d37;
+  --line: color-mix(in srgb, var(--ash) 48%, transparent);
+  --wash: color-mix(in srgb, var(--sage) 21%, var(--surface));
+  color: var(--ink);
+  background: var(--surface);
+}
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-primary: var(--olive);
+  --color-primary-foreground: var(--surface);
+  --color-secondary: var(--cream);
+  --color-secondary-foreground: var(--charcoal);
+  --color-accent: var(--wash);
+  --color-accent-foreground: var(--ink);
+  --color-muted: var(--cream);
+  --color-muted-foreground: var(--olive);
+  --color-destructive: var(--clay);
+  --color-border: var(--line);
+  --color-input: var(--ash);
+  --color-ring: var(--olive);
+  --font-sans: "Inter Variable", sans-serif;
+  --font-serif: "Lora Variable", serif;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--olive);
+    outline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "hellebusch",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.24"
+  },
+  "scripts": {
+    "dev": "concurrently \"tsx watch apps/api/src/main.ts\" \"vite apps/web\"",
+    "build": "npm run typecheck && vite build apps/web",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test apps/api/test/*.test.ts",
+    "lint": "prettier --check apps packages",
+    "setup": "tsx apps/api/src/setup.ts"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "tsx": "4.23.16",
+    "concurrently": "10.1.0",
+    "prettier": "3.10.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/express": "5.0.6",
+    "@types/node": "^22"
+  }
+}
