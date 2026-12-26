@@ -4,7 +4,7 @@ A local settings workspace for two people. Chat can read or propose changes to n
 
 ## Run locally
 
-Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run `npm ci`, then choose one mode:
+Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run `npm ci`. For chat, install [Ollama](https://ollama.com/), start it with `OLLAMA_NO_CLOUD=1 ollama serve`, and run `ollama pull qwen3:4b-instruct` in another terminal (about 2.5 GB). Keep the local server running. You can override the default with `OLLAMA_MODEL` set to another locally installed tool-capable model. No paid API key is needed. Choose one login mode:
 
 - **Google sign-in:** create a Google OAuth **Web application** client. Add `http://localhost:5173` as an authorized JavaScript origin and, if the consent screen is in testing, add only the two approved household accounts as test users. Run `GOOGLE_CLIENT_ID=<web-client-id> npm run dev` with your actual ID. The Google Identity Services button uses a popup and ID token, not an authorization-code exchange; no client secret or callback URL is needed. Open **http://localhost:5173** (not the numeric IP).
 - **Synthetic demo:** with no Google client configured, run `npm run setup` once. Save the two generated test passwords locally; only scrypt hashes are stored. Run `npm run demo` and sign in with one of the synthetic accounts. Demo mode requires the explicit flag, is disabled in production, and has separate storage. `npm run dev` never falls back to demo access.
@@ -13,7 +13,7 @@ Both servers bind to loopback. Use localhost in a browser that supports Secure c
 
 ## Try chat
 
-Use one request per message. Select **Prompt ideas** to start with an editable example. Confirm or cancel a preview before asking for another change.
+Use one request per message. Select **Prompt ideas** to start with an editable example. When setting a calendar boundary, include the exact date as `YYYY-MM-DD`; the tool can only use dates included in the message. Confirm or cancel a preview before asking for another change.
 
 - `Show my settings`
 - `Schedule Morning on Mon, Wed, Fri at 8 am and 5 pm`
@@ -24,7 +24,9 @@ Use one request per message. Select **Prompt ideas** to start with an editable e
 - `Turn on missed dose reminders`, `Turn off cycle ending reminders`, `Turn on all reminders`
 - `Call me Avery`, `Set my time zone to America/Denver`, `Use a 24-hour clock`
 
-The default Vercel AI SDK provider is a deterministic local command grammar, **not** a general language model. No paid key or inference network call is needed. Optionally set `OLLAMA_MODEL` to an installed, tool-capable **local** model name; only use a trusted local runtime without cloud forwarding. The API then sends the current request and tool schemas to `127.0.0.1:11434/v1`. No previous chat, member identity, saved settings or tool results are fed back to the model. Do not enter account secrets in chat. The app only displays server-crafted replies and validated tool outputs.
+These are examples, not a command syntax. A Vercel AI SDK `ToolLoopAgent` sends the current message and tool schemas to Ollama at `127.0.0.1:11434/v1`. The language model chooses tools and supplies arguments. The SDK can retry a malformed tool call once, then stops after a successful tool result or a service refusal. No previous chat, member identity, saved settings or successful tool results are fed back to the model. Use only a trusted local runtime without cloud forwarding. Do not enter account secrets in chat.
+
+Review the proposed fields carefully: a model can misunderstand a request. The app displays server-crafted replies and validated results, never generated advice. If the model is unavailable there is no parser fallback; confirmed data is unaffected and the settings pages still work.
 
 ## Boundaries
 
@@ -35,4 +37,4 @@ The default Vercel AI SDK provider is a deterministic local command grammar, **n
 
 ## Checks
 
-`npm test` runs Node tests with synthetic users, in-memory SQLite and the offline SDK provider. They exercise the Google gate, isolation, input validation, tool discovery, preview/confirmation, cancellation, stale writes, replay and logout over real Nest HTTP routes. `npm run build` type-checks the workspaces and builds the Vite client. `npm run lint` checks formatting.
+`npm test` runs Node tests with synthetic users and in-memory SQLite. Only model inference is replaced by `MockLanguageModelV4` from `ai/test`; no model download is needed for tests. They exercise the Google gate, isolation, input validation, tool discovery, SDK correction loop, preview/confirmation, cancellation, stale writes, replay and logout over real Nest HTTP routes. `npm run build` type-checks the workspaces and builds the Vite client. `npm run lint` checks formatting.

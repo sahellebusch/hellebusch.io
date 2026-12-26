@@ -47,17 +47,34 @@ const cycleFields = z.strictObject({
     .array(z.iso.time({ precision: -1 }))
     .min(1)
     .max(8)
-    .refine(unique),
-  pattern: z.union([
-    z.literal("daily"),
-    z.strictObject({ every: days }),
-    z.strictObject({
-      days: z.array(z.enum(weekdays)).min(1).max(7).refine(unique),
-    }),
-  ]),
-  start: z.iso.date(),
-  end: z.iso.date().nullable(),
-  window: z.strictObject({ on: days, off: days }).nullable(),
+    .refine(unique)
+    .describe(
+      "All local clock times as HH:mm. For a time change, set only name and times.",
+    ),
+  pattern: z
+    .union([
+      z.literal("daily"),
+      z.strictObject({ every: days }),
+      z.strictObject({
+        days: z.array(z.enum(weekdays)).min(1).max(7).refine(unique),
+      }),
+    ])
+    .describe(
+      "Only for daily, explicit weekdays or an interval. Omit for on/off windows.",
+    ),
+  start: z.iso
+    .date()
+    .describe("Only an explicit calendar date YYYY-MM-DD. Never a time."),
+  end: z.iso
+    .date()
+    .nullable()
+    .describe("Only a calendar date YYYY-MM-DD, or null to clear it."),
+  window: z
+    .strictObject({ on: days, off: days })
+    .nullable()
+    .describe(
+      "Repeating on/off day counts. Independent of weekdays. Null for continuous.",
+    ),
 });
 export const cycle = cycleFields.refine(
   (c) => !c.end || c.end >= c.start,

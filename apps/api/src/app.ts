@@ -2,10 +2,12 @@ import "reflect-metadata";
 import { Controller, Inject, Module, Req, Res } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { Implement, implement, ORPCModule } from "@orpc/nest";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { Response } from "express";
 import { contract } from "@house/contract";
 import { Access, type Authenticated } from "./access";
-import { ChatService } from "./chat";
+import { CHAT_MODEL, ChatService } from "./chat";
 import { GoogleIdentity } from "./google";
 import { SettingsService } from "./settings";
 import { Store } from "./store";
@@ -55,13 +57,25 @@ class HouseholdController {
   }
 }
 
-export function createApp(store: Store, google: GoogleIdentity | null) {
+export function localModel() {
+  return createOpenAICompatible({
+    name: "ollama",
+    baseURL: "http://127.0.0.1:11434/v1",
+  })(process.env.OLLAMA_MODEL || "qwen3:4b-instruct");
+}
+
+export function createApp(
+  store: Store,
+  google: GoogleIdentity | null,
+  model: LanguageModelV4 = localModel(),
+) {
   @Module({
     imports: [ORPCModule.forRoot({})],
     controllers: [HouseholdController],
     providers: [
       { provide: Store, useValue: store },
       { provide: GoogleIdentity, useValue: google },
+      { provide: CHAT_MODEL, useValue: model },
       Access,
       { provide: APP_GUARD, useExisting: Access },
       SettingsService,

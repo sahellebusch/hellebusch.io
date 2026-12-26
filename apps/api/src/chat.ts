@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { MetadataScanner } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
-import { dynamicTool, generateText, stepCountIs, type ToolSet } from "ai";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { dynamicTool, stepCountIs, ToolLoopAgent, type ToolSet } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { z } from "zod";
 import {
   operations,
   type Reply,
@@ -11,19 +12,51 @@ import {
 } from "@house/contract";
 import type { Session } from "./access";
 import { SettingsService, toolMetadata, type ToolInfo } from "./settings";
-import { offlineModel } from "./local-model";
+
+export const CHAT_MODEL = Symbol("household.chat.model");
 
 const fallback =
   "I couldn’t match that request. Try “Show my settings”, “Schedule Morning daily at 8 am” or “Use a 24-hour clock”.";
-const system = `Route one explicit change to my schedule, reminder rules, or personal preferences, or read my settings.
-Do not infer missing details or respond to medical, identity, authentication or secret requests.
-Use at most one tool. For anything else return no tool calls.`;
+const instructions = `You manage the signed-in person's settings. Use exactly one function call, no prose.
+For medical advice, accounts, credentials, ambiguous or unrelated requests do not call tools.
+Send a minimal patch. Never include a field the user did not specify. No guessed dates or times.
+Examples of function names and arguments:
+"list my current preferences" -> getSettings {}
+"shift Evening to 6 pm" -> saveCycle {"name":"Evening","times":["18:00"]}
+"change Night to 5 days on and 2 days off" -> saveCycle {"name":"Night","window":{"on":5,"off":2}}
+"schedule Dinner every 3 days at 5 pm" -> saveCycle {"name":"Dinner","pattern":{"every":3},"times":["17:00"]}
+"schedule Lunch on Tuesday and Thursday at noon" -> saveCycle {"name":"Lunch","pattern":{"days":["Tue","Thu"]},"times":["12:00"]}
+"stop the Evening schedule" -> endCycle {"name":"Evening"}
+"disable missed dose reminders" -> updateReminders {"doseMissed":false}
+"enable cycle ending reminders" -> updateReminders {"cycleEnding":true}
+"use 12-hour time" -> updatePreferences {"clock":"12h"}
+Use native tool calls, booleans for reminders, local HH:mm times and YYYY-MM-DD dates.
+On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.`;
+
+// Don't let a model invent calendar dates. The original contract still
+// validates the whole patch before the application service sees it.
+function cycleToolInput(message: string) {
+  const schema = operations.saveCycle["~orpc"].inputSchema!;
+  const dates = message.match(/\b\d{4}-\d{2}-\d{2}\b/g);
+  if (!dates)
+    return schema.omit({ start: true }).extend({
+      end: z.null().optional().describe("Only to remove an end date."),
+    });
+  const supplied = z.enum(dates);
+  return schema.extend({
+    start: supplied.optional(),
+    end: supplied.nullable().optional(),
+  });
+}
 
 @Injectable()
 export class ChatService {
-  constructor(@Inject(SettingsService) private settings: SettingsService) {}
+  constructor(
+    @Inject(SettingsService) private settings: SettingsService,
+    @Inject(CHAT_MODEL) private model: LanguageModelV4,
+  ) {}
 
-  tools(session: Session): ToolSet {
+  tools(session: Session, message: string): ToolSet {
     const tools: ToolSet = Object.create(null);
     const proto = SettingsService.prototype;
     const scanner = new MetadataScanner();
@@ -36,9 +69,13 @@ export class ChatService {
       if (!info) continue;
       const { operation, description } = info;
       const schema = operations[operation]["~orpc"];
+      const inputSchema =
+        operation === "saveCycle"
+          ? cycleToolInput(message)
+          : schema.inputSchema!;
       tools[operation] = dynamicTool({
         description,
-        inputSchema: schema.inputSchema!,
+        inputSchema,
         execute: async (input) => {
           const args = schema.inputSchema!.parse(input);
           const result = method.call(this.settings, session, args);
@@ -66,38 +103,52 @@ export class ChatService {
       return {
         text: "I can record a schedule you specify, but I can’t recommend doses or treatment.",
       };
-    // Optional local inference. No remote API key, previous turns or household data.
-    const model = process.env.OLLAMA_MODEL
-      ? createOpenAICompatible({
-          name: "ollama",
-          baseURL: "http://127.0.0.1:11434/v1",
-        })(process.env.OLLAMA_MODEL)
-      : offlineModel;
-    const result = await generateText({
-      model,
-      system,
-      prompt: message,
-      tools: this.tools(session),
-      stopWhen: stepCountIs(1),
+    // Stage in isolation: malformed or parallel calls cannot replace a live preview.
+    const scope: Session = { ...session, pending: undefined };
+    const agent = new ToolLoopAgent({
+      model: this.model,
+      instructions,
+      tools: this.tools(scope, message),
+      temperature: 0,
+      maxOutputTokens: 256,
+      // Allow one schema correction, but never feed private results or
+      // application errors back into the model.
+      stopWhen: [
+        stepCountIs(2),
+        ({ steps }) => {
+          const calls = steps.at(-1)!.toolCalls;
+          return calls.length !== 1 || !calls[0].invalid;
+        },
+      ],
       maxRetries: 0,
-      abortSignal: AbortSignal.timeout(20000),
-    }).catch(() => null);
+    });
+    const result = await agent
+      .generate({
+        prompt: message,
+        abortSignal: AbortSignal.timeout(60000),
+      })
+      .catch(() => null);
     if (!result)
       return { text: "The local assistant is unavailable. Nothing was saved." };
     const error = result.content.find((c) => c.type === "tool-error");
     if (error?.error instanceof ORPCError && error.error.code === "BAD_REQUEST")
       return { text: error.error.message };
     const tool = result.toolResults[0];
-    if (result.toolCalls.length !== 1 || !tool) return { text: fallback };
+    if (result.toolCalls.length !== 1 || !tool || tool.providerExecuted)
+      return { text: fallback };
     // Render only validated application output, never generated medical prose.
     if (tool.toolName === "getSettings")
       return {
         text: "Here are your current settings.",
         settings: tool.output as Settings,
       };
+    const preview = tool.output as Preview;
+    if (!scope.pending || scope.pending.id !== preview.id)
+      return { text: fallback };
+    session.pending = scope.pending;
     return {
       text: "Review this change before I save it.",
-      preview: tool.output as Preview,
+      preview,
     };
   }
 }
