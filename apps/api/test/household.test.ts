@@ -9,6 +9,9 @@ import { ChatService } from "../src/chat";
 import { SettingsService } from "../src/settings";
 import { operations } from "@house/contract";
 
+// Do not contact an inference server even when a local developer enabled one.
+delete process.env.OLLAMA_MODEL;
+
 test("Google gate rejects unknown accounts, enforces two subjects, and disables password fallback", async (t) => {
   const store = new Store(":memory:");
   assert.equal(approvedSeat("other@example.invalid", true), undefined);
@@ -61,6 +64,7 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   );
   const first = await chat.send(session, "Use a 24-hour clock");
   assert.ok(first.preview);
+  assert.throws(() => service.decide(otherTab, first.preview!.id, true));
   const second = await chat.send(otherTab, "Turn on missed dose reminders");
   assert.ok(second.preview);
   service.decide(session, first.preview.id, true);
