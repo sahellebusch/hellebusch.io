@@ -3,11 +3,16 @@ import { mkdirSync } from "node:fs";
 import { ORPCError } from "@orpc/nest";
 import { settings, type Settings } from "@house/contract";
 
-export function localStore(demo: boolean) {
+// Fixed login identities are independent of editable display names.
+export const household = [
+  { seat: 1, username: "sean", name: "Sean Hellebusch" },
+  { seat: 2, username: "kelly", name: "Kelly Hellebusch" },
+] as const;
+type Username = (typeof household)[number]["username"];
+
+export function localStore() {
   mkdirSync(".household", { recursive: true, mode: 0o700 });
-  return new Store(
-    demo ? ".household/demo.sqlite" : ".household/settings.sqlite",
-  );
+  return new Store(".household/settings.sqlite");
 }
 
 export class Store {
@@ -16,42 +21,34 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec(`CREATE TABLE IF NOT EXISTS members (
       seat INTEGER PRIMARY KEY CHECK(seat IN (1,2)),
-      email TEXT UNIQUE COLLATE NOCASE,
-      password TEXT,
-      subject TEXT UNIQUE,
+      password TEXT NOT NULL,
       data TEXT NOT NULL,
       revision INTEGER NOT NULL DEFAULT 0
     ) STRICT`);
   }
 
-  bindSubject(seat: number, subject: string) {
-    this.db
-      .prepare(
-        "INSERT OR IGNORE INTO members(seat,subject,data) VALUES (?,?,?)",
-      )
-      .run(
-        seat,
-        subject,
-        JSON.stringify(initialSettings(seat === 1 ? "Sean" : "Kelly")),
-      );
-    if (
-      !this.db
-        .prepare("SELECT seat FROM members WHERE seat=? AND subject=?")
-        .get(seat, subject)
-    )
-      throw new ORPCError("UNAUTHORIZED");
+  get ready() {
+    return household.every(({ username }) => this.credentials(username));
   }
 
-  initialize(members: [Account, Account]) {
+  initialize(hashes: Record<Username, string>) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      members.forEach(({ email, hash, data }, index) => {
-        this.db
-          .prepare(
-            "INSERT INTO members(seat,email,password,data) VALUES(?,?,?,?)",
-          )
-          .run(index + 1, email, hash, JSON.stringify(settings.parse(data)));
-      });
+      // Keep existing settings and revisions when provisioning former
+      // passwordless seats. Never replace a password by re-running setup.
+      const provision = this.db.prepare(`
+        INSERT INTO members(seat,password,data) VALUES(?,?,?)
+        ON CONFLICT(seat) DO UPDATE SET password=excluded.password
+        WHERE members.password IS NULL`);
+      for (const { seat, username, name } of household) {
+        const result = provision.run(
+          seat,
+          hashes[username],
+          JSON.stringify(initialSettings(name)),
+        );
+        if (!result.changes)
+          throw new Error("Household passwords already configured.");
+      }
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
@@ -59,11 +56,15 @@ export class Store {
     }
   }
 
-  credentials(email: string) {
+  credentials(username: string) {
+    const member = household.find(
+      (m) => m.username === username.trim().toLowerCase(),
+    );
+    if (!member) return;
     const row = this.db
-      .prepare("SELECT seat,password FROM members WHERE email=?")
-      .get(email);
-    if (row) return { seat: Number(row.seat), hash: String(row.password) };
+      .prepare("SELECT password FROM members WHERE seat=?")
+      .get(member.seat);
+    if (row?.password) return { seat: member.seat, hash: String(row.password) };
   }
   read(seat: number) {
     const row = this.db
@@ -90,7 +91,6 @@ export class Store {
     this.db.close();
   }
 }
-type Account = { email: string; hash: string; data: Settings };
 
 export function initialSettings(displayName: string): Settings {
   return {

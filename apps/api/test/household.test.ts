@@ -5,8 +5,7 @@ import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { createApp } from "../src/app";
-import { initialSettings, Store } from "../src/store";
-import { approvedSeat, GoogleIdentity } from "../src/google";
+import { Store } from "../src/store";
 import { ChatService } from "../src/chat";
 import { SettingsService } from "../src/settings";
 import { operations } from "@house/contract";
@@ -32,36 +31,85 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
-test("Google gate rejects unknown accounts, enforces two subjects, and disables password fallback", async (t) => {
+async function provision(store: Store) {
+  const sean = randomUUID(),
+    kelly = randomUUID();
+  const hasher = new PasswordHasher();
+  store.initialize({
+    sean: await hasher.hash(sean),
+    kelly: await hasher.hash(kelly),
+  });
+  return { sean, kelly };
+}
+
+test("only the two preconfigured logins are accepted; signup and external sign-in are absent", async (t) => {
   const store = new Store(":memory:");
-  assert.equal(approvedSeat("other@example.invalid", true), undefined);
-  store.bindSubject(1, "first");
-  store.bindSubject(1, "first");
-  store.bindSubject(2, "second");
-  assert.throws(() => store.bindSubject(1, "changed"));
-  assert.throws(() => store.bindSubject(3, "third"));
-  const app = await createApp(store, new GoogleIdentity("synthetic-client"));
+  assert.equal(store.ready, false);
+  const { sean, kelly } = await provision(store);
+  assert.equal(store.ready, true);
+  assert.throws(
+    () => store.initialize({ sean: "disabled", kelly: "disabled" }),
+    /already configured/,
+  );
+  assert.throws(() => store.read(3));
+  const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const post = request(await app.getUrl());
-  const challenge = await post("identity.challenge");
-  assert.equal(challenge.body.demo, false);
+  assert.equal((await post("identity.challenge")).status, 404);
+  assert.equal((await post("identity.signup")).status, 404);
+  assert.equal(
+    (await post("identity.login", { credential: "obsolete" })).status,
+    400,
+  );
   assert.equal(
     (
-      await post(
-        "identity.login",
-        { email: "one@example.invalid", password: "wrong" },
-        challenge.headers,
-      )
+      await post("identity.login", {
+        username: "sean",
+        password: sean,
+        seat: 2,
+      })
     ).status,
+    400,
+  );
+  const third = await post("identity.login", {
+    username: "guest",
+    password: sean,
+  });
+  assert.equal(third.status, 401);
+  assert.equal(third.headers.cookie, "");
+  assert.equal(
+    (await post("identity.login", { username: "kelly", password: sean }))
+      .status,
     401,
+  );
+  assert.equal(
+    (await post("identity.login", { username: "sean", password: kelly }))
+      .status,
+    401,
+  );
+  for (const [username, password, expected] of [
+    ["Sean", sean, "Sean Hellebusch"],
+    ["kelly", kelly, "Kelly Hellebusch"],
+  ]) {
+    const result = await post("identity.login", { username, password });
+    assert.equal(result.status, 200);
+    assert.equal(
+      (await post("settings.get", {}, result.headers)).body.preferences
+        .displayName,
+      expected,
+    );
+  }
+  assert.equal(
+    (await post("identity.login", { username: "sean", password: sean })).status,
+    429,
   );
 });
 
 test("only decorated operations become SDK tools; invalid and stale proposals cannot write", async (t) => {
   const store = new Store(":memory:");
   t.after(() => store.onModuleDestroy());
-  store.initialize([account("one"), account("two")]);
+  store.initialize({ sean: "disabled", kelly: "disabled" });
   const service = new SettingsService(store);
   const model = new MockLanguageModelV4({
     doGenerate: [
@@ -102,18 +150,10 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   assert.equal(service.getSettings(session).reminders.doseMissed, false);
 });
 
-function account(name: string, hash = "disabled") {
-  return {
-    email: `${name}@example.invalid`,
-    hash,
-    data: initialSettings(name),
-  };
-}
-
 test("no grammar fallback or model-selected seat, even on a familiar prompt", async (t) => {
   const store = new Store(":memory:");
   t.after(() => store.onModuleDestroy());
-  store.initialize([account("one"), account("two")]);
+  store.initialize({ sean: "disabled", kelly: "disabled" });
   const service = new SettingsService(store);
   const model = new MockLanguageModelV4({
     doGenerate: async () => {
@@ -193,9 +233,7 @@ function request(url: string) {
 
 test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use confirmation", async (t) => {
   const store = new Store(":memory:");
-  const password = randomUUID();
-  const hash = await new PasswordHasher().hash(password);
-  store.initialize([account("one", hash), account("two", hash)]);
+  const { sean, kelly } = await provision(store);
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("saveCycle", {
@@ -207,18 +245,18 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
       call("getSettings", {}),
     ],
   });
-  const app = await createApp(store, null, model);
+  const app = await createApp(store, model);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const post = request(await app.getUrl());
   assert.equal((await post("settings.get")).status, 401);
   const first = await post("identity.login", {
-    email: "one@example.invalid",
-    password,
+    username: "sean",
+    password: sean,
   });
   const second = await post("identity.login", {
-    email: "two@example.invalid",
-    password,
+    username: "kelly",
+    password: kelly,
   });
   const a = first.headers,
     b = second.headers;

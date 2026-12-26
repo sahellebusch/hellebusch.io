@@ -8,7 +8,6 @@ import type { Response } from "express";
 import { contract } from "@house/contract";
 import { Access, type Authenticated } from "./access";
 import { CHAT_MODEL, ChatService } from "./chat";
-import { GoogleIdentity } from "./google";
 import { SettingsService } from "./settings";
 import { Store } from "./store";
 
@@ -26,7 +25,6 @@ class HouseholdController {
   routes(@Req() req: Authenticated, @Res() res: Response) {
     const session = req.member;
     return api.router({
-      challenge: api.challenge.handler(() => this.access.challenge(res)),
       login: api.login.handler(({ input }) =>
         this.access.login(req, res, input),
       ),
@@ -64,17 +62,12 @@ export function localModel() {
   })(process.env.OLLAMA_MODEL || "qwen3:4b-instruct");
 }
 
-export function createApp(
-  store: Store,
-  google: GoogleIdentity | null,
-  model: LanguageModelV4 = localModel(),
-) {
+export function createApp(store: Store, model: LanguageModelV4 = localModel()) {
   @Module({
     imports: [ORPCModule.forRoot({})],
     controllers: [HouseholdController],
     providers: [
       { provide: Store, useValue: store },
-      { provide: GoogleIdentity, useValue: google },
       { provide: CHAT_MODEL, useValue: model },
       Access,
       { provide: APP_GUARD, useExisting: Access },

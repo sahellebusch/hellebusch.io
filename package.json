@@ -11,7 +11,6 @@
   },
   "scripts": {
     "dev": "concurrently \"tsx apps/api/src/main.ts\" \"vite apps/web\"",
-    "demo": "concurrently \"tsx apps/api/src/main.ts --demo\" \"vite apps/web\"",
     "build": "npm run typecheck && vite build apps/web",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test apps/api/test/*.test.ts",

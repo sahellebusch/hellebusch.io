@@ -23,25 +23,30 @@ function Gate() {
       <Brand />
       <img className="valley" src="/valley.svg" alt="" />
       <h1>Welcome home</h1>
-      {vm.challenge?.demo ? (
+      {vm.checking ? (
+        <p>Checking your session…</p>
+      ) : (
         <form
+          method="post"
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             void vm.login({
-              email: String(form.get("email")),
+              username: String(form.get("username")),
               password: String(form.get("password")),
             });
           }}
         >
-          <p>Local demo · Synthetic accounts only</p>
+          <p>Sign in to your household.</p>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <FieldLabel htmlFor="username">Username</FieldLabel>
               <Input
-                name="email"
-                id="email"
-                type="email"
+                name="username"
+                id="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={48}
                 autoComplete="username"
                 required
               />
@@ -52,6 +57,7 @@ function Gate() {
                 name="password"
                 id="password"
                 type="password"
+                maxLength={256}
                 autoComplete="current-password"
                 required
               />
@@ -61,22 +67,8 @@ function Gate() {
             </Button>
           </FieldGroup>
         </form>
-      ) : vm.challenge ? (
-        <>
-          <p>Sign in with your household Google account.</p>
-          <div ref={vm.googleRef} />
-        </>
-      ) : (
-        !vm.error && <p>Checking your session…</p>
       )}
-      {vm.error && (
-        <>
-          <p role="alert">{vm.error}</p>
-          <Button variant="outline" onClick={() => location.reload()}>
-            Retry
-          </Button>
-        </>
-      )}
+      {vm.error && <p role="alert">{vm.error}</p>}
     </main>
   );
 }

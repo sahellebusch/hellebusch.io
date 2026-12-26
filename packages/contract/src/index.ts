@@ -160,28 +160,13 @@ const reply = z.strictObject({
   settings: settings.optional(),
 });
 export type Reply = z.infer<typeof reply>;
-const login = z.union([
-  z.strictObject({ credential: z.string().min(1).max(8192) }),
-  z.strictObject({
-    email: z.email().max(254),
-    password: z.string().min(1).max(256),
-  }),
-]);
+const login = z.strictObject({
+  username: z.string().trim().min(1).max(48),
+  password: z.string().min(1).max(256),
+});
 export type Login = z.infer<typeof login>;
 export const contract = {
   ...operations,
-  challenge: post("identity.challenge")
-    .input(empty)
-    .output(
-      z.union([
-        z.strictObject({ demo: z.literal(true) }),
-        z.strictObject({
-          demo: z.literal(false),
-          clientId: z.string(),
-          nonce: z.string(),
-        }),
-      ]),
-    ),
   login: post("identity.login").input(login).output(member),
   me: post("identity.me").input(empty).output(member),
   logout: post("identity.logout").input(empty).output(empty),

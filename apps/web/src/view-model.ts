@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -7,7 +8,7 @@ import {
   type Reply,
   type Settings,
 } from "@house/contract";
-import { identity, renderGoogle, repository } from "./model";
+import { identity, repository } from "./model";
 
 export const sections = ["schedules", "reminders", "preferences"] as const;
 export type Section = (typeof sections)[number];
@@ -24,44 +25,29 @@ export function useIdentity() {
     retry: false,
     refetchInterval: 60_000,
   });
-  const challenge = useQuery({
-    queryKey: ["challenge"],
-    queryFn: () => identity.challenge({}),
-    enabled: session.isError,
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const googleRef = useRef<HTMLDivElement>(null);
-  const login = useCallback(async (input: Login) => {
+  async function login(input: Login) {
     setBusy(true);
+    setError("");
     try {
       await identity.login(input);
       location.replace("/");
-    } catch {
-      setError("Sign-in failed. Check your account or retry in a minute.");
+    } catch (e) {
+      if (e instanceof ORPCError && e.status === 429)
+        setError("Too many attempts. Try again in a minute.");
+      else if (e instanceof ORPCError && (e.status === 401 || e.status === 400))
+        setError("Check your username and password and try again.");
+      else setError("Can’t reach the household server. Please try again.");
       setBusy(false);
     }
-  }, []);
-  useEffect(() => {
-    const c = challenge.data;
-    if (!c || c.demo || !googleRef.current) return;
-    return renderGoogle(
-      googleRef.current,
-      c.clientId,
-      c.nonce,
-      (credential) => void login({ credential }),
-      () => setError("Couldn’t load Google sign-in."),
-    );
-  }, [challenge.data, login]);
+  }
   return {
     sessionKey: session.isSuccess ? session.data.sessionKey : undefined,
-    challenge: challenge.data,
-    googleRef,
+    checking: session.isPending,
     busy,
     login,
-    error: challenge.isError ? "Can't reach the household server." : error,
+    error,
   };
 }
 
