@@ -164,9 +164,15 @@ function Gate() {
 }
 
 const root = createRootRoute({ component: Gate });
-const routes = ["/", ...sections].map((path) =>
-  createRoute({ getParentRoute: () => root, path }),
-);
+const routes = [
+  "/",
+  ...sections,
+  "/peptides/today",
+  "/peptides/calculator",
+  "/peptides/history",
+  "/peptides/cycles",
+  "/peptides/streaks",
+].map((path) => createRoute({ getParentRoute: () => root, path }));
 const router = createRouter({ routeTree: root.addChildren(routes) });
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },

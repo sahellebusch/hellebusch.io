@@ -23,6 +23,9 @@
 @theme inline {
   --color-background: var(--surface);
   --color-foreground: var(--ink);
+  --color-card: var(--cream);
+  --color-card-foreground: var(--ink);
+  --color-charcoal: var(--charcoal);
   --color-primary: var(--olive);
   --color-primary-foreground: var(--surface);
   --color-secondary: var(--cream);

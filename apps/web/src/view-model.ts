@@ -127,6 +127,9 @@ export function useHousehold(sessionKey: string) {
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === "/" + name);
+  const peptide = path.startsWith("/peptides/")
+    ? path.slice("/peptides/".length)
+    : undefined;
   const navigate = useNavigate();
   const turns = chats.find((c) => c.id === active)?.turns ?? [];
   const send = useMutation({
@@ -204,6 +207,7 @@ export function useHousehold(sessionKey: string) {
     busy,
     settings,
     section,
+    peptide,
     chats,
     turns,
     active,

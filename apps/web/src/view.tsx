@@ -4,9 +4,12 @@ import {
   ArrowUpRight,
   Bell,
   CalendarDays,
+  Calculator,
   Check,
   ChevronRight,
   Clock3,
+  Flame,
+  History,
   Lightbulb,
   LockKeyhole,
   LogOut,
@@ -15,6 +18,7 @@ import {
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   X,
 } from "lucide-react";
 import { describe, reminderLabels, type Settings } from "@house/contract";
@@ -34,6 +38,11 @@ import {
   type HouseholdVm,
   type Section,
 } from "./view-model";
+import { CalculatorView } from "./domains/regimen/peptides/calculator";
+import { CyclesView } from "./domains/regimen/view/cycles";
+import { HistoryView } from "./domains/regimen/view/history";
+import { TodayView } from "./domains/regimen/view/today";
+import { StreaksView } from "./domains/platform/view/streaks";
 
 const icons = {
   schedules: CalendarDays,
@@ -83,6 +92,24 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           <Plus data-icon="inline-start" />
           New chat
         </Button>
+        <nav>
+          <h2>Peptides</h2>
+          {(
+            [
+              ["/peptides/today", "Today", Sun],
+              ["/peptides/calculator", "Calculator", Calculator],
+              ["/peptides/history", "History", History],
+              ["/peptides/cycles", "Cycles", CalendarDays],
+              ["/peptides/streaks", "Streaks", Flame],
+            ] as const
+          ).map(([to, label, Icon]) => (
+            <Link key={to} to={to} onClick={() => vm.setMenu(false)}>
+              <Icon />
+              {label}
+              <ChevronRight />
+            </Link>
+          ))}
+        </nav>
         <nav>
           <h2>My settings</h2>
           {sections.map((section) => {
@@ -443,7 +470,21 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           </span>
         </header>
         {vm.error && <p role="alert">{vm.error}</p>}
-        {vm.section ? (
+        {vm.peptide ? (
+          <div className="scroll">
+            {vm.peptide === "today" && <TodayView sessionKey={sessionKey} />}
+            {vm.peptide === "calculator" && (
+              <CalculatorView sessionKey={sessionKey} />
+            )}
+            {vm.peptide === "history" && (
+              <HistoryView sessionKey={sessionKey} />
+            )}
+            {vm.peptide === "cycles" && <CyclesView sessionKey={sessionKey} />}
+            {vm.peptide === "streaks" && (
+              <StreaksView sessionKey={sessionKey} />
+            )}
+          </div>
+        ) : vm.section ? (
           <div className="scroll">
             <section className="manage">
               <Details data={data} section={vm.section} />

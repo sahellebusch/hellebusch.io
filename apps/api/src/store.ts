@@ -114,5 +114,10 @@ export function initialSettings(displayName: string): Settings {
       cycleOff: true,
     },
     cycles: [],
+    items: [],
+    mixes: [],
+    logs: [],
+    occurrences: [],
+    history: [],
   };
 }

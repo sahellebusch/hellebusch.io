@@ -30,8 +30,11 @@ Examples of function names and arguments:
 "disable missed dose reminders" -> updateReminders {"doseMissed":false}
 "enable cycle ending reminders" -> updateReminders {"cycleEnding":true}
 "use 12-hour time" -> updatePreferences {"clock":"12h"}
+"save peptide Morning Blend 500 mcg" -> saveItem {"name":"Morning Blend","defaultAmount":500,"unit":"mcg"}
+"save mix for Morning Blend 10 mg in 2 ml" -> saveMix {"item":"Morning Blend","vialMg":10,"diluentMl":2}
 Use native tool calls, booleans for reminders, local HH:mm times and YYYY-MM-DD dates.
-On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.`;
+On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.
+Record only amounts the member typed. Never invent a dose.`;
 
 // Don't let a model invent calendar dates. The original contract still
 // validates the whole patch before the application service sees it.
@@ -96,12 +99,12 @@ export class ChatService {
         text: "I can only manage your own settings. Keep account details and secrets out of chat.",
       };
     if (
-      /\b(should|recommend|advice|safe|dosage|how much|increase|decrease|prescribe|diagnose)\b|\d\s*(mg|mcg|ml|units)\b/i.test(
+      /\b(should|recommend|advice|safe|dosage|how much|increase|decrease|prescribe|diagnose)\b/i.test(
         message,
       )
     )
       return {
-        text: "I can record a schedule you specify, but I can’t recommend doses or treatment.",
+        text: "I can record a schedule or mix you specify, but I can’t recommend doses or treatment.",
       };
     // Stage in isolation: malformed or parallel calls cannot replace a live preview.
     const scope: Session = { ...session, pending: undefined };

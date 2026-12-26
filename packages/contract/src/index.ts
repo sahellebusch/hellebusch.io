@@ -41,6 +41,9 @@ export const weekdays = [
   "Sun",
 ] as const;
 const days = z.number().int().min(1).max(3650);
+const amount = z.number().positive().max(1_000_000);
+export const doseUnit = z.enum(["mg", "mcg"]);
+export const U100_UNITS_PER_ML = 100;
 const cycleFields = z.strictObject({
   name,
   times: z
@@ -75,18 +78,105 @@ const cycleFields = z.strictObject({
     .describe(
       "Repeating on/off day counts. Independent of weekdays. Null for continuous.",
     ),
+  item: name.optional().describe("Peptide item this cycle belongs to."),
+  dose: amount.optional().describe("Planned dose amount the member entered."),
+  unit: doseUnit.optional(),
 });
 export const cycle = cycleFields.refine(
   (c) => !c.end || c.end >= c.start,
   "End date must not precede the start.",
 );
-export const settings = z.strictObject({
-  preferences,
-  reminders,
-  cycles: z.array(cycle).max(32),
+export const item = z.strictObject({
+  id: z.uuid(),
+  kind: z.literal("peptide"),
+  name,
+  defaultAmount: amount,
+  unit: doseUnit,
+  notes: z.string().trim().max(240),
 });
+export const mix = z.strictObject({
+  id: z.uuid(),
+  itemId: z.uuid(),
+  vialMg: amount,
+  diluentMl: amount,
+  mixedAt: z.iso.datetime({ offset: true }),
+  beyondUseOn: z.iso.date().nullable(),
+  depletedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export const occurrence = z.strictObject({
+  id: z.uuid(),
+  cycleName: name,
+  itemId: z.uuid().nullable(),
+  dueOn: z.iso.date(),
+  time: z.iso.time({ precision: -1 }),
+  amount: amount.nullable(),
+  unit: doseUnit.nullable(),
+  status: z.enum(["due", "done", "skipped", "missed"]),
+});
+export const doseLog = z.strictObject({
+  id: z.uuid(),
+  itemId: z.uuid(),
+  mixId: z.uuid().nullable(),
+  cycleName: name.nullable(),
+  occurrenceId: z.uuid().nullable(),
+  status: z.enum(["taken", "skipped"]),
+  amount: amount.nullable(),
+  unit: doseUnit.nullable(),
+  loggedAt: z.iso.datetime({ offset: true }),
+  note: z.string().trim().max(240),
+  correctsLogId: z.uuid().nullable(),
+  voidedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export const historyEvent = z.strictObject({
+  id: z.uuid(),
+  at: z.iso.datetime({ offset: true }),
+  kind: z.enum([
+    "item",
+    "mix",
+    "taken",
+    "skipped",
+    "corrected",
+    "voided",
+    "cycle",
+    "cycleOff",
+    "missed",
+  ]),
+  summary: z.string().trim().min(1).max(240),
+});
+const tracker = {
+  items: z.array(item).max(32),
+  mixes: z.array(mix).max(64),
+  logs: z.array(doseLog).max(4000),
+  occurrences: z.array(occurrence).max(4000),
+  history: z.array(historyEvent).max(4000),
+};
+export const settings = z.preprocess(
+  (raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const data = raw as Record<string, unknown>;
+    return {
+      ...data,
+      items: data.items ?? [],
+      mixes: data.mixes ?? [],
+      logs: data.logs ?? [],
+      occurrences: data.occurrences ?? [],
+      history: data.history ?? [],
+    };
+  },
+  z.strictObject({
+    preferences,
+    reminders,
+    cycles: z.array(cycle).max(32),
+    ...tracker,
+  }),
+);
 export type Settings = z.infer<typeof settings>;
 export type Cycle = z.infer<typeof cycle>;
+export type Item = z.infer<typeof item>;
+export type Mix = z.infer<typeof mix>;
+export type DoseLog = z.infer<typeof doseLog>;
+export type Occurrence = z.infer<typeof occurrence>;
+export type HistoryEvent = z.infer<typeof historyEvent>;
 export const reminderLabels = {
   doseDue: "Dose due",
   doseMissed: "Missed dose",
@@ -109,11 +199,67 @@ export function describe(c: Cycle, clock: Settings["preferences"]["clock"]) {
   const window = c.window
     ? `${c.window.on} days on, ${c.window.off} days off`
     : "Continuous";
+  const dose =
+    c.dose && c.unit ? `${c.dose} ${c.unit}` : "No planned amount saved";
   return [
     `${when} at ${times.join(", ")}`,
     window,
     `${c.start} – ${c.end ?? "No end date"}`,
+    c.item ? `${c.item} · ${dose}` : dose,
   ];
+}
+
+const positive = z.number().positive();
+export const dilutionInput = z.strictObject({
+  vialMg: positive,
+  diluentMl: positive,
+  dose: positive,
+  doseUnit,
+  syringeMl: z.union([z.literal(0.3), z.literal(0.5), z.literal(1)]).optional(),
+});
+export type DilutionInput = z.infer<typeof dilutionInput>;
+export const dilutionResult = z.strictObject({
+  concentrationMgPerMl: z.number(),
+  concentrationMcgPerMl: z.number(),
+  drawMl: z.number(),
+  syringeUnits: z.number(),
+  mcgPerUnit: z.number(),
+  dosesPerVial: z.number(),
+  syringe: z.literal("U-100"),
+  warnings: z.array(z.string()),
+  label: z.string(),
+});
+export type DilutionResult = z.infer<typeof dilutionResult>;
+
+export function calculateDilution(input: DilutionInput): DilutionResult {
+  const parsed = dilutionInput.parse(input);
+  const doseMg = parsed.doseUnit === "mcg" ? parsed.dose / 1000 : parsed.dose;
+  const concentrationMgPerMl = parsed.vialMg / parsed.diluentMl;
+  const drawMl = doseMg / concentrationMgPerMl;
+  const syringeUnits = drawMl * U100_UNITS_PER_ML;
+  const warnings: string[] = [];
+  if (parsed.syringeMl && drawMl > parsed.syringeMl)
+    warnings.push("Draw volume is larger than the selected syringe.");
+  if (syringeUnits > 0 && syringeUnits < 2)
+    warnings.push(
+      "Syringe units are a small fraction and may be hard to read.",
+    );
+  return {
+    concentrationMgPerMl,
+    concentrationMcgPerMl: concentrationMgPerMl * 1000,
+    drawMl,
+    syringeUnits,
+    mcgPerUnit: (concentrationMgPerMl * 1000) / U100_UNITS_PER_ML,
+    dosesPerVial: parsed.vialMg / doseMg,
+    syringe: "U-100",
+    warnings,
+    label:
+      "Arithmetic on the values you entered. This is not a dose recommendation.",
+  };
+}
+
+export function amountToMg(value: number, unit: z.infer<typeof doseUnit>) {
+  return unit === "mcg" ? value / 1000 : value;
 }
 
 const empty = z.strictObject({});
@@ -133,6 +279,18 @@ const preview = z.strictObject({
 export type Preview = z.infer<typeof preview>;
 const post = (action: `${string}.${string}`) =>
   oc.route({ method: "POST", path: `/api/v1/${action}` });
+const saveItemInput = z.strictObject({
+  name,
+  defaultAmount: amount,
+  unit: doseUnit,
+  notes: z.string().trim().max(240).optional(),
+});
+const saveMixInput = z.strictObject({
+  item: name,
+  vialMg: amount,
+  diluentMl: amount,
+  beyondUseOn: z.iso.date().nullable().optional(),
+});
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   getSettings: post("settings.get").input(empty).output(settings),
@@ -148,6 +306,8 @@ export const operations = {
   updatePreferences: post("settings.updatePreferences")
     .input(preferences.partial())
     .output(preview),
+  saveItem: post("regimen.saveItem").input(saveItemInput).output(preview),
+  saveMix: post("regimen.saveMix").input(saveMixInput).output(preview),
 };
 export type Operation = keyof typeof operations;
 export type Input<K extends Operation> = z.infer<
@@ -172,6 +332,56 @@ const setup = z.strictObject({
   kelly: setupPassword,
 });
 export type Setup = z.infer<typeof setup>;
+const todayDose = z.strictObject({
+  occurrence,
+  itemName: z.string(),
+  mixId: z.uuid().nullable(),
+  mixLabel: z.string().nullable(),
+  drawUnits: z.number().nullable(),
+  drawMl: z.number().nullable(),
+});
+export const today = z.strictObject({
+  date: z.iso.date(),
+  doses: z.array(todayDose),
+  banners: z.array(
+    z.strictObject({
+      cycleName: name,
+      message: z.string(),
+    }),
+  ),
+  cycles: z.array(
+    z.strictObject({
+      name,
+      status: z.enum(["on", "off", "ending", "upcoming", "ended"]),
+      daysRemaining: z.number().int().nullable(),
+    }),
+  ),
+  mixes: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      itemName: name,
+      remainingMg: z.number(),
+      remainingDoses: z.number().nullable(),
+      daysSinceMixed: z.number().int(),
+      beyondUseOn: z.iso.date().nullable(),
+      low: z.boolean(),
+    }),
+  ),
+  streak: z.strictObject({
+    current: z.number().int(),
+    longest: z.number().int(),
+  }),
+});
+export type Today = z.infer<typeof today>;
+const historyPage = z.strictObject({
+  items: z.array(historyEvent),
+  nextCursor: z.string().optional(),
+});
+const streak = z.strictObject({
+  track: z.literal("regimen.peptide"),
+  current: z.number().int(),
+  longest: z.number().int(),
+});
 export const contract = {
   ...operations,
   login: post("identity.login").input(login).output(member),
@@ -187,4 +397,77 @@ export const contract = {
   decide: post("chat.decide")
     .input(z.strictObject({ id: z.uuid(), confirm: z.boolean() }))
     .output(settings),
+  calculateDilution: post("regimen.calculateDilution")
+    .input(dilutionInput)
+    .output(dilutionResult),
+  getToday: post("regimen.getToday")
+    .input(z.strictObject({ kind: z.literal("peptide") }))
+    .output(today),
+  listHistory: post("regimen.listHistory")
+    .input(
+      z.strictObject({
+        kind: z.literal("peptide"),
+        itemId: z.uuid().optional(),
+        from: z.iso.date().optional(),
+        to: z.iso.date().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(historyPage),
+  listItems: post("regimen.listItems")
+    .input(z.strictObject({ kind: z.literal("peptide") }))
+    .output(z.strictObject({ items: z.array(item) })),
+  listMixes: post("regimen.listMixes")
+    .input(z.strictObject({ kind: z.literal("peptide") }))
+    .output(z.strictObject({ items: z.array(mix) })),
+  listCycles: post("regimen.listCycles")
+    .input(z.strictObject({ kind: z.literal("peptide") }))
+    .output(z.strictObject({ items: z.array(cycle) })),
+  logDose: post("regimen.logDose")
+    .input(
+      z.strictObject({
+        itemId: z.uuid(),
+        occurrenceId: z.uuid().optional(),
+        mixId: z.uuid().optional(),
+        amount: amount.optional(),
+        unit: doseUnit.optional(),
+        note: z.string().trim().max(240).optional(),
+      }),
+    )
+    .output(today),
+  skipDose: post("regimen.skipDose")
+    .input(
+      z.strictObject({
+        occurrenceId: z.uuid(),
+        reason: z.string().trim().max(240).optional(),
+      }),
+    )
+    .output(today),
+  correctLog: post("regimen.correctLog")
+    .input(
+      z.strictObject({
+        logId: z.uuid(),
+        void: z.boolean().optional(),
+        amount: amount.optional(),
+        unit: doseUnit.optional(),
+      }),
+    )
+    .output(historyPage),
+  listMyStreaks: post("platform.listMyStreaks")
+    .input(empty)
+    .output(z.strictObject({ items: z.array(streak) })),
+  listHouseholdStreaks: post("platform.listHouseholdStreaks")
+    .input(empty)
+    .output(
+      z.strictObject({
+        items: z.array(
+          z.strictObject({
+            displayName: z.string(),
+            current: z.number().int(),
+            longest: z.number().int(),
+          }),
+        ),
+      }),
+    ),
 };

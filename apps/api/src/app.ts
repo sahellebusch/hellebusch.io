@@ -8,6 +8,8 @@ import type { Response } from "express";
 import { contract } from "@house/contract";
 import { Access, type Authenticated } from "./access";
 import { CHAT_MODEL, ChatService } from "./chat";
+import { PlatformService } from "./platform";
+import { RegimenService } from "./regimen";
 import { SettingsService } from "./settings";
 import { Store } from "./store";
 
@@ -19,6 +21,8 @@ class HouseholdController {
     @Inject(Access) private access: Access,
     @Inject(SettingsService) private settings: SettingsService,
     @Inject(ChatService) private chat: ChatService,
+    @Inject(RegimenService) private regimen: RegimenService,
+    @Inject(PlatformService) private platform: PlatformService,
   ) {}
 
   @Implement(contract)
@@ -47,11 +51,44 @@ class HouseholdController {
       updateReminders: api.updateReminders.handler(({ input }) =>
         this.settings.updateReminders(session, input),
       ),
+      saveItem: api.saveItem.handler(({ input }) =>
+        this.settings.saveItem(session, input),
+      ),
+      saveMix: api.saveMix.handler(({ input }) =>
+        this.settings.saveMix(session, input),
+      ),
       send: api.send.handler(({ input }) =>
         this.chat.send(session, input.message),
       ),
       decide: api.decide.handler(({ input }) =>
         this.settings.decide(session, input.id, input.confirm),
+      ),
+      calculateDilution: api.calculateDilution.handler(({ input }) =>
+        this.regimen.calculateDilution(session, input),
+      ),
+      getToday: api.getToday.handler(() => this.regimen.getToday(session)),
+      listHistory: api.listHistory.handler(({ input }) =>
+        this.regimen.listHistory(session, input),
+      ),
+      listItems: api.listItems.handler(() => this.regimen.listItems(session)),
+      listMixes: api.listMixes.handler(() => this.regimen.listMixes(session)),
+      listCycles: api.listCycles.handler(() =>
+        this.regimen.listCycles(session),
+      ),
+      logDose: api.logDose.handler(({ input }) =>
+        this.regimen.logDose(session, input),
+      ),
+      skipDose: api.skipDose.handler(({ input }) =>
+        this.regimen.skipDose(session, input),
+      ),
+      correctLog: api.correctLog.handler(({ input }) =>
+        this.regimen.correctLog(session, input),
+      ),
+      listMyStreaks: api.listMyStreaks.handler(() =>
+        this.platform.listMyStreaks(session),
+      ),
+      listHouseholdStreaks: api.listHouseholdStreaks.handler(() =>
+        this.platform.listHouseholdStreaks(session),
       ),
     });
   }
@@ -82,6 +119,8 @@ export function createApp(store: Store, model: LanguageModelV4 = localModel()) {
       Access,
       { provide: APP_GUARD, useExisting: Access },
       SettingsService,
+      RegimenService,
+      PlatformService,
       ChatService,
     ],
   })

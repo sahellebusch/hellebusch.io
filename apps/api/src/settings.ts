@@ -12,6 +12,8 @@ import {
   type Settings,
 } from "@house/contract";
 import type { Session } from "./access";
+import { localStamp } from "./calendar";
+import { recordSettingsHistory } from "./regimen";
 import { Store } from "./store";
 
 export const toolMetadata = Symbol("household.chat");
@@ -91,6 +93,13 @@ export class SettingsService {
       ...input,
       name: old?.name ?? input.name,
     };
+    if (
+      next.item &&
+      !snapshot.data.items.some(
+        (item) => item.name.toLowerCase() === next.item!.toLowerCase(),
+      )
+    )
+      throw bad("Save that peptide item first, then attach it to the cycle.");
     if (old) cycles[index] = next;
     else cycles.push(next);
     const format = (c: Cycle) => describe(c, preferences.clock).join(" · ");
@@ -128,6 +137,74 @@ export class SettingsService {
     ]);
   }
 
+  @ChatTool(
+    "saveItem",
+    "Preview a named peptide item with the default amount and unit the member entered. No dose advice.",
+  )
+  saveItem(session: Session, input: Input<"saveItem">) {
+    const snapshot = this.store.read(session.seat);
+    const items = snapshot.data.items;
+    const index = items.findIndex(
+      (item) => item.name.toLowerCase() === input.name.toLowerCase(),
+    );
+    const old = index < 0 ? undefined : items[index];
+    const next = {
+      id: old?.id ?? randomUUID(),
+      kind: "peptide" as const,
+      name: old?.name ?? input.name,
+      defaultAmount: input.defaultAmount,
+      unit: input.unit,
+      notes: input.notes ?? old?.notes ?? "",
+    };
+    if (old) items[index] = next;
+    else items.push(next);
+    const format = (item: typeof next) =>
+      `${item.defaultAmount} ${item.unit}${item.notes ? ` · ${item.notes}` : ""}`;
+    return this.stage(
+      session,
+      snapshot,
+      old ? "Update peptide" : "Add peptide",
+      [
+        {
+          label: next.name,
+          before: old ? format(old) : "Not saved",
+          after: format(next),
+        },
+      ],
+    );
+  }
+
+  @ChatTool(
+    "saveMix",
+    "Preview a reconstituted vial for a saved peptide: vial mg, diluent ml, optional beyond-use date the member entered. Arithmetic only.",
+  )
+  saveMix(session: Session, input: Input<"saveMix">) {
+    const snapshot = this.store.read(session.seat);
+    const item = snapshot.data.items.find(
+      (row) => row.name.toLowerCase() === input.item.toLowerCase(),
+    );
+    if (!item) throw bad("Save that peptide item first, then save a mix.");
+    const next = {
+      id: randomUUID(),
+      itemId: item.id,
+      vialMg: input.vialMg,
+      diluentMl: input.diluentMl,
+      mixedAt: localStamp(snapshot.data.preferences.timeZone),
+      beyondUseOn: input.beyondUseOn ?? null,
+      depletedAt: null,
+    };
+    snapshot.data.mixes.push(next);
+    return this.stage(session, snapshot, "Save mix", [
+      {
+        label: item.name,
+        before: "No new mix",
+        after: `${next.vialMg} mg in ${next.diluentMl} ml${
+          next.beyondUseOn ? ` · beyond-use ${next.beyondUseOn}` : ""
+        }`,
+      },
+    ]);
+  }
+
   private stage(
     session: Session,
     snapshot: Snapshot,
@@ -160,7 +237,15 @@ export class SettingsService {
         message: "Preview expired or replaced. Ask again to review it.",
       });
     delete session.pending;
-    if (confirm) this.store.commit(session.seat, draft.revision, draft.data);
+    if (confirm) {
+      const before = this.store.read(session.seat).data;
+      recordSettingsHistory(
+        before,
+        draft.data,
+        draft.data.preferences.timeZone,
+      );
+      this.store.commit(session.seat, draft.revision, draft.data);
+    }
     return this.getSettings(session);
   }
 }

@@ -1,6 +1,6 @@
 # Hellebusch household chat
 
-A local settings workspace for two people. Chat can read or propose changes to named regimen schedules, repeating cycles, reminder rules, a display name, a clock format and a time zone. It does not recommend treatment, calculate doses, log intake or send notifications.
+A private household app for two people. Signed-in members can track peptide items, dilution arithmetic, mixes, dose logs, history, on/off cycles, and a shared `regimen.peptide` streak. Chat can read or propose changes to named schedules, peptide items, mixes, reminder rules, a display name, a clock format and a time zone. It does not recommend treatment or send notifications.
 
 ## Run locally
 
@@ -15,13 +15,15 @@ Both servers bind to loopback. Use localhost in a browser that supports Secure c
 
 ## Hosted setup
 
-On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Open the site once, enter that token, and choose the two household passwords. Do not put passwords or the setup token in the repository. Chat still needs a reachable Ollama-compatible model at `OLLAMA_BASE_URL`; settings pages work without it. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice.
+On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Open the site once, enter that token, and choose the two household passwords. Do not put passwords or the setup token in the repository. Chat still needs a reachable Ollama-compatible model at `OLLAMA_BASE_URL`; peptide screens work without it. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice. Cycle-off reminders appear on Today; push delivery can wait.
 
 ## Try chat
 
 Use one request per message. Select **Prompt ideas** to start with an editable example. When setting a calendar boundary, include the exact date as `YYYY-MM-DD`; the tool can only use dates included in the message. Confirm or cancel a preview before asking for another change.
 
 - `Show my settings`
+- `Save peptide Morning Blend 500 mcg`
+- `Save mix for Morning Blend 10 mg in 2 ml`
 - `Schedule Morning on Mon, Wed, Fri at 8 am and 5 pm`
 - `Set Morning to 5 days on, 2 days off`
 - `Schedule Evening every 2 days at 18:00 starting 2027-01-01 until 2027-03-31`

@@ -405,6 +405,39 @@ header span svg {
   justify-content: space-between;
   border-radius: 8px;
 }
+.peptide {
+  width: min(100%, 740px);
+  margin: 0 auto;
+  padding: 36px 0 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.peptide h1 {
+  font-size: 32px;
+}
+.peptide .lede,
+.peptide .banner {
+  color: var(--olive);
+}
+.peptide .row,
+.peptide .calc > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.peptide select,
+.peptide input {
+  height: 40px;
+}
+.peptide .calc dt {
+  min-width: 140px;
+  color: var(--olive);
+}
+.peptide .calc dd {
+  font-weight: 600;
+}
 .manage,
 .transcript {
   padding: 36px 0;
