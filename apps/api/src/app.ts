@@ -3,11 +3,11 @@ import { Controller, Get, Inject, Module, Req, Res } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { Implement, implement, ORPCModule } from "@orpc/nest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { Response } from "express";
 import { contract } from "@house/contract";
 import { Access, type Authenticated } from "./access";
 import { CHAT_MODEL, ChatService } from "./chat";
+import { householdModel } from "./model";
 import { PlatformService } from "./platform";
 import { RegimenService } from "./regimen";
 import { SettingsService } from "./settings";
@@ -102,14 +102,10 @@ class HealthController {
   }
 }
 
-export function localModel() {
-  return createOpenAICompatible({
-    name: "ollama",
-    baseURL: process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434/v1",
-  })(process.env.OLLAMA_MODEL || "qwen3:4b-instruct");
-}
-
-export function createApp(store: Store, model: LanguageModelV4 = localModel()) {
+export function createApp(
+  store: Store,
+  model: LanguageModelV4 = householdModel(),
+) {
   @Module({
     imports: [ORPCModule.forRoot({})],
     controllers: [HouseholdController, HealthController],

@@ -132,7 +132,7 @@ export class ChatService {
       })
       .catch(() => null);
     if (!result)
-      return { text: "The local assistant is unavailable. Nothing was saved." };
+      return { text: "The assistant is unavailable. Nothing was saved." };
     const error = result.content.find((c) => c.type === "tool-error");
     if (error?.error instanceof ORPCError && error.error.code === "BAD_REQUEST")
       return { text: error.error.message };
