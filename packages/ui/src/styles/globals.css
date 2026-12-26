@@ -1,5 +1,5 @@
-@import "@fontsource-variable/inter/latin.css";
-@import "@fontsource-variable/lora/latin.css";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/lora/wght.css";
 @import "tailwindcss";
 @source "../components";
 @source "../../../../apps/web/src";
