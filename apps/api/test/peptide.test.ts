@@ -6,9 +6,10 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { calculateDilution } from "@house/contract";
 import { createApp } from "../src/app";
-import { addDays, localDate } from "../src/calendar";
-import type { Store } from "../src/store";
-import { withTestStore } from "./helpers/postgres";
+import { CalendarDomainService } from "../src/domains/member-state/domain/services/calendar.service";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
+
+const calendar = new CalendarDomainService();
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   return {
@@ -29,7 +30,7 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
-async function provision(store: Store) {
+async function provision(store: TestDatabaseFixture) {
   const sean = randomUUID(),
     kelly = randomUUID();
   const hasher = new PasswordHasher();
@@ -168,7 +169,7 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     name: "Morning",
     times: ["08:00"],
     pattern: "daily",
-    start: localDate("America/Boise"),
+    start: calendar.localDate("America/Boise"),
     end: null,
     window: { on: 5, off: 2 },
     item: "Morning Blend",
@@ -214,7 +215,7 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
   const a = (await post("identity.login", { username: "sean", password: sean }))
     .headers;
   const snapshot = await store.read(1);
-  const yesterday = addDays(localDate("America/Boise"), -1);
+  const yesterday = calendar.addDays(calendar.localDate("America/Boise"), -1);
   snapshot.data.items.push({
     id: randomUUID(),
     kind: "peptide",

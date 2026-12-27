@@ -7,9 +7,7 @@ import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { operations } from "@house/contract";
 import { createApp } from "../src/app";
 import { ChatService } from "../src/chat";
-import { SettingsService } from "../src/settings";
-import type { Store } from "../src/store";
-import { withTestStore } from "./helpers/postgres";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
 
 // Only inference is mocked. Tool discovery, SDK routing, validation, execution
 // and the confirmation boundary all run as in the application.
@@ -32,7 +30,7 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
-async function provision(store: Store) {
+async function provision(store: TestDatabaseFixture) {
   const sean = randomUUID(),
     kelly = randomUUID();
   const hasher = new PasswordHasher();
@@ -172,7 +170,8 @@ test("only the two preconfigured logins are accepted; signup and external sign-i
 test("only decorated operations become SDK tools; invalid and stale proposals cannot write", async (t) => {
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
-  const service = new SettingsService(store);
+  const harness = store.createSettingsHarness();
+  const service = harness.settingsService;
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("updatePreferences", { timeZone: "Nowhere" }),
@@ -181,7 +180,12 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
       call("updateReminders", { doseMissed: true }),
     ],
   });
-  const chat = new ChatService(service, model);
+  const chat = new ChatService(
+    harness.getMemberSettings,
+    harness.stageMemberPreview,
+    harness.promotePreview,
+    model,
+  );
   const session = { seat: 1, key: randomUUID(), expires: Infinity };
   const otherTab = { ...session, key: randomUUID() };
   assert.deepEqual(
@@ -220,7 +224,14 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
 test("no grammar fallback or model-selected seat, even on a familiar prompt", async (t) => {
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
-  const service = new SettingsService(store);
+  const harness = store.createSettingsHarness();
+  const makeChat = (m: MockLanguageModelV4) =>
+    new ChatService(
+      harness.getMemberSettings,
+      harness.stageMemberPreview,
+      harness.promotePreview,
+      m,
+    );
   const model = new MockLanguageModelV4({
     doGenerate: async () => {
       throw new Error("Model offline");
@@ -228,14 +239,14 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
   });
   const session = { seat: 1, key: randomUUID(), expires: Infinity };
   const prompt = "Use a 24-hour clock";
-  const reply = await new ChatService(service, model).send(session, prompt);
+  const reply = await makeChat(model).send(session, prompt);
   assert.match(reply.text, /unavailable/);
   assert.equal(reply.preview, undefined);
   assert.equal(model.doGenerateCalls.length, 1);
   const invalid = new MockLanguageModelV4({
     doGenerate: call("updatePreferences", { clock: "24h", seat: 2 }),
   });
-  const refused = await new ChatService(service, invalid).send(session, prompt);
+  const refused = await makeChat(invalid).send(session, prompt);
   assert.equal(refused.preview, undefined);
   const dated = new MockLanguageModelV4({
     doGenerate: call("saveCycle", {
@@ -244,7 +255,7 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
       start: "2027-01-02",
     }),
   });
-  const chat = new ChatService(service, dated);
+  const chat = makeChat(dated);
   const request = "Schedule Evening at 6 pm";
   assert.equal((await chat.send(session, request)).preview, undefined);
   assert.ok(
@@ -260,10 +271,7 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
     },
   });
   const previous = { ...session };
-  const ambiguous = await new ChatService(service, multiple).send(
-    session,
-    prompt,
-  );
+  const ambiguous = await makeChat(multiple).send(session, prompt);
   assert.equal(ambiguous.preview, undefined);
   assert.deepEqual(session, previous);
   assert.equal((await store.read(1)).revision, 0);

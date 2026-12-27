@@ -5,7 +5,6 @@ import { createDatabase, createPool } from "./db/index";
 import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
 import { createHouseholdSetupService } from "./domains/identity/identity.module";
 import { hasGrokKey } from "./model";
-import { Store } from "./store";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();
@@ -36,7 +35,7 @@ if (hosted && !ready && !process.env.SETUP_TOKEN?.trim()) {
   );
 }
 
-const app = (await createApp(new Store(connection))) as NestExpressApplication;
+const app = (await createApp(connection)) as NestExpressApplication;
 app.enableShutdownHooks();
 app.set("trust proxy", 1);
 

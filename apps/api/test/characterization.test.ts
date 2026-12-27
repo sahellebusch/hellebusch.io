@@ -5,8 +5,11 @@ import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { createApp } from "../src/app";
-import type { Store } from "../src/store";
-import { withTestStore, type TestContext } from "./helpers/postgres";
+import {
+  type TestContext,
+  type TestDatabaseFixture,
+  withTestStore,
+} from "./helpers/postgres";
 
 function toolCall(
   toolName: string,
@@ -30,7 +33,7 @@ function toolCall(
   };
 }
 
-async function provision(store: Store) {
+async function provision(store: TestDatabaseFixture) {
   const sean = `sean-${randomUUID()}-secret`;
   const kelly = `kelly-${randomUUID()}-secret`;
   const hasher = new PasswordHasher();

@@ -1,15 +1,22 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { household } from "./domains/identity/domain/contracts/household-roster";
 import type { Session } from "./domains/identity/domain/entities/session.entity";
-import { peptideStreak, RegimenService } from "./regimen";
-import { household } from "./store";
+import {
+  GetPeptideStreakQuery,
+  GetPeptideStreakQueryHandler,
+} from "./domains/member-state/application/cqrs/queries/get-peptide-streak.query";
 
 @Injectable()
 export class PlatformService {
-  constructor(@Inject(RegimenService) private regimen: RegimenService) {}
+  constructor(
+    @Inject(GetPeptideStreakQueryHandler)
+    private readonly getPeptideStreak: GetPeptideStreakQueryHandler,
+  ) {}
 
   async listMyStreaks(session: Session) {
-    const snapshot = await this.regimen.sync(session);
-    const streak = peptideStreak(snapshot.data);
+    const streak = await this.getPeptideStreak.execute(
+      new GetPeptideStreakQuery({ seat: session.seat }),
+    );
     return {
       items: [
         {
@@ -24,10 +31,11 @@ export class PlatformService {
   async listHouseholdStreaks(_session: Session) {
     const items = await Promise.all(
       household.map(async ({ seat }) => {
-        const { data } = await this.regimen.syncSeat(seat);
-        const streak = peptideStreak(data);
+        const streak = await this.getPeptideStreak.execute(
+          new GetPeptideStreakQuery({ seat }),
+        );
         return {
-          displayName: data.preferences.displayName,
+          displayName: streak.displayName,
           current: streak.current,
           longest: streak.longest,
         };

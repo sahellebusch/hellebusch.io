@@ -8,7 +8,6 @@ import { operations } from "@house/contract";
 import { createApp } from "../src/app";
 import { ChatService } from "../src/chat";
 import { grokModelId, hasGrokKey, householdModel } from "../src/model";
-import { SettingsService } from "../src/settings";
 import { asSchema } from "ai";
 import { withTestStore, type TestContext } from "./helpers/postgres";
 
@@ -111,8 +110,11 @@ test("household chat uses Grok grok-4.7 and the XAI_API_KEY secret", () => {
 test("Grok tool schemas omit Unicode property escapes from name fields", async (t) => {
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
+  const harness = store.createSettingsHarness();
   const chat = new ChatService(
-    new SettingsService(store),
+    harness.getMemberSettings,
+    harness.stageMemberPreview,
+    harness.promotePreview,
     new MockLanguageModelV4({ doGenerate: [] }),
   );
   const tools = chat.tools(

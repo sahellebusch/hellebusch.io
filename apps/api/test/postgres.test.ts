@@ -2,18 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { ORPCError } from "@orpc/nest";
 import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
+import { initialSettings } from "../src/domains/identity/domain/contracts/household-roster";
+import { PartialHouseholdStateError } from "../src/domains/identity/domain/errors/identity.error";
+import { StaleMemberRevisionError } from "../src/domains/member-state/domain/errors/member-state.error";
+import { CalendarDomainService } from "../src/domains/member-state/domain/services/calendar.service";
 import { createApp } from "../src/app";
-import { addDays, localDate } from "../src/calendar";
 import { databaseUrl } from "../src/db/config";
 import { runMigrations } from "../src/db/index";
 import {
-  initialSettings,
-  PartialHouseholdStateError,
-  Store,
-} from "../src/store";
-import { withTestStore, withUnmigratedTestDb } from "./helpers/postgres";
+  TestDatabaseFixture,
+  withTestStore,
+  withUnmigratedTestDb,
+} from "./helpers/postgres";
+
+const calendar = new CalendarDomainService();
 
 function request(url: string) {
   return async (
@@ -45,7 +48,7 @@ function request(url: string) {
 test("health reports 503 before migrations and 200 after idempotent migrations before setup", async (t) => {
   const { openPool } = await withUnmigratedTestDb(t);
   const pool = openPool();
-  const store = new Store(pool);
+  const store = new TestDatabaseFixture(pool);
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
@@ -134,7 +137,7 @@ test("partial seat state is reported explicitly instead of overwriting or maskin
     "INSERT INTO members (seat, password, data, revision) VALUES ($1, $2, $3, 0)",
     [1, "existing-hash", JSON.stringify(initialSettings("Sean Hellebusch"))],
   );
-  const store = new Store(pool);
+  const store = new TestDatabaseFixture(pool);
   t.after(() => store.close());
 
   await assert.rejects(() => store.ready(), PartialHouseholdStateError);
@@ -166,12 +169,12 @@ test("optimistic revision locking rejects stale commits and concurrent read sync
   assert.equal(nextRev, 1);
   await assert.rejects(
     () => store.commit(1, snapB.revision, snapB.data),
-    (err: unknown) => err instanceof ORPCError && err.code === "CONFLICT",
+    StaleMemberRevisionError,
   );
 
   // Seed a cycle starting 3 days ago so sync() must materialize occurrences and write.
   const latest = await store.read(1);
-  const start = addDays(localDate("America/Boise"), -3);
+  const start = calendar.addDays(calendar.localDate("America/Boise"), -3);
   latest.data.items.push({
     id: randomUUID(),
     kind: "peptide",
@@ -230,7 +233,7 @@ test("confirmed writes persist across store and server restarts, and hosted conf
   const kelly = `kelly-${randomUUID()}-pw`;
   const hasher = new PasswordHasher();
 
-  const store1 = new Store(pool1);
+  const store1 = new TestDatabaseFixture(pool1);
   await store1.initialize({
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(kelly),
@@ -257,7 +260,7 @@ test("confirmed writes persist across store and server restarts, and hosted conf
   await app1.close();
 
   // Reopen a brand-new pool, Store and Nest app against the same database.
-  const store2 = new Store(openPool());
+  const store2 = new TestDatabaseFixture(openPool());
   const app2 = await createApp(store2);
   await app2.listen(0, "127.0.0.1");
   t.after(() => app2.close());
