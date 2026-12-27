@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createXai } from "@ai-sdk/xai";
 import type {
   LanguageModelV4,
   LanguageModelV4CallOptions,
@@ -300,17 +300,12 @@ export class HouseholdChatModel implements LanguageModelV4 {
   }
 }
 
-export function remoteModel() {
-  const baseURL = process.env.CHAT_BASE_URL || process.env.OLLAMA_BASE_URL;
-  if (!baseURL) return;
-  const apiKey = process.env.CHAT_API_KEY;
-  return createOpenAICompatible({
-    name: process.env.CHAT_BASE_URL ? "chat" : "ollama",
-    baseURL,
-    ...(apiKey ? { apiKey } : {}),
-  })(process.env.CHAT_MODEL || process.env.OLLAMA_MODEL || "qwen3:4b-instruct");
+export const grokModelId = "grok-4.7";
+
+export function hasGrokKey() {
+  return Boolean(process.env.XAI_API_KEY?.trim());
 }
 
 export function householdModel(): LanguageModelV4 {
-  return remoteModel() ?? new HouseholdChatModel();
+  return createXai()(grokModelId);
 }

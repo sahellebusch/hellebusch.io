@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.112",
     "@ai-sdk/provider": "4.0.43",
+    "@ai-sdk/xai": "5.0.70",
     "@house/contract": "*",
     "@nestjs/authentication": "1.1.0",
     "@nestjs/common": "12.7.6",
