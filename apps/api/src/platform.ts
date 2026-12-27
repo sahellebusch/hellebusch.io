@@ -10,9 +10,9 @@ export class PlatformService {
     @Inject(RegimenService) private regimen: RegimenService,
   ) {}
 
-  listMyStreaks(session: Session) {
-    this.regimen.sync(session);
-    const streak = peptideStreak(this.store.read(session.seat).data);
+  async listMyStreaks(session: Session) {
+    await this.regimen.sync(session);
+    const streak = peptideStreak((await this.store.read(session.seat)).data);
     return {
       items: [
         {
@@ -24,18 +24,20 @@ export class PlatformService {
     };
   }
 
-  listHouseholdStreaks(session: Session) {
-    this.regimen.sync(session);
+  async listHouseholdStreaks(session: Session) {
+    await this.regimen.sync(session);
     return {
-      items: household.map(({ seat }) => {
-        const data = this.store.read(seat).data;
-        const streak = peptideStreak(data);
-        return {
-          displayName: data.preferences.displayName,
-          current: streak.current,
-          longest: streak.longest,
-        };
-      }),
+      items: await Promise.all(
+        household.map(async ({ seat }) => {
+          const data = (await this.store.read(seat)).data;
+          const streak = peptideStreak(data);
+          return {
+            displayName: data.preferences.displayName,
+            current: streak.current,
+            longest: streak.longest,
+          };
+        }),
+      ),
     };
   }
 }

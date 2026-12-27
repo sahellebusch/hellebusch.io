@@ -2,14 +2,18 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { createApp } from "./app";
-import { hostedStore, localStore } from "./store";
+import { loadLocalEnv } from "./env";
+import { migrateDatabase } from "./migrate";
+import { connectStore } from "./store";
 
+loadLocalEnv();
 const hosted = Boolean(
   process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID,
 );
-const store = hosted ? hostedStore() : localStore();
-if (!hosted && !store.ready) {
-  store.onModuleDestroy();
+await migrateDatabase();
+const store = await connectStore();
+if (!hosted && !(await store.ready())) {
+  await store.onModuleDestroy();
   throw new Error("Run npm run setup to set both household passwords first.");
 }
 const app = (await createApp(store)) as NestExpressApplication;

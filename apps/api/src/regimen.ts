@@ -34,24 +34,24 @@ export class RegimenService {
     return calculateDilution(input);
   }
 
-  listItems(session: Session) {
-    return { items: this.store.read(session.seat).data.items };
+  async listItems(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.items };
   }
 
-  listMixes(session: Session) {
-    return { items: this.store.read(session.seat).data.mixes };
+  async listMixes(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.mixes };
   }
 
-  listCycles(session: Session) {
-    return { items: this.store.read(session.seat).data.cycles };
+  async listCycles(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.cycles };
   }
 
-  getToday(session: Session): Today {
-    const snapshot = this.sync(session);
+  async getToday(session: Session): Promise<Today> {
+    const snapshot = await this.sync(session);
     return this.todayView(snapshot.data);
   }
 
-  listHistory(
+  async listHistory(
     session: Session,
     input: {
       kind: "peptide";
@@ -62,7 +62,7 @@ export class RegimenService {
       limit?: number;
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const limit = input.limit ?? 40;
     const start = input.cursor ? Number(input.cursor) : 0;
     const rows = snapshot.data.history
@@ -90,7 +90,7 @@ export class RegimenService {
     return next < rows.length ? { items, nextCursor: String(next) } : { items };
   }
 
-  logDose(
+  async logDose(
     session: Session,
     input: {
       itemId: string;
@@ -101,7 +101,7 @@ export class RegimenService {
       note?: string;
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const item = data.items.find((row) => row.id === input.itemId);
     if (!item) throw bad("That peptide item was not found.");
@@ -147,12 +147,15 @@ export class RegimenService {
       `Logged ${item.name} ${amount} ${unit}`,
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
-    return this.todayView(this.store.read(session.seat).data);
+    await this.store.commit(session.seat, snapshot.revision, data);
+    return this.todayView((await this.store.read(session.seat)).data);
   }
 
-  skipDose(session: Session, input: { occurrenceId: string; reason?: string }) {
-    const snapshot = this.sync(session);
+  async skipDose(
+    session: Session,
+    input: { occurrenceId: string; reason?: string },
+  ) {
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const occurrence = data.occurrences.find(
       (row) => row.id === input.occurrenceId,
@@ -183,11 +186,11 @@ export class RegimenService {
       `Skipped ${item?.name ?? occurrence.cycleName}`,
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
-    return this.todayView(this.store.read(session.seat).data);
+    await this.store.commit(session.seat, snapshot.revision, data);
+    return this.todayView((await this.store.read(session.seat)).data);
   }
 
-  correctLog(
+  async correctLog(
     session: Session,
     input: {
       logId: string;
@@ -196,7 +199,7 @@ export class RegimenService {
       unit?: "mg" | "mcg";
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const original = data.logs.find((row) => row.id === input.logId);
     if (!original || original.voidedAt) throw bad("That log was not found.");
@@ -232,12 +235,12 @@ export class RegimenService {
       input.void ? "Voided a dose log" : "Corrected a dose log",
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
+    await this.store.commit(session.seat, snapshot.revision, data);
     return this.listHistory(session, { kind: "peptide" });
   }
 
-  sync(session: Session) {
-    const snapshot = this.store.read(session.seat);
+  async sync(session: Session) {
+    const snapshot = await this.store.read(session.seat);
     const data = snapshot.data;
     const today = localDate(data.preferences.timeZone);
     let changed = false;
@@ -289,7 +292,7 @@ export class RegimenService {
         }
       }
     }
-    if (changed) this.store.commit(session.seat, snapshot.revision, data);
+    if (changed) await this.store.commit(session.seat, snapshot.revision, data);
     return this.store.read(session.seat);
   }
 

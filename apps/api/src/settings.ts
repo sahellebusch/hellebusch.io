@@ -24,7 +24,7 @@ function ChatTool(operation: Operation, description: string) {
     description,
   } satisfies ToolInfo);
 }
-type Snapshot = ReturnType<Store["read"]>;
+type Snapshot = Awaited<ReturnType<Store["read"]>>;
 const bad = (message: string) => new ORPCError("BAD_REQUEST", { message });
 
 @Injectable()
@@ -35,16 +35,16 @@ export class SettingsService {
     "getSettings",
     "Read my current schedules, reminder rules and preferences.",
   )
-  getSettings(session: Session) {
-    return this.store.read(session.seat).data;
+  async getSettings(session: Session) {
+    return (await this.store.read(session.seat)).data;
   }
 
   @ChatTool(
     "updatePreferences",
     "Preview changes to my display name, IANA time zone or 12h/24h clock. Omit unchanged fields.",
   )
-  updatePreferences(session: Session, input: Input<"updatePreferences">) {
-    const snapshot = this.store.read(session.seat);
+  async updatePreferences(session: Session, input: Input<"updatePreferences">) {
+    const snapshot = await this.store.read(session.seat);
     const changes = updateFields(snapshot.data.preferences, input, {
       displayName: "Display name",
       timeZone: "Time zone",
@@ -57,8 +57,8 @@ export class SettingsService {
     "updateReminders",
     "Preview toggles for my reminder rules. Omit unchanged rules. No push delivery.",
   )
-  updateReminders(session: Session, input: Input<"updateReminders">) {
-    const snapshot = this.store.read(session.seat);
+  async updateReminders(session: Session, input: Input<"updateReminders">) {
+    const snapshot = await this.store.read(session.seat);
     const changes = updateFields(
       snapshot.data.reminders,
       input,
@@ -71,8 +71,8 @@ export class SettingsService {
     "saveCycle",
     "Preview my named schedule. New schedules require explicit local times (HH:mm); default daily starting today. Set pattern, dates or repeating on/off days only as requested. Null clears window or end.",
   )
-  saveCycle(session: Session, input: Input<"saveCycle">) {
-    const snapshot = this.store.read(session.seat);
+  async saveCycle(session: Session, input: Input<"saveCycle">) {
+    const snapshot = await this.store.read(session.seat);
     const { cycles, preferences } = snapshot.data;
     const index = findCycle(cycles, input.name);
     const old = index < 0 ? undefined : cycles[index];
@@ -121,8 +121,8 @@ export class SettingsService {
     "endCycle",
     "Preview removal of my named schedule and its repeating cycle.",
   )
-  endCycle(session: Session, input: Input<"endCycle">) {
-    const snapshot = this.store.read(session.seat);
+  async endCycle(session: Session, input: Input<"endCycle">) {
+    const snapshot = await this.store.read(session.seat);
     const { cycles, preferences } = snapshot.data;
     const index = findCycle(cycles, input.name);
     if (index < 0)
@@ -141,8 +141,8 @@ export class SettingsService {
     "saveItem",
     "Preview a named peptide item with the default amount and unit the member entered. No dose advice.",
   )
-  saveItem(session: Session, input: Input<"saveItem">) {
-    const snapshot = this.store.read(session.seat);
+  async saveItem(session: Session, input: Input<"saveItem">) {
+    const snapshot = await this.store.read(session.seat);
     const items = snapshot.data.items;
     const index = items.findIndex(
       (item) => item.name.toLowerCase() === input.name.toLowerCase(),
@@ -178,8 +178,8 @@ export class SettingsService {
     "saveMix",
     "Preview a reconstituted vial for a saved peptide: vial mg, diluent ml, optional beyond-use date the member entered. Arithmetic only.",
   )
-  saveMix(session: Session, input: Input<"saveMix">) {
-    const snapshot = this.store.read(session.seat);
+  async saveMix(session: Session, input: Input<"saveMix">) {
+    const snapshot = await this.store.read(session.seat);
     const item = snapshot.data.items.find(
       (row) => row.name.toLowerCase() === input.item.toLowerCase(),
     );
@@ -230,7 +230,7 @@ export class SettingsService {
   }
 
   // Deliberately not a tool. No model-supplied patch can enter this path.
-  decide(session: Session, id: string, confirm: boolean) {
+  async decide(session: Session, id: string, confirm: boolean) {
     const draft = session.pending;
     if (!draft || draft.id !== id || draft.expires <= Date.now())
       throw new ORPCError("CONFLICT", {
@@ -238,13 +238,13 @@ export class SettingsService {
       });
     delete session.pending;
     if (confirm) {
-      const before = this.store.read(session.seat).data;
+      const before = (await this.store.read(session.seat)).data;
       recordSettingsHistory(
         before,
         draft.data,
         draft.data.preferences.timeZone,
       );
-      this.store.commit(session.seat, draft.revision, draft.data);
+      await this.store.commit(session.seat, draft.revision, draft.data);
     }
     return this.getSettings(session);
   }

@@ -98,15 +98,15 @@ export class Access implements CanActivate {
     return true;
   }
 
-  setupStatus() {
-    return { ready: this.store.ready };
+  async setupStatus() {
+    return { ready: await this.store.ready() };
   }
 
   async setup(input: Setup) {
     this.limitAttempts();
     const expected = process.env.SETUP_TOKEN;
     if (
-      this.store.ready ||
+      (await this.store.ready()) ||
       !expected ||
       !timingSafeEqual(digest(input.setupToken), digest(expected))
     )
@@ -115,7 +115,7 @@ export class Access implements CanActivate {
       throw new ORPCError("BAD_REQUEST", {
         message: "Use a different password for each person.",
       });
-    this.store.initialize({
+    await this.store.initialize({
       sean: await this.hasher.hash(input.sean),
       kelly: await this.hasher.hash(input.kelly),
     });
@@ -124,7 +124,7 @@ export class Access implements CanActivate {
 
   async login(req: Request, res: Response, input: Login) {
     this.limitAttempts();
-    const member = this.store.credentials(input.username);
+    const member = await this.store.credentials(input.username);
     const valid = await this.hasher.verify(input.password, member?.hash);
     if (!valid || !member) throw new ORPCError("UNAUTHORIZED");
     this.sessions.delete(tokenOf(req));

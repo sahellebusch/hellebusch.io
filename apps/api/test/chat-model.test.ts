@@ -8,6 +8,7 @@ import { operations } from "@house/contract";
 import { createApp } from "../src/app";
 import { grokModelId, hasGrokKey, householdModel } from "../src/model";
 import { Store } from "../src/store";
+import { openTestStore } from "./helpers";
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   return {
@@ -32,16 +33,17 @@ async function signedIn(
   t: { after: (fn: () => unknown) => void },
   model?: MockLanguageModelV4,
 ) {
-  const store = new Store(":memory:");
+  const store = await openTestStore();
   const sean = randomUUID();
   const hasher = new PasswordHasher();
-  store.initialize({
+  await store.initialize({
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(randomUUID()),
   });
   const app = await createApp(store, model);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
+  t.after(() => store.onModuleDestroy());
   const url = await app.getUrl();
   const post = async (
     action: string,

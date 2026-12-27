@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { createApp } from "../src/app";
 import { Store } from "../src/store";
+import { openTestStore } from "./helpers";
 import { ChatService } from "../src/chat";
 import { SettingsService } from "../src/settings";
 import { operations } from "@house/contract";
@@ -35,7 +36,7 @@ async function provision(store: Store) {
   const sean = randomUUID(),
     kelly = randomUUID();
   const hasher = new PasswordHasher();
-  store.initialize({
+  await store.initialize({
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(kelly),
   });
@@ -49,10 +50,11 @@ test("hosted setup needs the setup token and then refuses a second run", async (
     if (previous === undefined) delete process.env.SETUP_TOKEN;
     else process.env.SETUP_TOKEN = previous;
   });
-  const store = new Store(":memory:");
+  const store = await openTestStore();
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
+  t.after(() => store.onModuleDestroy());
   const post = request(await app.getUrl());
   assert.equal((await post("identity.setupStatus")).body.ready, false);
   const sean = `sean-${randomUUID()}-password`;
@@ -105,15 +107,16 @@ test("hosted setup needs the setup token and then refuses a second run", async (
 });
 
 test("only the two preconfigured logins are accepted; signup and external sign-in are absent", async (t) => {
-  const store = new Store(":memory:");
-  assert.equal(store.ready, false);
+  const store = await openTestStore();
+  t.after(() => store.onModuleDestroy());
+  assert.equal(await store.ready(), false);
   const { sean, kelly } = await provision(store);
-  assert.equal(store.ready, true);
-  assert.throws(
+  assert.equal(await store.ready(), true);
+  await assert.rejects(
     () => store.initialize({ sean: "disabled", kelly: "disabled" }),
     /already configured/,
   );
-  assert.throws(() => store.read(3));
+  await assert.rejects(() => store.read(3));
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
@@ -169,9 +172,9 @@ test("only the two preconfigured logins are accepted; signup and external sign-i
 });
 
 test("only decorated operations become SDK tools; invalid and stale proposals cannot write", async (t) => {
-  const store = new Store(":memory:");
+  const store = await openTestStore();
   t.after(() => store.onModuleDestroy());
-  store.initialize({ sean: "disabled", kelly: "disabled" });
+  await store.initialize({ sean: "disabled", kelly: "disabled" });
   const service = new SettingsService(store);
   const model = new MockLanguageModelV4({
     doGenerate: [
@@ -204,18 +207,23 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   assert.equal(model.doGenerateCalls[1].prompt.at(-1)?.role, "tool");
   const first = await chat.send(session, "Use a 24-hour clock");
   assert.ok(first.preview);
-  assert.throws(() => service.decide(otherTab, first.preview!.id, true));
+  await assert.rejects(() => service.decide(otherTab, first.preview!.id, true));
   const second = await chat.send(otherTab, "Turn on missed dose reminders");
   assert.ok(second.preview);
-  service.decide(session, first.preview.id, true);
-  assert.throws(() => service.decide(otherTab, second.preview!.id, true));
-  assert.equal(service.getSettings(session).reminders.doseMissed, false);
+  await service.decide(session, first.preview.id, true);
+  await assert.rejects(() =>
+    service.decide(otherTab, second.preview!.id, true),
+  );
+  assert.equal(
+    (await service.getSettings(session)).reminders.doseMissed,
+    false,
+  );
 });
 
 test("no grammar fallback or model-selected seat, even on a familiar prompt", async (t) => {
-  const store = new Store(":memory:");
+  const store = await openTestStore();
   t.after(() => store.onModuleDestroy());
-  store.initialize({ sean: "disabled", kelly: "disabled" });
+  await store.initialize({ sean: "disabled", kelly: "disabled" });
   const service = new SettingsService(store);
   const model = new MockLanguageModelV4({
     doGenerate: async () => {
@@ -262,8 +270,8 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
   );
   assert.equal(ambiguous.preview, undefined);
   assert.deepEqual(session, previous);
-  assert.equal(store.read(1).revision, 0);
-  assert.equal(store.read(2).revision, 0);
+  assert.equal((await store.read(1)).revision, 0);
+  assert.equal((await store.read(2)).revision, 0);
 });
 
 function request(url: string) {
@@ -294,7 +302,8 @@ function request(url: string) {
 }
 
 test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use confirmation", async (t) => {
-  const store = new Store(":memory:");
+  const store = await openTestStore();
+  t.after(() => store.onModuleDestroy());
   const { sean, kelly } = await provision(store);
   const model = new MockLanguageModelV4({
     doGenerate: [

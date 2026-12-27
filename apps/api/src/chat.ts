@@ -82,7 +82,7 @@ export class ChatService {
         inputSchema,
         execute: async (input) => {
           const args = schema.inputSchema!.parse(input);
-          const result = method.call(this.settings, session, args);
+          const result = await method.call(this.settings, session, args);
           return schema.outputSchema!.parse(result);
         },
       });

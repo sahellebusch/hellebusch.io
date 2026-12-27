@@ -14,18 +14,22 @@
     "build": "npm run typecheck && vite build apps/web",
     "start": "tsx apps/api/src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test apps/api/test/*.test.ts",
+    "test": "tsx --test --test-concurrency=1 apps/api/test/*.test.ts",
     "lint": "prettier --check apps packages",
-    "setup": "tsx apps/api/src/setup.ts"
+    "setup": "tsx apps/api/src/setup.ts",
+    "db:migrate": "tsx apps/api/src/migrate.ts",
+    "db:generate": "drizzle-kit generate --config apps/api/drizzle.config.ts"
   },
   "devDependencies": {
-    "typescript": "7.1.2",
-    "tsx": "4.23.16",
-    "concurrently": "10.1.0",
-    "prettier": "3.10.3",
+    "@types/express": "5.0.6",
+    "@types/node": "^22",
+    "@types/pg": "8.16.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@types/express": "5.0.6",
-    "@types/node": "^22"
+    "concurrently": "10.1.0",
+    "drizzle-kit": "0.31.11",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
   }
 }
