@@ -4,7 +4,7 @@ A private household app for two people. Signed-in members can track peptide item
 
 ## Run locally
 
-Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run `npm ci`. For chat, install [Ollama](https://ollama.com/), start it with `OLLAMA_NO_CLOUD=1 ollama serve`, and run `ollama pull qwen3:4b-instruct` in another terminal (about 2.5 GB). Keep the local server running. You can override the default with `OLLAMA_MODEL` set to another locally installed tool-capable model. No paid API key is needed.
+Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run `npm ci`. Chat uses Grok through the Vercel AI SDK. Set `XAI_API_KEY` in the local environment before `npm run dev`. Do not commit the key. If the key is missing, chat returns a clear error and saves nothing. Peptide screens still work.
 
 1. Run `npm run setup` once in a private terminal. Enter and confirm **different** passwords of 15–256 characters for Sean Hellebusch (`sean`) and Kelly Hellebusch (`kelly`). Input is hidden. Use a password manager; there are no default passwords, recovery links or public registration.
 2. Run `npm run dev` and open **http://localhost:5173** (not the numeric IP). Sign in with your username and password.
@@ -15,7 +15,7 @@ Both servers bind to loopback. Use localhost in a browser that supports Secure c
 
 ## Hosted setup
 
-On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Open the site once, enter that token, and choose the two household passwords. Do not put passwords or the setup token in the repository. Chat still needs a reachable Ollama-compatible model at `OLLAMA_BASE_URL`; peptide screens work without it. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice. Cycle-off reminders appear on Today; push delivery can wait.
+On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Add `XAI_API_KEY` as a variable on the `web` service in the `Hellebusch.io` Railway project, production environment. Open the site once, enter that token, and choose the two household passwords. Do not put passwords, the setup token, or the Grok key in the repository. Chat does not need Ollama on Railway or on a member’s machine. Peptide screens work independently of chat. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice. Cycle-off reminders appear on Today; push delivery can wait.
 
 ## Try chat
 
@@ -32,9 +32,9 @@ Use one request per message. Select **Prompt ideas** to start with an editable e
 - `Turn on missed dose reminders`, `Turn off cycle ending reminders`, `Turn on all reminders`
 - `Call me Avery`, `Set my time zone to America/Denver`, `Use a 24-hour clock`
 
-These are examples, not a command syntax. A Vercel AI SDK `ToolLoopAgent` sends the current message and tool schemas to Ollama at `127.0.0.1:11434/v1`. The language model chooses tools and supplies arguments. The SDK can retry a malformed tool call once, then stops after a successful tool result or a service refusal. No previous chat, member identity, saved settings or successful tool results are fed back to the model. Use only a trusted local runtime without cloud forwarding. Do not enter account secrets in chat.
+These are examples, not a command syntax. A Vercel AI SDK `ToolLoopAgent` sends the current message and tool schemas to Grok (`grok-4.7`). Grok chooses one settings tool and supplies arguments. The SDK can retry a malformed tool call once, then stops after a successful tool result or a service refusal. No previous chat, member identity, saved settings or successful tool results are fed back to the model. Do not enter account secrets in chat.
 
-Review the proposed fields carefully: a model can misunderstand a request. The app displays server-crafted replies and validated results, never generated advice. If the model is unavailable there is no parser fallback; confirmed data is unaffected and the settings pages still work.
+Review the proposed fields carefully: a request can be misunderstood. The app displays server-crafted replies and validated results, never generated advice. Writes still wait for confirmation. If `XAI_API_KEY` is missing or Grok is unavailable, confirmed data is unaffected and the settings pages still work.
 
 ## Boundaries
 
@@ -45,4 +45,4 @@ Review the proposed fields carefully: a model can misunderstand a request. The a
 
 ## Checks
 
-`npm test` uses generated test passwords and in-memory SQLite. Only model inference is replaced by `MockLanguageModelV4` from `ai/test`; no model download is needed for tests. Tests cover both logins, third-account rejection, rate limiting, isolation, input validation, tool discovery, SDK correction, preview/confirmation, cancellation, stale writes, replay and logout over real Nest HTTP routes. `npm run build` type-checks the workspaces and builds the Vite client. `npm run lint` checks formatting.
+`npm test` uses generated test passwords and in-memory SQLite. Chat tests replace Grok with `MockLanguageModelV4` from `ai/test`, and one test checks the missing-key error. Tests cover both logins, third-account rejection, rate limiting, isolation, input validation, tool discovery, SDK correction, preview/confirmation, cancellation, stale writes, replay and logout over real Nest HTTP routes. `npm run build` type-checks the workspaces and builds the Vite client. `npm run lint` checks formatting.

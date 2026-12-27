@@ -11,6 +11,7 @@ import {
   type Preview,
 } from "@house/contract";
 import type { Session } from "./access";
+import { hasGrokKey } from "./model";
 import { SettingsService, toolMetadata, type ToolInfo } from "./settings";
 
 export const CHAT_MODEL = Symbol("household.chat.model");
@@ -106,14 +107,30 @@ export class ChatService {
       return {
         text: "I can record a schedule or mix you specify, but I can’t recommend doses or treatment.",
       };
+    if (this.model.provider.startsWith("xai") && !hasGrokKey())
+      return {
+        text: "Chat needs the XAI_API_KEY secret. Nothing was saved.",
+      };
     // Stage in isolation: malformed or parallel calls cannot replace a live preview.
     const scope: Session = { ...session, pending: undefined };
+    const grok = this.model.provider.startsWith("xai");
     const agent = new ToolLoopAgent({
       model: this.model,
       instructions,
       tools: this.tools(scope, message),
       temperature: 0,
-      maxOutputTokens: 256,
+      maxOutputTokens: grok ? 1024 : 256,
+      ...(grok
+        ? {
+            providerOptions: {
+              xai: {
+                parallelToolCalls: false,
+                reasoningEffort: "low",
+                store: false,
+              },
+            },
+          }
+        : {}),
       // Allow one schema correction, but never feed private results or
       // application errors back into the model.
       stopWhen: [
@@ -132,7 +149,7 @@ export class ChatService {
       })
       .catch(() => null);
     if (!result)
-      return { text: "The local assistant is unavailable. Nothing was saved." };
+      return { text: "The assistant is unavailable. Nothing was saved." };
     const error = result.content.find((c) => c.type === "tool-error");
     if (error?.error instanceof ORPCError && error.error.code === "BAD_REQUEST")
       return { text: error.error.message };
