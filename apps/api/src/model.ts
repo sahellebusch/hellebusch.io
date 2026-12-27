@@ -46,40 +46,6 @@ const usage = {
   outputTokens: { total: 0, text: 0, reasoning: 0 },
 };
 
-function pad(value: number) {
-  return String(value).padStart(2, "0");
-}
-
-function clockTime(hour: number, minute: number, meridiem?: string) {
-  if (minute > 59) return;
-  let next = hour;
-  if (meridiem) {
-    if (hour < 1 || hour > 12) return;
-    const pm = meridiem.toLowerCase().startsWith("p");
-    next = hour % 12;
-    if (pm) next += 12;
-  } else if (hour > 23) return;
-  return `${pad(next)}:${pad(minute)}`;
-}
-
-function parseTimes(message: string) {
-  const times: string[] = [];
-  const add = (value?: string) => {
-    if (value && !times.includes(value)) times.push(value);
-  };
-  if (/\bnoon\b/i.test(message)) add("12:00");
-  if (/\bmidnight\b/i.test(message)) add("00:00");
-  for (const match of message.matchAll(
-    /\b([01]?\d|2[0-3]):([0-5]\d)(?:\s*([ap]\.?m\.?))?\b/gi,
-  ))
-    add(clockTime(Number(match[1]), Number(match[2]), match[3]));
-  for (const match of message.matchAll(
-    /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap]\.?m\.?)\b/gi,
-  ))
-    add(clockTime(Number(match[1]), Number(match[2] ?? 0), match[3]));
-  return times;
-}
-
 function parseDays(message: string) {
   const found: (typeof weekdays)[number][] = [];
   for (const match of message.matchAll(
@@ -189,8 +155,6 @@ function cycleCall(message: string): ChatCall | undefined {
   const name = cycleName(message);
   if (!name) return;
   const input: Record<string, unknown> = { name };
-  const times = parseTimes(message);
-  if (times.length) input.times = times;
   const every = message.match(/\bevery\s+(\d+)\s+days?\b/i);
   const days = parseDays(message);
   if (every) input.pattern = { every: Number(every[1]) };

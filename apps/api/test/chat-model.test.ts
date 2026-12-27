@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
+import { operations } from "@house/contract";
 import { createApp } from "../src/app";
 import { interpretChat } from "../src/model";
 import { Store } from "../src/store";
@@ -58,15 +59,11 @@ test("household chat phrases map to one settings tool", () => {
       toolName: "saveCycle",
       input: {
         name: "Morning",
-        times: ["08:00", "17:00"],
         pattern: { days: ["Mon", "Wed", "Fri"] },
       },
     },
   );
-  assert.deepEqual(interpretChat("Move Morning to 7:30 am"), {
-    toolName: "saveCycle",
-    input: { name: "Morning", times: ["07:30"] },
-  });
+  assert.equal(interpretChat("Move Morning to 7:30 am"), undefined);
   assert.deepEqual(interpretChat("Set Morning to 5 days on, 2 days off"), {
     toolName: "saveCycle",
     input: { name: "Morning", window: { on: 5, off: 2 } },
@@ -76,6 +73,19 @@ test("household chat phrases map to one settings tool", () => {
     input: { name: "Morning" },
   });
   assert.equal(interpretChat("What dose should I take?"), undefined);
+});
+
+test("saveCycle accepts local HH:mm and rejects spoken clock times", () => {
+  const schema = operations.saveCycle["~orpc"].inputSchema!;
+  assert.deepEqual(
+    schema.parse({ name: "Morning", times: ["08:00", "17:00"] }),
+    {
+      name: "Morning",
+      times: ["08:00", "17:00"],
+    },
+  );
+  assert.throws(() => schema.parse({ name: "Morning", times: ["8 am"] }));
+  assert.throws(() => schema.parse({ name: "Morning", times: ["7:30 am"] }));
 });
 
 test("hosted chat previews writes and saves only after confirmation", async (t) => {
