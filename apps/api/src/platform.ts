@@ -1,18 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Session } from "./access";
 import { peptideStreak, RegimenService } from "./regimen";
-import { household, Store } from "./store";
+import { household } from "./store";
 
 @Injectable()
 export class PlatformService {
-  constructor(
-    @Inject(Store) private store: Store,
-    @Inject(RegimenService) private regimen: RegimenService,
-  ) {}
+  constructor(@Inject(RegimenService) private regimen: RegimenService) {}
 
-  listMyStreaks(session: Session) {
-    this.regimen.sync(session);
-    const streak = peptideStreak(this.store.read(session.seat).data);
+  async listMyStreaks(session: Session) {
+    const snapshot = await this.regimen.sync(session);
+    const streak = peptideStreak(snapshot.data);
     return {
       items: [
         {
@@ -24,11 +21,10 @@ export class PlatformService {
     };
   }
 
-  listHouseholdStreaks(session: Session) {
-    this.regimen.sync(session);
-    return {
-      items: household.map(({ seat }) => {
-        const data = this.store.read(seat).data;
+  async listHouseholdStreaks(_session: Session) {
+    const items = await Promise.all(
+      household.map(async ({ seat }) => {
+        const { data } = await this.regimen.syncSeat(seat);
         const streak = peptideStreak(data);
         return {
           displayName: data.preferences.displayName,
@@ -36,6 +32,7 @@ export class PlatformService {
           longest: streak.longest,
         };
       }),
-    };
+    );
+    return { items };
   }
 }

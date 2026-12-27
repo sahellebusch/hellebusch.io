@@ -2,10 +2,18 @@
   "name": "@house/api",
   "private": true,
   "type": "module",
+  "scripts": {
+    "dev": "portless",
+    "dev:app": "tsx watch --env-file-if-exists=.env src/main.ts"
+  },
+  "portless": {
+    "name": "api.hellebusch",
+    "script": "dev:app"
+  },
   "dependencies": {
     "@ai-sdk/provider": "4.0.43",
     "@ai-sdk/xai": "5.0.70",
-    "@house/contract": "*",
+    "@house/contract": "workspace:*",
     "@nestjs/authentication": "1.1.0",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
@@ -13,12 +21,16 @@
     "@orpc/nest": "1.17.4",
     "@orpc/server": "1.17.4",
     "ai": "7.1.20",
+    "drizzle-orm": "^0.45.4",
     "express": "5.3.0",
+    "pg": "^8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@inquirer/password": "^7.0.3"
+    "@inquirer/password": "^7.0.3",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
   }
 }

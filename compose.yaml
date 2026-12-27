@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-household}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-household}
+      POSTGRES_DB: ${POSTGRES_DB:-household}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER:-household} -d $${POSTGRES_DB:-household}",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    profiles: ["stack"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-household}:${POSTGRES_PASSWORD:-household}@postgres:5432/${POSTGRES_DB:-household}
+    command: ["pnpm", "run", "db:migrate"]
+    restart: "no"
+
+  api:
+    profiles: ["stack"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-household}:${POSTGRES_PASSWORD:-household}@postgres:5432/${POSTGRES_DB:-household}
+      APP_ORIGIN: ${STACK_APP_ORIGIN:-http://localhost:${WEB_PORT:-8080}}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  web:
+    profiles: ["stack"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      API_UPSTREAM: http://api:3000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres_data:

@@ -1,6 +1,8 @@
 node_modules/
 dist/
+.turbo/
 .household/
 .railway/
 .env*
+!.env.example
 *.sqlite*

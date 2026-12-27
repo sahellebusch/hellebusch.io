@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: household
+          POSTGRES_PASSWORD: household
+          POSTGRES_DB: household
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -U household -d household"
+          --health-interval=2s
+          --health-timeout=3s
+          --health-retries=15
+    env:
+      DATABASE_URL: postgresql://household:household@127.0.0.1:5432/household
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm run format:check
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Typecheck and build
+        run: pnpm run build
+
+      - name: Apply migrations
+        run: pnpm run db:migrate
+
+      - name: Verify repeat migration is a no-op
+        run: pnpm run db:migrate
+
+      - name: Run PostgreSQL integration tests
+        run: pnpm test

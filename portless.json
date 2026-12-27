@@ -1,0 +1,8 @@
+{
+  "apps": {
+    "apps/web": { "name": "hellebusch", "script": "dev:app" },
+    "apps/api": { "name": "api.hellebusch", "script": "dev:app" },
+    "packages/contract": { "proxy": false },
+    "packages/ui": { "proxy": false }
+  }
+}

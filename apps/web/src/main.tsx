@@ -25,6 +25,16 @@ function Gate() {
       <h1>Welcome home</h1>
       {vm.checking ? (
         <p>Checking your session…</p>
+      ) : vm.setupFailed ? (
+        <div>
+          <p role="alert">
+            Can’t reach the household server. Check your connection and try
+            again.
+          </p>
+          <Button size="lg" type="button" onClick={vm.retrySetup}>
+            Retry
+          </Button>
+        </div>
       ) : vm.needsSetup ? (
         <form
           method="post"

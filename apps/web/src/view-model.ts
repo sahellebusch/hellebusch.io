@@ -71,6 +71,11 @@ export function useIdentity() {
     sessionKey: session.isSuccess ? session.data.sessionKey : undefined,
     checking:
       setup.isPending || (setup.data?.ready === true && session.isPending),
+    setupFailed: setup.isError,
+    retrySetup: () => {
+      setError("");
+      void setup.refetch();
+    },
     needsSetup: setup.data?.ready === false,
     busy,
     login,
@@ -79,7 +84,7 @@ export function useIdentity() {
   };
 }
 
-type Turn = Reply & { question: string; outcome?: string };
+type Turn = Reply & { id: string; question: string; outcome?: string };
 type Chat = { id: string; turns: Turn[] };
 function suggestions(data: Settings) {
   const first = data.cycles[0];
@@ -126,17 +131,29 @@ export function useHousehold(sessionKey: string) {
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const section = sections.find((name) => path === "/" + name);
+  const section = sections.find((name) => path === `/${name}`);
   const peptide = path.startsWith("/peptides/")
     ? path.slice("/peptides/".length)
     : undefined;
   const navigate = useNavigate();
   const turns = chats.find((c) => c.id === active)?.turns ?? [];
   const send = useMutation({
-    mutationFn: (message: string) => repo.send({ message }),
+    mutationFn: (message: string) =>
+      repo.send({
+        message,
+        history: turns
+          .flatMap((turn) => [
+            { role: "user" as const, text: turn.question },
+            { role: "assistant" as const, text: turn.outcome ?? turn.text },
+          ])
+          .slice(-20),
+      }),
     onSuccess: (reply, question) => {
       const id = active || crypto.randomUUID();
-      const next = { id, turns: [...turns, { question, ...reply }] };
+      const next = {
+        id,
+        turns: [...turns, { id: crypto.randomUUID(), question, ...reply }],
+      };
       if (reply.preview) setLatestPreview(reply.preview.id);
       setChats((prev) =>
         [next, ...prev.filter((c) => c.id !== id)].slice(0, 10),
@@ -176,8 +193,20 @@ export function useHousehold(sessionKey: string) {
   }
   const busy = send.isPending || decide.isPending;
   useEffect(() => {
+    void [active, chats, busy, section, ideas];
     bottom.current?.scrollIntoView({ block: "end" });
   }, [active, chats, busy, section, ideas]);
+  useEffect(() => {
+    if (!menu && !ideas) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenu(false);
+        setIdeas(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menu, ideas]);
   function go(id: string, example = "") {
     setMenu(false);
     setIdeas(false);

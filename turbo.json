@@ -1,0 +1,27 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalPassThroughEnv": [
+    "PORTLESS",
+    "PORTLESS_*",
+    "PORT",
+    "HOST",
+    "NODE_ENV",
+    "NODE_OPTIONS",
+    "FORCE_COLOR",
+    "NO_COLOR",
+    "DATABASE_URL",
+    "APP_ORIGIN",
+    "API_UPSTREAM",
+    "SETUP_TOKEN",
+    "XAI_API_KEY",
+    "RAILWAY_ENVIRONMENT",
+    "RAILWAY_PROJECT_ID"
+  ],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

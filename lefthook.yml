@@ -1,0 +1,10 @@
+pre-commit:
+  parallel: false
+  commands:
+    biome:
+      glob: "*.{js,mjs,cjs,ts,tsx}"
+      stage_fixed: true
+      run: pnpm exec biome lint --no-errors-on-unmatched {staged_files}
+    prettier:
+      stage_fixed: true
+      run: pnpm exec prettier --check --ignore-unknown {staged_files}

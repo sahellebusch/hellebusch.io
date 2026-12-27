@@ -2,30 +2,45 @@
   "name": "hellebusch",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=22.24"
+    "node": ">=24",
+    "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "concurrently \"tsx apps/api/src/main.ts\" \"vite apps/web\"",
-    "build": "npm run typecheck && vite build apps/web",
-    "start": "tsx apps/api/src/main.ts",
-    "typecheck": "tsc --noEmit",
+    "prepare": "node -e \"if (!process.env.CI && process.env.LEFTHOOK !== '0' && require('node:fs').existsSync('.git')) require('node:child_process').execSync('lefthook install', { stdio: 'inherit' })\"",
+    "dev": "PORTLESS_PORT=${PORTLESS_PORT:-1355} PORTLESS_HTTPS=${PORTLESS_HTTPS:-0} turbo dev",
+    "dev:api": "PORTLESS_PORT=${PORTLESS_PORT:-1355} PORTLESS_HTTPS=${PORTLESS_HTTPS:-0} portless api.hellebusch --force pnpm --filter @house/api run dev:app",
+    "dev:web": "PORTLESS_PORT=${PORTLESS_PORT:-1355} PORTLESS_HTTPS=${PORTLESS_HTTPS:-0} portless hellebusch --force pnpm --filter @house/web run dev:app",
+    "routes": "portless list",
+    "proxy:stop": "portless proxy stop",
+    "build": "pnpm run typecheck && pnpm --filter @house/web exec vite build",
+    "start": "tsx --env-file-if-exists=apps/api/.env apps/api/src/main.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "tsx --test apps/api/test/*.test.ts",
-    "lint": "prettier --check apps packages",
-    "setup": "tsx apps/api/src/setup.ts"
+    "lint": "biome lint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck",
+    "db:up": "docker compose up -d postgres --wait",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @house/api exec drizzle-kit generate --config drizzle.config.ts",
+    "db:migrate": "tsx --env-file-if-exists=apps/api/.env apps/api/src/db/migrate.ts",
+    "stack:up": "docker compose --profile stack up -d --build --wait",
+    "stack:down": "docker compose --profile stack down",
+    "setup": "tsx --env-file-if-exists=apps/api/.env apps/api/src/setup.ts"
   },
   "devDependencies": {
-    "typescript": "7.1.2",
-    "tsx": "4.23.16",
-    "concurrently": "10.1.0",
-    "prettier": "3.10.3",
+    "@biomejs/biome": "^2.6.12",
+    "@types/express": "5.0.6",
+    "@types/node": "^22",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@types/express": "5.0.6",
-    "@types/node": "^22"
+    "lefthook": "^2.3.3",
+    "portless": "^0.19.0",
+    "turbo": "2.11.17",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
   }
 }

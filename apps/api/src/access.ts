@@ -21,7 +21,8 @@ import {
   type Setup,
 } from "@house/contract";
 import type { Request, Response } from "express";
-import { Store } from "./store";
+import { isHostedRuntime } from "./db/config";
+import { HouseholdAlreadyConfiguredError, Store } from "./store";
 
 export interface Session {
   key: string;
@@ -41,11 +42,25 @@ const cookie = {
 const tokenOf = (req: Request) =>
   req.headers.cookie?.match(/(?:^|;\s*)household=([a-zA-Z0-9_-]+)/)?.[1] ?? "";
 
-function allowedOrigins() {
+export function allowedOrigins() {
   const configured = process.env.APP_ORIGIN?.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
-  return configured?.length ? configured : ["http://localhost:5173"];
+  if (isHostedRuntime()) return configured ?? [];
+  const localDefaults = [
+    "http://hellebusch.localhost:1355",
+    "https://hellebusch.localhost",
+    "http://hellebusch.localhost",
+    "http://localhost:5173",
+  ];
+  const dynamic = process.env.PORTLESS_URL_HELLEBUSCH?.trim();
+  return [
+    ...new Set([
+      ...(configured ?? []),
+      ...(dynamic ? [dynamic] : []),
+      ...localDefaults,
+    ]),
+  ];
 }
 
 function publicPath(path: string) {
@@ -74,12 +89,6 @@ export class Access implements CanActivate {
     res.set("Cache-Control", "no-store");
     if (req.method === "GET" && req.path === "/health") return true;
     if (
-      req.method === "GET" &&
-      !req.path.startsWith("/api/") &&
-      req.path !== "/health"
-    )
-      return true;
-    if (
       !allowedOrigins().includes(req.headers.origin ?? "") ||
       !req.is("application/json")
     )
@@ -98,33 +107,40 @@ export class Access implements CanActivate {
     return true;
   }
 
-  setupStatus() {
-    return { ready: this.store.ready };
+  async setupStatus() {
+    return { ready: await this.store.ready() };
   }
 
   async setup(input: Setup) {
     this.limitAttempts();
     const expected = process.env.SETUP_TOKEN;
     if (
-      this.store.ready ||
       !expected ||
-      !timingSafeEqual(digest(input.setupToken), digest(expected))
+      !timingSafeEqual(digest(input.setupToken), digest(expected)) ||
+      (await this.store.ready())
     )
       throw new ORPCError("UNAUTHORIZED");
     if (input.sean === input.kelly)
       throw new ORPCError("BAD_REQUEST", {
         message: "Use a different password for each person.",
       });
-    this.store.initialize({
-      sean: await this.hasher.hash(input.sean),
-      kelly: await this.hasher.hash(input.kelly),
-    });
+    const [sean, kelly] = await Promise.all([
+      this.hasher.hash(input.sean),
+      this.hasher.hash(input.kelly),
+    ]);
+    try {
+      await this.store.initialize({ sean, kelly });
+    } catch (error) {
+      if (error instanceof HouseholdAlreadyConfiguredError)
+        throw new ORPCError("UNAUTHORIZED");
+      throw error;
+    }
     return {};
   }
 
   async login(req: Request, res: Response, input: Login) {
     this.limitAttempts();
-    const member = this.store.credentials(input.username);
+    const member = await this.store.credentials(input.username);
     const valid = await this.hasher.verify(input.password, member?.hash);
     if (!valid || !member) throw new ORPCError("UNAUTHORIZED");
     this.sessions.delete(tokenOf(req));
@@ -141,6 +157,7 @@ export class Access implements CanActivate {
     res.cookie(cookieName, token, { ...cookie, maxAge: lifetime });
     return { sessionKey };
   }
+
   logout(req: Request, res: Response) {
     this.sessions.delete(tokenOf(req));
     res.clearCookie(cookieName, cookie);

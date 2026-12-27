@@ -1,10 +1,10 @@
 import password from "@inquirer/password";
 import { PasswordHasher } from "@nestjs/authentication";
-import { household, localStore } from "./store";
+import { createStore, household } from "./store";
 
 if (!process.stdin.isTTY || !process.stdout.isTTY)
   throw new Error("Run setup in a private interactive terminal.");
-const store = localStore();
+const store = createStore();
 const hasher = new PasswordHasher();
 
 async function setPassword(
@@ -32,15 +32,22 @@ async function setPassword(
     console.warn("Passwords do not match. Please enter both again.");
   }
 }
+
 try {
-  if (store.ready) throw new Error("Household passwords already configured.");
+  await store.checkDatabase().catch(() => {
+    throw new Error(
+      "Database is not ready. Run pnpm run db:up && pnpm run db:migrate first.",
+    );
+  });
+  if (await store.ready())
+    throw new Error("Household passwords already configured.");
   console.log(
     "Choose separate passwords of 15–256 characters. Input is hidden.",
   );
   const sean = await setPassword(household[0]);
   const kelly = await setPassword(household[1], sean);
-  store.initialize({ sean, kelly });
-  console.log("Household ready. Run npm run dev to sign in.");
+  await store.initialize({ sean, kelly });
+  console.log("Household ready. Run pnpm run dev to sign in.");
 } finally {
-  store.onModuleDestroy();
+  await store.close();
 }

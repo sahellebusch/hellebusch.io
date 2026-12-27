@@ -1,5 +1,13 @@
 import "reflect-metadata";
-import { Controller, Get, Inject, Module, Req, Res } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Inject,
+  Module,
+  Req,
+  Res,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { Implement, implement, ORPCModule } from "@orpc/nest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
@@ -58,7 +66,7 @@ class HouseholdController {
         this.settings.saveMix(session, input),
       ),
       send: api.send.handler(({ input }) =>
-        this.chat.send(session, input.message),
+        this.chat.send(session, input.message, input.history),
       ),
       decide: api.decide.handler(({ input }) =>
         this.settings.decide(session, input.id, input.confirm),
@@ -96,13 +104,20 @@ class HouseholdController {
 
 @Controller()
 class HealthController {
+  constructor(@Inject(Store) private store: Store) {}
+
   @Get("/health")
-  health() {
-    return { ok: true };
+  async health() {
+    try {
+      await this.store.checkDatabase();
+      return { ok: true };
+    } catch {
+      throw new ServiceUnavailableException({ ok: false });
+    }
   }
 }
 
-export function createApp(
+export async function createApp(
   store: Store,
   model: LanguageModelV4 = householdModel(),
 ) {
@@ -121,5 +136,7 @@ export function createApp(
     ],
   })
   class AppModule {}
-  return NestFactory.create(AppModule, { logger: ["error", "warn"] });
+  return NestFactory.create(AppModule, {
+    logger: ["error", "warn"],
+  });
 }

@@ -6,8 +6,9 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { calculateDilution } from "@house/contract";
 import { createApp } from "../src/app";
-import { Store } from "../src/store";
 import { addDays, localDate } from "../src/calendar";
+import type { Store } from "../src/store";
+import { withTestStore } from "./helpers/postgres";
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   return {
@@ -32,7 +33,7 @@ async function provision(store: Store) {
   const sean = randomUUID(),
     kelly = randomUUID();
   const hasher = new PasswordHasher();
-  store.initialize({
+  await store.initialize({
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(kelly),
   });
@@ -85,7 +86,7 @@ test("dilution math matches the U-100 worked example and rejects logged-out use"
       doseUnit: "mcg",
     }),
   );
-  const store = new Store(":memory:");
+  const store = await withTestStore(t);
   await provision(store);
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
@@ -105,7 +106,7 @@ test("dilution math matches the U-100 worked example and rejects logged-out use"
 });
 
 test("peptide logs stay in owner scope; chat mix writes need confirmation", async (t) => {
-  const store = new Store(":memory:");
+  const store = await withTestStore(t);
   const { sean, kelly } = await provision(store);
   const model = new MockLanguageModelV4({
     doGenerate: [
@@ -162,8 +163,7 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     { id: mixPreview.body.preview.id, confirm: true },
     a,
   );
-  const today = new Date().toISOString();
-  const seeded = store.read(1);
+  const seeded = await store.read(1);
   seeded.data.cycles.push({
     name: "Morning",
     times: ["08:00"],
@@ -175,7 +175,7 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     dose: 500,
     unit: "mcg",
   });
-  store.commit(1, seeded.revision, seeded.data);
+  await store.commit(1, seeded.revision, seeded.data);
   const view = await post("regimen.getToday", { kind: "peptide" }, a);
   assert.equal(view.status, 200);
   assert.equal(view.body.doses.length, 1);
@@ -202,11 +202,10 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
   const household = await post("platform.listHouseholdStreaks", {}, a);
   assert.equal(household.body.items.length, 2);
   assert.equal(JSON.stringify(household.body).includes("Morning Blend"), false);
-  void today;
 });
 
 test("a due peptide dose becomes missed after the local day", async (t) => {
-  const store = new Store(":memory:");
+  const store = await withTestStore(t);
   const { sean } = await provision(store);
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
@@ -214,7 +213,7 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
   const post = request(await app.getUrl());
   const a = (await post("identity.login", { username: "sean", password: sean }))
     .headers;
-  const snapshot = store.read(1);
+  const snapshot = await store.read(1);
   const yesterday = addDays(localDate("America/Boise"), -1);
   snapshot.data.items.push({
     id: randomUUID(),
@@ -235,7 +234,7 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
     dose: 500,
     unit: "mcg",
   });
-  store.commit(1, snapshot.revision, snapshot.data);
+  await store.commit(1, snapshot.revision, snapshot.data);
   const history = await post("regimen.listHistory", { kind: "peptide" }, a);
   assert.equal(history.status, 200);
   assert.ok(

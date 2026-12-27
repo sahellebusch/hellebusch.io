@@ -6,8 +6,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { operations } from "@house/contract";
 import { createApp } from "../src/app";
+import { ChatService } from "../src/chat";
 import { grokModelId, hasGrokKey, householdModel } from "../src/model";
-import { Store } from "../src/store";
+import { SettingsService } from "../src/settings";
+import { asSchema } from "ai";
+import { withTestStore, type TestContext } from "./helpers/postgres";
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   return {
@@ -28,14 +31,23 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
-async function signedIn(
-  t: { after: (fn: () => unknown) => void },
-  model?: MockLanguageModelV4,
-) {
-  const store = new Store(":memory:");
+function say(text: string): LanguageModelV4GenerateResult {
+  return {
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage: {
+      inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 0, text: 0, reasoning: 0 },
+    },
+    warnings: [],
+  };
+}
+
+async function signedIn(t: TestContext, model?: MockLanguageModelV4) {
+  const store = await withTestStore(t);
   const sean = randomUUID();
   const hasher = new PasswordHasher();
-  store.initialize({
+  await store.initialize({
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(randomUUID()),
   });
@@ -94,6 +106,30 @@ test("household chat uses Grok grok-4.7 and the XAI_API_KEY secret", () => {
   assert.equal(grokModelId, "grok-4.7");
   assert.equal(model.modelId, grokModelId);
   assert.equal(model.provider.startsWith("xai"), true);
+});
+
+test("Grok tool schemas omit Unicode property escapes from name fields", async (t) => {
+  const store = await withTestStore(t);
+  await store.initialize({ sean: "disabled", kelly: "disabled" });
+  const chat = new ChatService(
+    new SettingsService(store),
+    new MockLanguageModelV4({ doGenerate: [] }),
+  );
+  const tools = chat.tools(
+    { seat: 1, key: randomUUID(), expires: Infinity },
+    "Call me Avery",
+  );
+  for (const name of Object.keys(operations)) {
+    const schema = await asSchema(tools[name].inputSchema).jsonSchema;
+    assert.doesNotMatch(JSON.stringify(schema), /\\[pP]\{/);
+  }
+  const preferences = await asSchema(tools.updatePreferences.inputSchema)
+    .jsonSchema;
+  assert.equal(
+    (preferences as { properties?: { displayName?: { maxLength?: number } } })
+      .properties?.displayName?.maxLength,
+    48,
+  );
 });
 
 test("saveCycle accepts local HH:mm and rejects spoken clock times", () => {
@@ -199,6 +235,76 @@ test("hosted chat previews writes and saves only after confirmation", async (t) 
   );
   assert.match(refused.body.text, /can’t recommend/);
   assert.equal(refused.body.preview, undefined);
+});
+
+test("ordinary chat replies without writing settings", async (t) => {
+  const model = new MockLanguageModelV4({
+    doGenerate: [
+      say("A prime number is divisible only by 1 and itself."),
+      say("You asked what a prime number is."),
+    ],
+  });
+  const { post, session } = await signedIn(t, model);
+  const first = await post(
+    "chat.send",
+    { message: "What is a prime number?" },
+    session,
+  );
+  assert.equal(first.status, 200);
+  assert.equal(
+    first.body.text,
+    "A prime number is divisible only by 1 and itself.",
+  );
+  assert.equal(first.body.preview, undefined);
+  assert.equal(first.body.settings, undefined);
+  const follow = await post(
+    "chat.send",
+    {
+      message: "What did I just ask?",
+      history: [
+        { role: "user", text: "What is a prime number?" },
+        {
+          role: "assistant",
+          text: "A prime number is divisible only by 1 and itself.",
+        },
+      ],
+    },
+    session,
+  );
+  assert.equal(follow.body.text, "You asked what a prime number is.");
+  assert.equal(model.doGenerateCalls.length, 2);
+  assert.equal(
+    (await post("settings.get", {}, session)).body.preferences.clock,
+    "12h",
+  );
+  const prompt = JSON.stringify(model.doGenerateCalls[1]?.prompt);
+  assert.match(prompt, /What is a prime number\?/);
+  assert.match(prompt, /divisible only by 1 and itself/);
+});
+
+test("ordinary questions with should still reach the model", async (t) => {
+  const model = new MockLanguageModelV4({
+    doGenerate: [
+      say("Soup is a good weeknight dinner."),
+      call("updateReminders", { doseMissed: true }),
+    ],
+  });
+  const { post, session } = await signedIn(t, model);
+  const reply = await post(
+    "chat.send",
+    { message: "What should I cook tonight?" },
+    session,
+  );
+  assert.equal(reply.body.text, "Soup is a good weeknight dinner.");
+  assert.equal(reply.body.preview, undefined);
+  const reminder = await post(
+    "chat.send",
+    { message: "Turn on missed dose reminders" },
+    session,
+  );
+  assert.equal(reminder.body.text, "Review this change before I save it.");
+  assert.ok(reminder.body.preview);
+  assert.equal(model.doGenerateCalls.length, 2);
 });
 
 test("missing Grok key returns a clear chat error and saves nothing", async (t) => {

@@ -1,7 +1,14 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { MetadataScanner } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
-import { dynamicTool, stepCountIs, ToolLoopAgent, type ToolSet } from "ai";
+import {
+  dynamicTool,
+  jsonSchema,
+  stepCountIs,
+  ToolChoiceViolationError,
+  ToolLoopAgent,
+  type ToolSet,
+} from "ai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { z } from "zod";
 import {
@@ -17,25 +24,34 @@ import { SettingsService, toolMetadata, type ToolInfo } from "./settings";
 export const CHAT_MODEL = Symbol("household.chat.model");
 
 const fallback =
-  "I couldn’t match that request. Try “Show my settings”, “Schedule Morning daily at 8 am” or “Use a 24-hour clock”.";
-const instructions = `You manage the signed-in person's settings. Use exactly one function call, no prose.
-For medical advice, accounts, credentials, ambiguous or unrelated requests do not call tools.
-Send a minimal patch. Never include a field the user did not specify. No guessed dates or times.
-Examples of function names and arguments:
-"list my current preferences" -> getSettings {}
-"shift Evening to 6 pm" -> saveCycle {"name":"Evening","times":["18:00"]}
-"change Night to 5 days on and 2 days off" -> saveCycle {"name":"Night","window":{"on":5,"off":2}}
-"schedule Dinner every 3 days at 5 pm" -> saveCycle {"name":"Dinner","pattern":{"every":3},"times":["17:00"]}
-"schedule Lunch on Tuesday and Thursday at noon" -> saveCycle {"name":"Lunch","pattern":{"days":["Tue","Thu"]},"times":["12:00"]}
-"stop the Evening schedule" -> endCycle {"name":"Evening"}
-"disable missed dose reminders" -> updateReminders {"doseMissed":false}
-"enable cycle ending reminders" -> updateReminders {"cycleEnding":true}
-"use 12-hour time" -> updatePreferences {"clock":"12h"}
-"save peptide Morning Blend 500 mcg" -> saveItem {"name":"Morning Blend","defaultAmount":500,"unit":"mcg"}
-"save mix for Morning Blend 10 mg in 2 ml" -> saveMix {"item":"Morning Blend","vialMg":10,"diluentMl":2}
-Use native tool calls, booleans for reminders, local HH:mm times and YYYY-MM-DD dates.
+  "I couldn’t match that request. Try asking a question, or “Show my settings” and “Use a 24-hour clock”.";
+const instructions = `You are the signed-in person's household assistant.
+Answer ordinary questions in plain prose. Keep replies concise.
+When the person wants to read or change their own settings, invoke exactly one provided tool and do not print a tool name or JSON.
+Send a minimal settings patch. Never include a field the user did not specify. No guessed dates or times.
+Use booleans for reminders, local HH:mm times, and YYYY-MM-DD dates.
 On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.
-Record only amounts the member typed. Never invent a dose.`;
+Record only amounts the member typed. Never invent a dose.
+Do not give medical, dosing, or treatment advice. Do not ask for or repeat passwords, tokens, or other secrets.`;
+const replyLimit = 4000;
+
+type ChatTurn = { role: "user" | "assistant"; text: string };
+
+function looksLikeToolPayload(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return false;
+  return Object.keys(operations).some((name) => trimmed.includes(`"${name}"`));
+}
+
+function conversation(history: ChatTurn[] | undefined, message: string) {
+  return [
+    ...(history ?? []).map((turn) => ({
+      role: turn.role,
+      content: turn.text,
+    })),
+    { role: "user" as const, content: message },
+  ];
+}
 
 // Don't let a model invent calendar dates. The original contract still
 // validates the whole patch before the application service sees it.
@@ -51,6 +67,41 @@ function cycleToolInput(message: string) {
     start: supplied.optional(),
     end: supplied.nullable().optional(),
   });
+}
+
+// xAI rejects JSON Schema Unicode property escapes (`\p{L}`), which the
+// household name contract uses. Keep that regex for execute-time validation
+// and omit it from the schema Grok sees.
+function withoutUnsupportedPatterns(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutUnsupportedPatterns);
+  if (!value || typeof value !== "object") return value;
+  const next: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (
+      key === "pattern" &&
+      typeof child === "string" &&
+      /\\[pP]\{/.test(child)
+    )
+      continue;
+    next[key] = withoutUnsupportedPatterns(child);
+  }
+  return next;
+}
+
+export function chatInputSchema(schema: z.ZodType) {
+  return jsonSchema(
+    withoutUnsupportedPatterns(z.toJSONSchema(schema)) as Parameters<
+      typeof jsonSchema
+    >[0],
+    {
+      validate: (value) => {
+        const parsed = schema.safeParse(value);
+        return parsed.success
+          ? { success: true, value: parsed.data }
+          : { success: false, error: parsed.error };
+      },
+    },
+  );
 }
 
 @Injectable()
@@ -79,10 +130,10 @@ export class ChatService {
           : schema.inputSchema!;
       tools[operation] = dynamicTool({
         description,
-        inputSchema,
+        inputSchema: chatInputSchema(inputSchema),
         execute: async (input) => {
           const args = schema.inputSchema!.parse(input);
-          const result = method.call(this.settings, session, args);
+          const result = await method.call(this.settings, session, args);
           return schema.outputSchema!.parse(result);
         },
       });
@@ -90,17 +141,21 @@ export class ChatService {
     return tools;
   }
 
-  async send(session: Session, message: string): Promise<Reply> {
+  async send(
+    session: Session,
+    message: string,
+    history?: ChatTurn[],
+  ): Promise<Reply> {
     if (
       /\b(password|sign in|login|secret|token|account|api key|email|invite|member|spouse|wife|husband)\b|@/i.test(
         message,
       )
     )
       return {
-        text: "I can only manage your own settings. Keep account details and secrets out of chat.",
+        text: "Keep account details and secrets out of chat.",
       };
     if (
-      /\b(should|recommend|advice|safe|dosage|how much|increase|decrease|prescribe|diagnose)\b/i.test(
+      /\b(dosage|prescribe|diagnose)\b|\b(what|which) doses?\b|\bshould I (take|inject)\b|\bhow much\b.{0,40}\b(take|inject|dose)\b/i.test(
         message,
       )
     )
@@ -114,46 +169,77 @@ export class ChatService {
     // Stage in isolation: malformed or parallel calls cannot replace a live preview.
     const scope: Session = { ...session, pending: undefined };
     const grok = this.model.provider.startsWith("xai");
-    const agent = new ToolLoopAgent({
-      model: this.model,
-      instructions,
-      tools: this.tools(scope, message),
-      temperature: 0,
-      maxOutputTokens: grok ? 1024 : 256,
-      ...(grok
-        ? {
-            providerOptions: {
-              xai: {
-                parallelToolCalls: false,
-                reasoningEffort: "low",
-                store: false,
+    const tools = this.tools(scope, message);
+    const prompt = conversation(history, message);
+    const generate = (toolChoice?: "required") =>
+      new ToolLoopAgent({
+        model: this.model,
+        instructions,
+        tools,
+        temperature: grok ? 0.5 : 0,
+        maxOutputTokens: grok ? 2048 : 512,
+        ...(toolChoice ? { toolChoice } : {}),
+        ...(grok
+          ? {
+              providerOptions: {
+                xai: {
+                  parallelToolCalls: false,
+                  reasoningEffort: "low",
+                  store: false,
+                },
               },
-            },
-          }
-        : {}),
-      // Allow one schema correction, but never feed private results or
-      // application errors back into the model.
-      stopWhen: [
-        stepCountIs(2),
-        ({ steps }) => {
-          const calls = steps.at(-1)!.toolCalls;
-          return calls.length !== 1 || !calls[0].invalid;
-        },
-      ],
-      maxRetries: 0,
-    });
-    const result = await agent
-      .generate({
-        prompt: message,
+            }
+          : {}),
+        // Allow one schema correction, but never feed private results or
+        // application errors back into the model.
+        stopWhen: [
+          stepCountIs(2),
+          ({ steps }) => {
+            const calls = steps.at(-1)?.toolCalls ?? [];
+            return calls.length !== 1 || !calls[0]?.invalid;
+          },
+        ],
+        maxRetries: 0,
+      }).generate({
+        prompt,
         abortSignal: AbortSignal.timeout(60000),
-      })
-      .catch(() => null);
+      });
+    let result = await generate().catch((error: unknown) => {
+      if (grok) {
+        const detail =
+          error instanceof Error ? error.message : "unknown Grok error";
+        console.warn(`Grok chat request failed: ${detail}`);
+      }
+      return null;
+    });
     if (!result)
       return { text: "The assistant is unavailable. Nothing was saved." };
+    // Grok sometimes prints a tool payload instead of calling the tool.
+    // Retry that case with a required tool call; never parse the JSON ourselves.
+    if (
+      grok &&
+      result.toolCalls.length === 0 &&
+      looksLikeToolPayload(result.text)
+    ) {
+      result = await generate("required").catch((error: unknown) => {
+        if (ToolChoiceViolationError.isInstance(error)) return result;
+        const detail =
+          error instanceof Error ? error.message : "unknown Grok error";
+        console.warn(`Grok chat request failed: ${detail}`);
+        return null;
+      });
+      if (!result)
+        return { text: "The assistant is unavailable. Nothing was saved." };
+    }
     const error = result.content.find((c) => c.type === "tool-error");
     if (error?.error instanceof ORPCError && error.error.code === "BAD_REQUEST")
       return { text: error.error.message };
     const tool = result.toolResults[0];
+    if (result.toolCalls.length === 0) {
+      const text = result.text.trim().slice(0, replyLimit);
+      if (!text || looksLikeToolPayload(text)) return { text: fallback };
+      return { text };
+    }
     if (result.toolCalls.length !== 1 || !tool || tool.providerExecuted)
       return { text: fallback };
     // Render only validated application output, never generated medical prose.

@@ -4,7 +4,6 @@ import { ORPCError } from "@orpc/nest";
 import {
   amountToMg,
   calculateDilution,
-  type Cycle,
   type DilutionInput,
   type HistoryEvent,
   type Occurrence,
@@ -24,34 +23,37 @@ import {
 } from "./calendar";
 import { Store } from "./store";
 
+type Snapshot = Awaited<ReturnType<Store["read"]>>;
 const bad = (message: string) => new ORPCError("BAD_REQUEST", { message });
 
 @Injectable()
 export class RegimenService {
+  private syncQueues = new Map<number, Promise<Snapshot>>();
+
   constructor(@Inject(Store) private store: Store) {}
 
   calculateDilution(_session: Session, input: DilutionInput) {
     return calculateDilution(input);
   }
 
-  listItems(session: Session) {
-    return { items: this.store.read(session.seat).data.items };
+  async listItems(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.items };
   }
 
-  listMixes(session: Session) {
-    return { items: this.store.read(session.seat).data.mixes };
+  async listMixes(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.mixes };
   }
 
-  listCycles(session: Session) {
-    return { items: this.store.read(session.seat).data.cycles };
+  async listCycles(session: Session) {
+    return { items: (await this.store.read(session.seat)).data.cycles };
   }
 
-  getToday(session: Session): Today {
-    const snapshot = this.sync(session);
+  async getToday(session: Session): Promise<Today> {
+    const snapshot = await this.sync(session);
     return this.todayView(snapshot.data);
   }
 
-  listHistory(
+  async listHistory(
     session: Session,
     input: {
       kind: "peptide";
@@ -62,7 +64,7 @@ export class RegimenService {
       limit?: number;
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const limit = input.limit ?? 40;
     const start = input.cursor ? Number(input.cursor) : 0;
     const rows = snapshot.data.history
@@ -90,7 +92,7 @@ export class RegimenService {
     return next < rows.length ? { items, nextCursor: String(next) } : { items };
   }
 
-  logDose(
+  async logDose(
     session: Session,
     input: {
       itemId: string;
@@ -101,7 +103,7 @@ export class RegimenService {
       note?: string;
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const item = data.items.find((row) => row.id === input.itemId);
     if (!item) throw bad("That peptide item was not found.");
@@ -147,12 +149,15 @@ export class RegimenService {
       `Logged ${item.name} ${amount} ${unit}`,
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
-    return this.todayView(this.store.read(session.seat).data);
+    await this.store.commit(session.seat, snapshot.revision, data);
+    return this.todayView((await this.store.read(session.seat)).data);
   }
 
-  skipDose(session: Session, input: { occurrenceId: string; reason?: string }) {
-    const snapshot = this.sync(session);
+  async skipDose(
+    session: Session,
+    input: { occurrenceId: string; reason?: string },
+  ) {
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const occurrence = data.occurrences.find(
       (row) => row.id === input.occurrenceId,
@@ -183,11 +188,11 @@ export class RegimenService {
       `Skipped ${item?.name ?? occurrence.cycleName}`,
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
-    return this.todayView(this.store.read(session.seat).data);
+    await this.store.commit(session.seat, snapshot.revision, data);
+    return this.todayView((await this.store.read(session.seat)).data);
   }
 
-  correctLog(
+  async correctLog(
     session: Session,
     input: {
       logId: string;
@@ -196,7 +201,7 @@ export class RegimenService {
       unit?: "mg" | "mcg";
     },
   ) {
-    const snapshot = this.sync(session);
+    const snapshot = await this.sync(session);
     const data = snapshot.data;
     const original = data.logs.find((row) => row.id === input.logId);
     if (!original || original.voidedAt) throw bad("That log was not found.");
@@ -232,65 +237,93 @@ export class RegimenService {
       input.void ? "Voided a dose log" : "Corrected a dose log",
       loggedAt,
     );
-    this.store.commit(session.seat, snapshot.revision, data);
+    await this.store.commit(session.seat, snapshot.revision, data);
     return this.listHistory(session, { kind: "peptide" });
   }
 
-  sync(session: Session) {
-    const snapshot = this.store.read(session.seat);
-    const data = snapshot.data;
-    const today = localDate(data.preferences.timeZone);
-    let changed = false;
-    for (const occurrence of data.occurrences) {
-      if (occurrence.status === "due" && occurrence.dueOn < today) {
-        occurrence.status = "missed";
-        pushHistory(
-          data,
-          "missed",
-          `Missed ${occurrence.cycleName} on ${occurrence.dueOn}`,
-          localStamp(data.preferences.timeZone),
-        );
-        changed = true;
-      }
-    }
-    for (const cycle of data.cycles) {
-      const item = itemForCycle(data, cycle);
-      let day = cycle.start;
-      const earliest = addDays(today, -90);
-      if (day < earliest) day = earliest;
-      for (; day <= today; day = addDays(day, 1)) {
-        if (!dueOn(cycle, day)) continue;
-        for (const time of cycle.times) {
-          const exists = data.occurrences.some(
-            (row) =>
-              row.cycleName === cycle.name &&
-              row.dueOn === day &&
-              row.time === time,
+  sync(session: Session): Promise<Snapshot> {
+    return this.syncSeat(session.seat);
+  }
+
+  syncSeat(seat: number): Promise<Snapshot> {
+    const previous = this.syncQueues.get(seat) ?? Promise.resolve(undefined);
+    const run = previous.catch(() => undefined).then(() => this.runSync(seat));
+    this.syncQueues.set(seat, run);
+    return run.finally(() => {
+      if (this.syncQueues.get(seat) === run) this.syncQueues.delete(seat);
+    });
+  }
+
+  private async runSync(seat: number): Promise<Snapshot> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const snapshot = await this.store.read(seat);
+      const data = snapshot.data;
+      const today = localDate(data.preferences.timeZone);
+      let changed = false;
+      for (const occurrence of data.occurrences) {
+        if (occurrence.status === "due" && occurrence.dueOn < today) {
+          occurrence.status = "missed";
+          pushHistory(
+            data,
+            "missed",
+            `Missed ${occurrence.cycleName} on ${occurrence.dueOn}`,
+            localStamp(data.preferences.timeZone),
           );
-          if (exists) continue;
-          data.occurrences.push({
-            id: randomUUID(),
-            cycleName: cycle.name,
-            itemId: item?.id ?? null,
-            dueOn: day,
-            time,
-            amount: cycle.dose ?? item?.defaultAmount ?? null,
-            unit: cycle.unit ?? item?.unit ?? null,
-            status: day < today ? "missed" : "due",
-          });
-          if (day < today)
-            pushHistory(
-              data,
-              "missed",
-              `Missed ${cycle.name} on ${day}`,
-              localStamp(data.preferences.timeZone),
-            );
           changed = true;
         }
       }
+      for (const cycle of data.cycles) {
+        const item = itemForCycle(data, cycle);
+        let day = cycle.start;
+        const earliest = addDays(today, -90);
+        if (day < earliest) day = earliest;
+        for (; day <= today; day = addDays(day, 1)) {
+          if (!dueOn(cycle, day)) continue;
+          for (const time of cycle.times) {
+            const exists = data.occurrences.some(
+              (row) =>
+                row.cycleName === cycle.name &&
+                row.dueOn === day &&
+                row.time === time,
+            );
+            if (exists) continue;
+            data.occurrences.push({
+              id: randomUUID(),
+              cycleName: cycle.name,
+              itemId: item?.id ?? null,
+              dueOn: day,
+              time,
+              amount: cycle.dose ?? item?.defaultAmount ?? null,
+              unit: cycle.unit ?? item?.unit ?? null,
+              status: day < today ? "missed" : "due",
+            });
+            if (day < today)
+              pushHistory(
+                data,
+                "missed",
+                `Missed ${cycle.name} on ${day}`,
+                localStamp(data.preferences.timeZone),
+              );
+            changed = true;
+          }
+        }
+      }
+      if (!changed) return snapshot;
+      try {
+        await this.store.commit(seat, snapshot.revision, data);
+        return this.store.read(seat);
+      } catch (error) {
+        if (
+          error instanceof ORPCError &&
+          error.code === "CONFLICT" &&
+          attempt < 2
+        ) {
+          continue;
+        }
+        throw error;
+      }
     }
-    if (changed) this.store.commit(session.seat, snapshot.revision, data);
-    return this.store.read(session.seat);
+    return this.store.read(seat);
   }
 
   todayView(data: Settings): Today {
