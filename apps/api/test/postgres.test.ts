@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { ORPCError } from "@orpc/nest";
-import { allowedOrigins } from "../src/access";
+import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
 import { createApp } from "../src/app";
 import { addDays, localDate } from "../src/calendar";
 import { databaseUrl } from "../src/db/config";

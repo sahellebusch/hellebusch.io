@@ -1,10 +1,11 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { allowedOrigins } from "./access";
 import { createApp } from "./app";
 import { databaseUrl, isHostedRuntime } from "./db/config";
-import { createPool } from "./db/index";
+import { createDatabase, createPool } from "./db/index";
+import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
+import { createHouseholdSetupService } from "./domains/identity/identity.module";
 import { hasGrokKey } from "./model";
-import { createStore } from "./store";
+import { Store } from "./store";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();
@@ -12,20 +13,21 @@ if (hosted && allowedOrigins().length === 0) {
   throw new Error("APP_ORIGIN is required in hosted mode.");
 }
 
-const store = createStore(createPool(url));
+const connection = createDatabase(createPool(url));
 try {
-  await store.checkDatabase();
+  await connection.checkDatabase();
 } catch (error) {
-  await store.close();
+  await connection.close();
   throw new Error(
     "Database is not ready. Run pnpm run db:up && pnpm run db:migrate first.",
     { cause: error },
   );
 }
 
-const ready = await store.ready();
+const setupService = createHouseholdSetupService(connection);
+const ready = await setupService.isReady();
 if (!hosted && !ready) {
-  await store.close();
+  await connection.close();
   throw new Error("Run pnpm run setup to set both household passwords first.");
 }
 if (hosted && !ready && !process.env.SETUP_TOKEN?.trim()) {
@@ -34,7 +36,7 @@ if (hosted && !ready && !process.env.SETUP_TOKEN?.trim()) {
   );
 }
 
-const app = (await createApp(store)) as NestExpressApplication;
+const app = (await createApp(new Store(connection))) as NestExpressApplication;
 app.enableShutdownHooks();
 app.set("trust proxy", 1);
 

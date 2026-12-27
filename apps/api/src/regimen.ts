@@ -10,7 +10,7 @@ import {
   type Settings,
   type Today,
 } from "@house/contract";
-import type { Session } from "./access";
+import type { Session } from "./domains/identity/domain/entities/session.entity";
 import {
   addDays,
   cycleDay,

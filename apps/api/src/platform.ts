@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Session } from "./access";
+import type { Session } from "./domains/identity/domain/entities/session.entity";
 import { peptideStreak, RegimenService } from "./regimen";
 import { household } from "./store";
 

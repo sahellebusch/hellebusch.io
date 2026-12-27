@@ -1,35 +1,28 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type pg from "pg";
 import { settings, type Settings } from "@house/contract";
-import { createDb, createPool } from "./db/index";
+import { createDatabase, createPool, DatabaseConnection } from "./db/index";
 import { members } from "./db/schema";
+import {
+  household,
+  initialSettings,
+  type Username,
+} from "./domains/identity/domain/contracts/household-roster";
+import {
+  HouseholdAlreadyConfiguredError,
+  PartialHouseholdStateError,
+} from "./domains/identity/domain/errors/identity.error";
+import { createHouseholdSetupService } from "./domains/identity/identity.module";
 
-// Fixed login identities are independent of editable display names.
-export const household = [
-  { seat: 1, username: "sean", name: "Sean Hellebusch" },
-  { seat: 2, username: "kelly", name: "Kelly Hellebusch" },
-] as const;
-export type Username = (typeof household)[number]["username"];
-
-const SETUP_ADVISORY_LOCK = 7_812_001;
-
-export class HouseholdAlreadyConfiguredError extends Error {
-  constructor() {
-    super("Household passwords already configured.");
-    this.name = "HouseholdAlreadyConfiguredError";
-  }
-}
-
-export class PartialHouseholdStateError extends Error {
-  constructor(count: number) {
-    super(
-      `Household database is partially provisioned (${count} of ${household.length} seats present).`,
-    );
-    this.name = "PartialHouseholdStateError";
-  }
-}
+export {
+  household,
+  HouseholdAlreadyConfiguredError,
+  initialSettings,
+  PartialHouseholdStateError,
+  type Username,
+};
 
 export function createStore(pool: pg.Pool = createPool()) {
   return new Store(pool);
@@ -37,68 +30,29 @@ export function createStore(pool: pg.Pool = createPool()) {
 
 @Injectable()
 export class Store implements OnModuleDestroy {
-  private db: ReturnType<typeof createDb>;
-  private closing?: Promise<void>;
+  readonly connection: DatabaseConnection;
 
-  constructor(private pool: pg.Pool = createPool()) {
-    this.db = createDb(pool);
+  constructor(poolOrConnection: pg.Pool | DatabaseConnection = createPool()) {
+    this.connection =
+      poolOrConnection instanceof DatabaseConnection
+        ? poolOrConnection
+        : createDatabase(poolOrConnection);
   }
 
-  async checkDatabase() {
-    await this.db.select({ seat: members.seat }).from(members).limit(1);
+  checkDatabase() {
+    return this.connection.checkDatabase();
   }
 
-  async ready() {
-    const rows = await this.db
-      .select({ seat: members.seat })
-      .from(members)
-      .orderBy(asc(members.seat));
-    if (rows.length === 0) return false;
-    if (rows.length === household.length) return true;
-    throw new PartialHouseholdStateError(rows.length);
+  ready() {
+    return createHouseholdSetupService(this.connection).isReady();
   }
 
-  async initialize(hashes: Record<Username, string>) {
-    await this.db.transaction(async (tx) => {
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(${SETUP_ADVISORY_LOCK})`,
-      );
-      const existing = await tx
-        .select({ seat: members.seat })
-        .from(members)
-        .orderBy(asc(members.seat));
-      if (existing.length === household.length) {
-        throw new HouseholdAlreadyConfiguredError();
-      }
-      if (existing.length > 0) {
-        throw new PartialHouseholdStateError(existing.length);
-      }
-      await tx.insert(members).values(
-        household.map(({ seat, username, name }) => ({
-          seat,
-          password: hashes[username],
-          data: initialSettings(name),
-          revision: 0,
-        })),
-      );
-    });
-  }
-
-  async credentials(username: string) {
-    const member = household.find(
-      (m) => m.username === username.trim().toLowerCase(),
-    );
-    if (!member) return;
-    const [row] = await this.db
-      .select({ password: members.password })
-      .from(members)
-      .where(eq(members.seat, member.seat))
-      .limit(1);
-    if (row?.password) return { seat: member.seat, hash: row.password };
+  initialize(hashes: Record<Username, string>) {
+    return createHouseholdSetupService(this.connection).provisionSeats(hashes);
   }
 
   async read(seat: number) {
-    const [row] = await this.db
+    const [row] = await this.connection.db
       .select({ data: members.data, revision: members.revision })
       .from(members)
       .where(eq(members.seat, seat))
@@ -112,7 +66,7 @@ export class Store implements OnModuleDestroy {
 
   async commit(seat: number, revision: number, data: Settings) {
     const validated = settings.parse(data);
-    const updated = await this.db
+    const updated = await this.connection.db
       .update(members)
       .set({
         data: validated,
@@ -129,31 +83,10 @@ export class Store implements OnModuleDestroy {
   }
 
   close() {
-    if (!this.closing) {
-      this.closing = this.pool.ended ? Promise.resolve() : this.pool.end();
-    }
-    return this.closing;
+    return this.connection.close();
   }
 
   onModuleDestroy() {
     return this.close();
   }
-}
-
-export function initialSettings(displayName: string): Settings {
-  return {
-    preferences: { displayName, timeZone: "America/Boise", clock: "12h" },
-    reminders: {
-      doseDue: true,
-      doseMissed: false,
-      cycleEnding: true,
-      cycleOff: true,
-    },
-    cycles: [],
-    items: [],
-    mixes: [],
-    logs: [],
-    occurrences: [],
-    history: [],
-  };
 }

@@ -1,49 +1,60 @@
 import "reflect-metadata";
-import {
-  Controller,
-  Get,
-  Inject,
-  Module,
-  Req,
-  Res,
-  ServiceUnavailableException,
-} from "@nestjs/common";
-import { APP_GUARD, NestFactory } from "@nestjs/core";
+import { Controller, Inject, Module, Res } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
 import { Implement, implement, ORPCModule } from "@orpc/nest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { Response } from "express";
 import { contract } from "@house/contract";
-import { Access, type Authenticated } from "./access";
 import { CHAT_MODEL, ChatService } from "./chat";
+import { MemberSession } from "./domains/identity/application/services/household-access.guard";
+import type { Session } from "./domains/identity/domain/entities/session.entity";
+import { IdentityModule } from "./domains/identity/identity.module";
 import { householdModel } from "./model";
+import { registerDatabaseModule } from "./modules/database/database.module";
+import { HealthModule } from "./modules/health/health.module";
 import { PlatformService } from "./platform";
 import { RegimenService } from "./regimen";
 import { SettingsService } from "./settings";
+import { orpcDomainErrorInterceptor } from "./shared/ddd/domain-error";
 import { Store } from "./store";
 
-const api = implement(contract);
+const remainingRoutes = {
+  getSettings: contract.getSettings,
+  saveCycle: contract.saveCycle,
+  endCycle: contract.endCycle,
+  updatePreferences: contract.updatePreferences,
+  updateReminders: contract.updateReminders,
+  saveItem: contract.saveItem,
+  saveMix: contract.saveMix,
+  send: contract.send,
+  decide: contract.decide,
+  calculateDilution: contract.calculateDilution,
+  getToday: contract.getToday,
+  listHistory: contract.listHistory,
+  listItems: contract.listItems,
+  listMixes: contract.listMixes,
+  listCycles: contract.listCycles,
+  logDose: contract.logDose,
+  skipDose: contract.skipDose,
+  correctLog: contract.correctLog,
+  listMyStreaks: contract.listMyStreaks,
+  listHouseholdStreaks: contract.listHouseholdStreaks,
+};
+
+const api = implement(remainingRoutes);
 
 @Controller()
 class HouseholdController {
   constructor(
-    @Inject(Access) private access: Access,
     @Inject(SettingsService) private settings: SettingsService,
     @Inject(ChatService) private chat: ChatService,
     @Inject(RegimenService) private regimen: RegimenService,
     @Inject(PlatformService) private platform: PlatformService,
   ) {}
 
-  @Implement(contract)
-  routes(@Req() req: Authenticated, @Res() res: Response) {
-    const session = req.member;
+  @Implement(remainingRoutes)
+  routes(@MemberSession() session: Session, @Res() _res: Response) {
     return api.router({
-      login: api.login.handler(({ input }) =>
-        this.access.login(req, res, input),
-      ),
-      setupStatus: api.setupStatus.handler(() => this.access.setupStatus()),
-      setup: api.setup.handler(({ input }) => this.access.setup(input)),
-      me: api.me.handler(() => ({ sessionKey: session.key })),
-      logout: api.logout.handler(() => this.access.logout(req, res)),
       getSettings: api.getSettings.handler(() =>
         this.settings.getSettings(session),
       ),
@@ -102,33 +113,23 @@ class HouseholdController {
   }
 }
 
-@Controller()
-class HealthController {
-  constructor(@Inject(Store) private store: Store) {}
-
-  @Get("/health")
-  async health() {
-    try {
-      await this.store.checkDatabase();
-      return { ok: true };
-    } catch {
-      throw new ServiceUnavailableException({ ok: false });
-    }
-  }
-}
-
 export async function createApp(
   store: Store,
   model: LanguageModelV4 = householdModel(),
 ) {
   @Module({
-    imports: [ORPCModule.forRoot({})],
-    controllers: [HouseholdController, HealthController],
+    imports: [
+      ORPCModule.forRoot({
+        interceptors: [orpcDomainErrorInterceptor],
+      }),
+      registerDatabaseModule(store.connection),
+      HealthModule,
+      IdentityModule,
+    ],
+    controllers: [HouseholdController],
     providers: [
       { provide: Store, useValue: store },
       { provide: CHAT_MODEL, useValue: model },
-      Access,
-      { provide: APP_GUARD, useExisting: Access },
       SettingsService,
       RegimenService,
       PlatformService,

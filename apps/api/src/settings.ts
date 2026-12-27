@@ -10,7 +10,7 @@ import {
   type Operation,
   type Preview,
 } from "@house/contract";
-import type { Session } from "./access";
+import type { Session } from "./domains/identity/domain/entities/session.entity";
 import { localStamp } from "./calendar";
 import { recordSettingsHistory } from "./regimen";
 import { Store } from "./store";

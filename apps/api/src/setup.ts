@@ -1,13 +1,16 @@
 import password from "@inquirer/password";
-import { PasswordHasher } from "@nestjs/authentication";
-import { createStore, household } from "./store";
+import { createDatabase } from "./db/index";
+import { household } from "./domains/identity/domain/contracts/household-roster";
+import { createHouseholdSetupService } from "./domains/identity/identity.module";
 
-if (!process.stdin.isTTY || !process.stdout.isTTY)
+if (!process.stdin.isTTY || !process.stdout.isTTY) {
   throw new Error("Run setup in a private interactive terminal.");
-const store = createStore();
-const hasher = new PasswordHasher();
+}
 
-async function setPassword(
+const connection = createDatabase();
+const setupService = createHouseholdSetupService(connection);
+
+async function promptMemberPassword(
   { name, username }: (typeof household)[number],
   otherHash?: string,
 ) {
@@ -20,7 +23,7 @@ async function setPassword(
       console.warn("Use 15–256 characters.");
       continue;
     }
-    if (otherHash && (await hasher.verify(secret, otherHash))) {
+    if (otherHash && (await setupService.matchesHash(secret, otherHash))) {
       console.warn("Use a different password for each person.");
       continue;
     }
@@ -28,26 +31,29 @@ async function setPassword(
       message: `Confirm password for ${username}:`,
       toggleMask: false,
     });
-    if (confirmation === secret) return hasher.hash(secret);
+    if (confirmation === secret) {
+      return setupService.hashPassword(secret);
+    }
     console.warn("Passwords do not match. Please enter both again.");
   }
 }
 
 try {
-  await store.checkDatabase().catch(() => {
+  await connection.checkDatabase().catch(() => {
     throw new Error(
       "Database is not ready. Run pnpm run db:up && pnpm run db:migrate first.",
     );
   });
-  if (await store.ready())
+  if (await setupService.isReady()) {
     throw new Error("Household passwords already configured.");
+  }
   console.log(
     "Choose separate passwords of 15–256 characters. Input is hidden.",
   );
-  const sean = await setPassword(household[0]);
-  const kelly = await setPassword(household[1], sean);
-  await store.initialize({ sean, kelly });
+  const sean = await promptMemberPassword(household[0]);
+  const kelly = await promptMemberPassword(household[1], sean);
+  await setupService.provisionSeats({ sean, kelly });
   console.log("Household ready. Run pnpm run dev to sign in.");
 } finally {
-  await store.close();
+  await connection.close();
 }
