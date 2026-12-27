@@ -1,13 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { household } from "./domains/identity/domain/contracts/household-roster";
-import type { Session } from "./domains/identity/domain/entities/session.entity";
+import { household } from "../../../identity/domain/contracts/household-roster";
+import type { Session } from "../../../identity/domain/entities/session.entity";
 import {
   GetPeptideStreakQuery,
   GetPeptideStreakQueryHandler,
-} from "./domains/member-state/application/cqrs/queries/get-peptide-streak.query";
+} from "../../../member-state/application/cqrs/queries/get-peptide-streak.query";
 
 @Injectable()
-export class PlatformService {
+export class HouseholdStreaksService {
   constructor(
     @Inject(GetPeptideStreakQueryHandler)
     private readonly getPeptideStreak: GetPeptideStreakQueryHandler,

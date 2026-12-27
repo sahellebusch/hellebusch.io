@@ -6,8 +6,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { operations } from "@house/contract";
 import { createApp } from "../src/app";
-import { ChatService } from "../src/chat";
-import { grokModelId, hasGrokKey, householdModel } from "../src/model";
+import {
+  grokModelId,
+  hasGrokKey,
+  householdModel,
+} from "../src/domains/chat/infra/adapters/xai-chat-model.adapter";
 import { asSchema } from "ai";
 import { withTestStore, type TestContext } from "./helpers/postgres";
 
@@ -111,10 +114,7 @@ test("Grok tool schemas omit Unicode property escapes from name fields", async (
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
   const harness = store.createSettingsHarness();
-  const chat = new ChatService(
-    harness.getMemberSettings,
-    harness.stageMemberPreview,
-    harness.promotePreview,
+  const chat = harness.createChatService(
     new MockLanguageModelV4({ doGenerate: [] }),
   );
   const tools = chat.tools(

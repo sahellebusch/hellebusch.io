@@ -6,7 +6,6 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { operations } from "@house/contract";
 import { createApp } from "../src/app";
-import { ChatService } from "../src/chat";
 import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
 
 // Only inference is mocked. Tool discovery, SDK routing, validation, execution
@@ -180,12 +179,7 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
       call("updateReminders", { doseMissed: true }),
     ],
   });
-  const chat = new ChatService(
-    harness.getMemberSettings,
-    harness.stageMemberPreview,
-    harness.promotePreview,
-    model,
-  );
+  const chat = harness.createChatService(model);
   const session = { seat: 1, key: randomUUID(), expires: Infinity };
   const otherTab = { ...session, key: randomUUID() };
   assert.deepEqual(
@@ -225,13 +219,7 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
   const harness = store.createSettingsHarness();
-  const makeChat = (m: MockLanguageModelV4) =>
-    new ChatService(
-      harness.getMemberSettings,
-      harness.stageMemberPreview,
-      harness.promotePreview,
-      m,
-    );
+  const makeChat = (m: MockLanguageModelV4) => harness.createChatService(m);
   const model = new MockLanguageModelV4({
     doGenerate: async () => {
       throw new Error("Model offline");

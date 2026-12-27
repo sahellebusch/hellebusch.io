@@ -4,7 +4,7 @@ import { databaseUrl, isHostedRuntime } from "./db/config";
 import { createDatabase, createPool } from "./db/index";
 import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
 import { createHouseholdSetupService } from "./domains/identity/identity.module";
-import { hasGrokKey } from "./model";
+import { hasGrokKey } from "./domains/chat/infra/adapters/xai-chat-model.adapter";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { Settings } from "@house/contract";
 import { databaseUrl } from "../../src/db/config";
 import {
@@ -8,6 +9,10 @@ import {
   type DatabaseConnection,
   runMigrations,
 } from "../../src/db/index";
+import { HouseholdChatService } from "../../src/domains/chat/application/services/household-chat.service";
+import { MemberSettingsTool } from "../../src/domains/chat/application/tools/member-settings.tool";
+import { ChatGuardrailsDomainService } from "../../src/domains/chat/domain/services/chat-guardrails.service";
+import { XaiChatModelAdapter } from "../../src/domains/chat/infra/adapters/xai-chat-model.adapter";
 import type { Username } from "../../src/domains/identity/domain/contracts/household-roster";
 import { createHouseholdSetupService } from "../../src/domains/identity/identity.module";
 import { PromoteStagedPreviewCommandHandler } from "../../src/domains/member-state/application/cqrs/commands/promote-staged-preview.command";
@@ -89,11 +94,33 @@ export class TestDatabaseFixture {
       configuration,
       previewService,
     );
+    const getMemberSettings = new GetMemberSettingsQueryHandler(
+      settingsService,
+    );
+    const stageMemberPreview = new StageMemberPreviewCommandHandler(
+      settingsService,
+    );
+    const promotePreview = new PromoteStagedPreviewCommandHandler(
+      previewService,
+    );
+    const guardrails = new ChatGuardrailsDomainService();
+    const settingsTools = new MemberSettingsTool(
+      getMemberSettings,
+      stageMemberPreview,
+      guardrails,
+    );
     return {
       settingsService,
-      getMemberSettings: new GetMemberSettingsQueryHandler(settingsService),
-      stageMemberPreview: new StageMemberPreviewCommandHandler(settingsService),
-      promotePreview: new PromoteStagedPreviewCommandHandler(previewService),
+      getMemberSettings,
+      stageMemberPreview,
+      promotePreview,
+      createChatService: (model: LanguageModelV4) =>
+        new HouseholdChatService(
+          settingsTools,
+          promotePreview,
+          guardrails,
+          new XaiChatModelAdapter(model),
+        ),
     };
   }
 

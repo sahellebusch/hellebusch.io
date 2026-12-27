@@ -185,7 +185,7 @@ apps/api/src/
 | Application or domain service | `*.service.ts`                   | `MemberRegimenService` / `CalendarDomainService`      |
 | Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageMemberPreviewCommand` / `GetPeptideStreakQuery` |
 | oRPC controller               | `*.orpc.controller.ts`           | `MemberStateOrpcController`                           |
-| Tool                          | `*.tool.ts`                      | `MemberSettingsTools`                                 |
+| Tool                          | `*.tool.ts`                      | `MemberSettingsTool`                                  |
 
 ---
 
