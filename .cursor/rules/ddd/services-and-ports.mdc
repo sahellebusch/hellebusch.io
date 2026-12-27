@@ -1,0 +1,38 @@
+---
+description: Application services, orchestrators, driven ports, and call flows in the NestJS backend
+globs: apps/api/src/domains/**
+alwaysApply: false
+---
+
+# Services and ports
+
+Detail: [guide § Application layer](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#application-layer) and [guide § Driven ports](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#driven-ports).
+
+## Application services
+
+1. Application services live in `application/services/`. Each service owns a cohesive set of use cases within its Domain.
+2. Every inbound adapter (oRPC controller, CQRS handler, chat tool, CLI script) delegates to an application service.
+3. Application services perform I/O only through their own Domain's ports and reach lower-tier Domains through exported CQRS handlers in `<lower>/application/cqrs/`.
+4. When a Domain contains Subdomains, orchestrating application services at the Domain root coordinate Subdomain services while keeping domain rules in aggregates and domain services.
+
+## Driven ports
+
+1. Ports are `abstract class` declarations in `domain/ports/`. The abstract class itself is the NestJS DI token—do not introduce `Symbol` tokens for Domain ports.
+2. Ports exchange domain aggregates, entities, and typed options, never Drizzle table rows or vendor SDK request/response types.
+3. Bind ports in the owning Nest module (`{ provide: MemberStateRepositoryPort, useClass: DrizzleMemberStateAdapter }`). Application and domain files never import concrete adapter classes.
+4. Repository reads use typed `WhereUnique` / `Where` option wrappers (`findOne({ where })`, `findMany({ where })`) from `src/shared/ddd/repository-query.types.ts` rather than ad-hoc use-case query names. See `Develop#RepositoryQueryTypes`.
+
+```typescript
+export type MemberStateWhereUnique = WhereUnique<{ seat: number }>;
+export type FindOneMemberStateOptions = { where: MemberStateWhereUnique };
+
+export abstract class MemberStateRepositoryPort {
+  abstract findOne(options: FindOneMemberStateOptions): Promise<MemberStateAggregate | null>;
+  abstract save(aggregate: MemberStateAggregate, expectedRevision: number): Promise<number>;
+}
+```
+
+## Call flows
+
+- **Same Domain:** controller -> application service -> aggregate / domain service + driven port -> adapter.
+- **Cross-Domain:** higher-tier service or tool -> lower-tier exported `*QueryHandler` or `*CommandHandler` -> lower-tier application service -> ports.

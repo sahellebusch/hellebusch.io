@@ -1,0 +1,38 @@
+---
+description: Session scoping, tools, mappers, and concurrency boundaries in the application layer of the NestJS backend
+globs: apps/api/src/domains/**/application/**
+alwaysApply: false
+---
+
+# Application layer
+
+The application layer translates inbound requests into domain operations. It owns orchestration, I/O through ports, session scoping, and concurrency boundaries. It does not hold pure calculations that belong on an aggregate or domain service. Detail: [guide § Application layer](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#application-layer).
+
+Services and ports: `services-and-ports.mdc`. Commands and queries: `cqrs-patterns.mdc`. Controllers: `orpc-apis.mdc`.
+
+## Session scope and authorization
+
+Detail: [guide § Authorization and session scope](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#authorization-and-session-scope). How-to: `Develop#Ddd/Authorization`.
+
+1. Origin verification, JSON content-type enforcement, cookie session verification, and `X-Session-Key` checking run at the HTTP edge in `HouseholdAccessGuard`.
+2. Member-scoped application services take the authenticated `Session` (or its `seat` and `key`) from the request—never a seat or username supplied in input payloads or chat text.
+3. Cross-domain CQRS commands and queries are trusted internal contracts: they take explicit typed parameters (`seat`, `sessionKey`, patch inputs) rather than HTTP `Request`/`Response` objects.
+4. Configuration mutations stage single-use, 5-minute session-bound previews; only `chat.decide` commits a staged preview.
+
+## Agent tools
+
+1. Tools in `domains/chat/application/tools/` are adapters over `operations` in `@house/contract`.
+2. Tools read settings or stage previews through `member-state` CQRS contracts; they never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
+3. Stage chat previews under an ephemeral staging key and promote to the live `session.key` only after a single valid tool call succeeds.
+
+## Mappers
+
+1. The Zod schemas in `@house/contract` are the wire DTOs. Do not duplicate them as Nest DTO classes.
+2. Map domain state to contract outputs in the application/domain service or a stateless `*.mapper.ts`. Never map Drizzle rows outside `infra/adapters/`.
+
+## Transactions and concurrency
+
+Detail: [guide § Transactions and optimistic concurrency](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#transactions-and-optimistic-concurrency).
+
+1. Multi-row household provisioning runs inside a Drizzle transaction guarded by PostgreSQL advisory lock `7_812_001`.
+2. Per-seat document updates enforce optimistic concurrency via `expectedRevision` on `MemberStateRepositoryPort.save`, failing closed with `StaleMemberRevisionError` when concurrent changes occur.

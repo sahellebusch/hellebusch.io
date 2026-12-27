@@ -1,21 +1,50 @@
 # Hellebusch household chat
 
-A private household app for two people. Signed-in members can track peptide items, dilution arithmetic, mixes, dose logs, history, on/off cycles, and a shared `regimen.peptide` streak. Chat can read or propose changes to named schedules, peptide items, mixes, reminder rules, a display name, a clock format and a time zone. It does not recommend treatment or send notifications.
+A private household app for two people. Signed-in members can track peptide items, dilution arithmetic, mixes, dose logs, history, on/off cycles, and a shared `regimen.peptide` streak. Chat can answer ordinary questions and can also read or propose changes to named schedules, peptide items, mixes, reminder rules, a display name, a clock format and a time zone. It does not recommend treatment or send notifications.
+
+## Toolchain
+
+`mise.toml` pins Node `24.24.0` and pnpm `10.34.10`. Run `mise install` and `pnpm install` from the repository root (`prepare` installs the Lefthook `pre-commit` hook locally and skips it in Docker/CI). Biome handles JS/TS linting, Prettier handles formatting, Turborepo runs the local dev tasks with its terminal UI, and `portless` (`portless.json`) routes those servers to named `.localhost` URLs without hardcoded port collisions.
 
 ## Run locally
 
-Use Node 22.24+ (including `node:sqlite`) and npm from the repository root. Run `npm ci`. Chat uses Grok through the Vercel AI SDK. Set `XAI_API_KEY` in the local environment before `npm run dev`. Do not commit the key. If the key is missing, chat returns a clear error and saves nothing. Peptide screens still work.
+Docker Compose runs PostgreSQL 17 locally on loopback (`127.0.0.1:5432` by default). API configuration and secrets live solely in `apps/api/.env` (from `apps/api/.env.example`), isolated from `apps/web` and root Docker Compose. Set `XAI_API_KEY` in `apps/api/.env` before `pnpm run dev` if you want live Grok chat. Do not commit secrets. If the key is missing, chat returns a clear error and saves nothing while peptide screens continue to work.
 
-1. Run `npm run setup` once in a private terminal. Enter and confirm **different** passwords of 15–256 characters for Sean Hellebusch (`sean`) and Kelly Hellebusch (`kelly`). Input is hidden. Use a password manager; there are no default passwords, recovery links or public registration.
-2. Run `npm run dev` and open **http://localhost:5173** (not the numeric IP). Sign in with your username and password.
+1. Start PostgreSQL and apply versioned Drizzle migrations:
+   ```sh
+   pnpm run db:up
+   pnpm run db:migrate
+   ```
+2. Run `pnpm run setup` once in a private interactive terminal. Enter and confirm **different** passwords of 15–256 characters for Sean Hellebusch (`sean`) and Kelly Hellebusch (`kelly`). Input is hidden. Use a password manager; there are no default passwords, recovery links or public registration.
+3. Run `pnpm run dev` and open **http://hellebusch.localhost:1355**. Turbo’s TUI shows `@house/api` and `@house/web` logs separately; press `m` for keybinds, `j`/`k` to switch tasks, and `i` to interact with a task. To run one server in its own terminal, use `pnpm run dev:api` or `pnpm run dev:web`. Sign in with your username and password.
 
-Setup stores only salted scrypt hashes in `.household/settings.sqlite`. It preserves existing settings for the same two seats, creates any missing seat and refuses to overwrite existing passwords. The old demo database is not used. Changing a display name in chat does not change a username.
+Setup stores only salted scrypt hashes and validated JSONB settings in the `members` table in PostgreSQL, constrained to seats `1` and `2`. It provisions both seats atomically and refuses to overwrite existing passwords. Changing a display name in chat does not change a username.
 
-Both servers bind to loopback. Use localhost in a browser that supports Secure cookies on localhost. The Nest server runs on port 3000 behind Vite. The ignored `.household/` directory holds local SQLite data; keep it private.
+`turbo dev` starts each package `dev` script, and that script is `portless`. Portless assigns random loopback ports (`4000–4999`) behind stable named routes: **http://hellebusch.localhost:1355** (`apps/web`) and **http://api.hellebusch.localhost:1355** (`apps/api`). The underlying commands stay in `dev:app` if you need to run a server without the proxy. Inspect active routes anytime with `pnpm run routes` (`portless list`) and stop the proxy with `pnpm run proxy:stop`. Use `pnpm run db:down` to stop Compose without deleting the `postgres_data` volume, and `pnpm run db:generate` after editing `apps/api/src/db/schema.ts` to generate checked-in SQL migrations under `apps/api/drizzle`.
 
-## Hosted setup
+### Rehearse split containers locally
 
-On Railway the same app serves the website and API. Set `APP_ORIGIN` to the public HTTPS origin, mount a volume for SQLite, and set `SETUP_TOKEN`. Add `XAI_API_KEY` as a variable on the `web` service in the `Hellebusch.io` Railway project, production environment. Open the site once, enter that token, and choose the two household passwords. Do not put passwords, the setup token, or the Grok key in the repository. Chat does not need Ollama on Railway or on a member’s machine. Peptide screens work independently of chat. Sessions stay in memory and reset on restart. PostgreSQL, an installable PWA and Web Push remain out of scope for this slice. Cycle-off reminders appear on Today; push delivery can wait.
+To build and test the production Caddy `web` image and private Nest `api` image together against Compose PostgreSQL:
+
+```sh
+SETUP_TOKEN=change-me pnpm run stack:up
+```
+
+Open **http://localhost:8080** (or set `WEB_PORT` and `STACK_APP_ORIGIN`). Stop the container stack with `pnpm run stack:down`.
+
+## Hosted setup (Railway split services)
+
+Deploy from the repository root into a Railway project with three services:
+
+- **`Postgres`** — private persistent PostgreSQL service with backups enabled.
+- **`api`** — private NestJS service (`apps/api/railway.toml`, `apps/api/Dockerfile`, `numReplicas = 1`). Runs `pnpm run db:migrate` as its `preDeployCommand` before `/health` readiness checks. Binds dual-stack `::` on `PORT` for Railway private networking. Set only on `api`:
+  - `DATABASE_URL` referencing the private Postgres URL
+  - `APP_ORIGIN` set to the public HTTPS `web` origin (comma-separated when transitioning to a custom domain)
+  - `SETUP_TOKEN` set temporarily for one-time initial password provisioning, then removed once configured
+  - `XAI_API_KEY` (optional, enables Grok chat)
+- **`web`** — public Caddy service (`apps/web/railway.toml`, `apps/web/Dockerfile`, health check `/healthz`). Serves static Vite assets, proxies `/api/*` unchanged to `API_UPSTREAM` (`http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}`), and reserves SPA `index.html` fallback for frontend routes. Give `web` only `API_UPSTREAM`, never database or API secrets.
+
+Sessions, pending previews and sign-in rate limits live in memory on the single `api` replica and reset on restart. Move session state to shared storage before scaling `api` horizontally.
 
 ## Try chat
 
@@ -32,17 +61,21 @@ Use one request per message. Select **Prompt ideas** to start with an editable e
 - `Turn on missed dose reminders`, `Turn off cycle ending reminders`, `Turn on all reminders`
 - `Call me Avery`, `Set my time zone to America/Denver`, `Use a 24-hour clock`
 
-These are examples, not a command syntax. A Vercel AI SDK `ToolLoopAgent` sends the current message and tool schemas to Grok (`grok-4.7`). Grok chooses one settings tool and supplies arguments. The SDK can retry a malformed tool call once, then stops after a successful tool result or a service refusal. No previous chat, member identity, saved settings or successful tool results are fed back to the model. Do not enter account secrets in chat.
+These are examples, not a command syntax. Ordinary questions get a normal chat reply. A Vercel AI SDK `ToolLoopAgent` sends the current message, recent turns from this page, and the settings tool schemas to Grok (`grok-4.7`). When the request is about settings, Grok chooses one settings tool and supplies arguments. The SDK can retry a malformed tool call once, then stops after a successful tool result or a service refusal. Member identity and successful tool results are not fed back to the model. Do not enter account secrets in chat.
 
-Review the proposed fields carefully: a request can be misunderstood. The app displays server-crafted replies and validated results, never generated advice. Writes still wait for confirmation. If `XAI_API_KEY` is missing or Grok is unavailable, confirmed data is unaffected and the settings pages still work.
+Review the proposed fields carefully: a request can be misunderstood. Settings reads and writes still use server-crafted replies and validated results. Writes still wait for confirmation. If `XAI_API_KEY` is missing or Grok is unavailable, confirmed data is unaffected and the settings pages still work.
 
 ## Boundaries
 
 - `packages/contract` defines strict Zod inputs/outputs and literal `POST /api/v1/domain.action` routes for oRPC. `apps/api` implements them with Nest `@Implement`. The client in `apps/web` uses an OpenAPI Link repository, TanStack Router and Query, view models, and shared shadcn components from `packages/ui`.
-- The Nest guard checks browser origin and the member session. Only `identity.login` is public. The server maps the two fixed usernames to seats, SQLite constrains seat numbers, and the API limits sign-in attempts to five per minute across the household. There is no signup, third account, or alternate login provider.
-- `@ChatTool` explicitly opts methods into the AI SDK tool set. The input and output schemas come from the corresponding contracts. Both transports call the same service with the authenticated session, never a member ID from text or a request body. Auth and confirmation are not tools.
-- Writes stage a server-side proposal. Only `chat.decide` with its ID and a boolean can commit it. The proposal is session-bound, single-use, expires after five minutes, and becomes invalid on a newer proposal or settings revision. Sessions expire after 24 hours or API restart. Chat history stays in memory in the current page; reload clears it, but confirmed settings persist.
+- Inside `apps/api`, code follows the [Domain Driven Architecture guide](documentation/Architecture/Domain%20Driven%20Architecture.md), the binding rules in [`.cursor/rules/ddd/`](.cursor/rules/ddd/) and [`.cursor/rules/api/ddd-bindings.mdc`](.cursor/rules/api/ddd-bindings.mdc), and the procedures in [`.cursor/skills/develop/SKILL.md`](.cursor/skills/develop/SKILL.md). Domains (`identity`, `member-state`, `platform`, `chat`) own their ports, adapters, pure domain rules, and thin oRPC controllers, communicating across tiers only through explicit commands and queries.
+- The Nest guard checks browser origin and the member session. Only `identity.login`, `identity.setupStatus` and `identity.setup` are public. The server maps the two fixed usernames to seats, PostgreSQL constrains seat numbers, and the API limits sign-in and setup attempts to five per minute across the household. There is no signup, third account, or alternate login provider.
+- Chat explicitly registers only the allowed settings read and preview operations from `@house/contract` as AI SDK tools. Both direct oRPC calls and chat tools invoke `member-state` with the authenticated session seat, never a member ID from text or a request body. Auth, dose logging, and confirmation are not tools.
+- Configuration writes stage a server-side proposal. Only `chat.decide` with its ID and a boolean can commit it. The proposal is session-bound, single-use, expires after five minutes, and becomes invalid on a newer proposal or settings revision. Sessions expire after 24 hours or API restart. Chat history stays in memory in the current page; reload clears it, but confirmed settings persist.
 
-## Checks
+## Checks and CI
 
-`npm test` uses generated test passwords and in-memory SQLite. Chat tests replace Grok with `MockLanguageModelV4` from `ai/test`, and one test checks the missing-key error. Tests cover both logins, third-account rejection, rate limiting, isolation, input validation, tool discovery, SDK correction, preview/confirmation, cancellation, stale writes, replay and logout over real Nest HTTP routes. `npm run build` type-checks the workspaces and builds the Vite client. `npm run lint` checks formatting.
+- `pnpm run check` runs Prettier format checks, Biome linting and TypeScript type-checking across API, shared packages and web.
+- `pnpm run build` type-checks the workspaces and builds the Vite client.
+- `pnpm test` provisions isolated, migrated disposable PostgreSQL test databases (never touching the local `household` database) and exercises setup races, partial-state detection, optimistic revision conflicts, concurrent read synchronization, logins, rate limiting, tool discovery, preview/confirmation, replay and persistence over real Nest HTTP routes.
+- `.github/workflows/ci.yml` runs frozen-lockfile install, format/lint/build checks, migration idempotency and the PostgreSQL integration suite on pull requests and pushes to `main`.

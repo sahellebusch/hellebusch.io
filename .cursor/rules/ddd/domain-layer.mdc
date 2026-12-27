@@ -1,0 +1,56 @@
+---
+description: Entities, aggregates, value objects, and pure domain services in the NestJS backend
+globs: apps/api/src/domains/**/domain/**
+alwaysApply: false
+---
+
+# Domain layer
+
+The domain layer holds business invariants and pure calculations. Detail: [guide § Domain layer](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#domain-layer). Ports: `services-and-ports.mdc`. Errors: `error-handling.mdc`.
+
+## Imports
+
+Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, `@house/contract`, Node built-ins (`node:crypto`), and `zod` are permitted. Never import NestJS decorators, Drizzle, `pg`, Express, AI SDK providers, or code from `application/` or `infra/`.
+
+## Entities and aggregates
+
+- Constructors are `private`. Expose `static create(props)` that validates inputs (using Zod `safeParse` when backed by a schema) and throws `ValidationError` on failure.
+- Every property is `readonly`. Return cloned snapshots when exposing nested arrays or objects so callers cannot mutate aggregate state in place.
+- State transitions return a **new** entity or aggregate instance through `create` and leave the previous instance unchanged.
+- Model one aggregate per atomic write boundary. In `member-state`, preferences, reminders, cycles, peptide items, mixes, occurrences, dose logs, and history share one per-seat `revision`, so `MemberStateAggregate` governs them together.
+
+```typescript
+export class MemberStateAggregate {
+  readonly seat: number;
+  readonly revision: number;
+  private readonly snapshot: Settings;
+
+  private constructor(seat: number, revision: number, snapshot: Settings) {
+    this.seat = seat;
+    this.revision = revision;
+    this.snapshot = snapshot;
+  }
+
+  static create(props: { seat: number; revision: number; data: unknown }): MemberStateAggregate {
+    const parsed = settings.safeParse(structuredClone(props.data));
+    if (!parsed.success) {
+      throw new ValidationError("Check the dates, times and schedule limit (32). Nothing changed.", {
+        metadata: { issues: parsed.error.issues },
+      });
+    }
+    return new MemberStateAggregate(props.seat, props.revision, parsed.data);
+  }
+
+  get data(): Settings {
+    return structuredClone(this.snapshot);
+  }
+}
+```
+
+## Value objects
+
+Value objects are immutable, have no identity, validate in `create`, and compare by value. Introduce one when a primitive or tuple carries domain rules.
+
+## Domain services
+
+A domain service holds pure, deterministic business logic that spans multiple concepts or projections (such as `CalendarDomainService`, `RegimenDomainService`, `HistoryDomainService`, or `StreakDomainService`). It performs no I/O and injects no ports.

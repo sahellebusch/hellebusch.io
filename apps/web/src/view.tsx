@@ -65,6 +65,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
     <>
       {vm.menu && (
         <button
+          type="button"
           className="scrim"
           aria-label="Close navigation"
           onClick={() => vm.setMenu(false)}
@@ -117,7 +118,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             return (
               <Link
                 key={section}
-                to={"/" + section}
+                to={`/${section}`}
                 onClick={() => vm.setMenu(false)}
               >
                 <Icon />
@@ -132,6 +133,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             <h2>Chats in this tab</h2>
             {vm.chats.map((c) => (
               <button
+                type="button"
                 key={c.id}
                 aria-current={!vm.section && c.id === vm.active}
                 disabled={vm.busy}
@@ -169,13 +171,14 @@ function Welcome({ vm, data }: { vm: HouseholdVm; data: Settings }) {
     <div className="welcome">
       <img className="valley" src="/valley.svg" alt="" />
       <h1>Hello, {data.preferences.displayName}.</h1>
-      <p>What would you like to change today?</p>
+      <p>Ask anything, or tell me what you’d like to change.</p>
       <div className="examples">
         {sections.map((section) => {
           const Icon = icons[section];
           const prompt = vm.examples![section][0];
           return (
             <button
+              type="button"
               key={section}
               className={cn("example", section)}
               onClick={() => vm.ask(prompt)}
@@ -268,8 +271,8 @@ function Ideas({ vm, section }: { vm: HouseholdVm; section?: Section }) {
 function Transcript({ vm }: { vm: HouseholdVm }) {
   return (
     <div className="transcript" aria-live="polite">
-      {vm.turns.map(({ question, text, preview, settings, outcome }, index) => (
-        <article key={index}>
+      {vm.turns.map(({ id, question, text, preview, settings, outcome }) => (
+        <article key={id}>
           <p className="question">{question}</p>
           <div className="answer">
             <img src="/sprig.svg" alt="" />
@@ -352,7 +355,7 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
       {vm.pending && (
         <>
           <p className="question">{vm.pending}</p>
-          <p>Checking your settings…</p>
+          <p>Thinking…</p>
         </>
       )}
       <div ref={vm.bottom} />
@@ -376,7 +379,7 @@ function Composer({ vm }: { vm: HouseholdVm }) {
           aria-label="Message"
           maxLength={500}
           ref={vm.input}
-          placeholder="Ask about or change your settings…"
+          placeholder="Ask anything, or change your settings…"
           value={vm.draft}
           onChange={(event) => vm.setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -439,15 +442,7 @@ export function Household({ sessionKey }: { sessionKey: string }) {
       </main>
     );
   return (
-    <div
-      className="shell"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          vm.setMenu(false);
-          vm.setIdeas(false);
-        }
-      }}
-    >
+    <div className="shell">
       <Sidebar vm={vm} data={data} />
       <main className="workspace">
         <header>

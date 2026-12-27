@@ -392,7 +392,20 @@ export const contract = {
   me: post("identity.me").input(empty).output(member),
   logout: post("identity.logout").input(empty).output(empty),
   send: post("chat.send")
-    .input(z.strictObject({ message: z.string().trim().min(1).max(500) }))
+    .input(
+      z.strictObject({
+        message: z.string().trim().min(1).max(500),
+        history: z
+          .array(
+            z.strictObject({
+              role: z.enum(["user", "assistant"]),
+              text: z.string().trim().min(1).max(4000),
+            }),
+          )
+          .max(20)
+          .optional(),
+      }),
+    )
     .output(reply),
   decide: post("chat.decide")
     .input(z.strictObject({ id: z.uuid(), confirm: z.boolean() }))
