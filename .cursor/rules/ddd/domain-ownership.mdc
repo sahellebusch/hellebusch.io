@@ -1,0 +1,54 @@
+---
+description: Domains, Subdomains, tiers, and what may cross a Domain boundary in the NestJS backend
+globs: apps/api/src/**
+alwaysApply: false
+---
+
+# Domain ownership and tiers
+
+Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#tiers-and-the-call-flow) and [guide § Between Domains and between services](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#between-domains-and-between-services). Procedures: `Develop#Ddd`.
+
+## Domains
+
+1. A Domain is a bounded context at `apps/api/src/domains/<domain>/`. It owns its records, its public procedures, and its invariants.
+2. Keep Domains cohesive around real consistency boundaries. Split a Domain only after an independent consistency boundary proves itself.
+3. Test each boundary: a Domain should be movable into its own service without forcing callers to rewrite queries or import its internals.
+4. The public surface of a Domain is its oRPC procedures, its chat tools (for `chat`), its commands and queries in `application/cqrs/`, its published constants in `domain/contracts/`, and its Nest module.
+5. Everything else is private at runtime: entities, aggregates, value objects, domain services, ports, adapters, and Subdomains. Other Domains may reference types with `import type`.
+
+## Subdomains
+
+1. A Subdomain is an optional internal Nest module at `subdomains/<facet>/` using the same `domain`, `application`, and `infra` layers.
+2. A Subdomain has no public surface (`no application/cqrs/`, `no controllers/`, `no tools/`). Only orchestrators in its parent Domain call its exported application services.
+3. A Subdomain never calls a sibling Subdomain, its parent, or the Domain root.
+
+## Tiers
+
+1. Each Domain sits in one tier of a strict DAG. From top to bottom in `apps/api`:
+   - Agent (`chat`)
+   - Functional Tier 1 (`platform`)
+   - Functional Tier 2 (`member-state`)
+   - System (`identity`)
+2. Commands and queries go down. A Domain calls, imports the Nest module of, and catches errors from strictly lower-tier Domains only. The graph has no cycles.
+3. Two Domains in the same tier never call each other. Hoist orchestration into a higher tier, push shared abstractions down, or merge Domains that share one write boundary.
+4. `import type` may point in any direction because it is erased at compile time.
+5. Name oRPC procedures for domain capabilities and resources (`regimen.logDose`, `settings.updatePreferences`), not transient UI screens.
+
+## What crosses a boundary
+
+| From another Domain | Permitted |
+| --- | --- |
+| Execute an exported command or query handler, import its Nest module, `instanceof` its error classes | Only to a lower tier |
+| Import pure constants/schemas from `<lower>/domain/contracts/**` | Only to a lower tier |
+| `import type` any of its types | Any Domain, any tier |
+| Runtime import of its application services, ports, entities, aggregates, value objects, domain services, or adapters | Never |
+| Mutate or call methods on another Domain's aggregate | Never; cross-domain queries and commands return plain data |
+
+## Data ownership
+
+1. Each table or column group has a clear owner. In `apps/api/src/db/schema.ts`, `identity` owns credential provisioning and password verification on `members`, while `member-state` owns reading and optimistic-concurrency commits of the per-seat `data` document and `revision`.
+2. Higher-tier Domains (`chat`, `platform`) never import Drizzle or query `members` directly; they ask `member-state` through `application/cqrs/`.
+
+## Between workspace apps
+
+`apps/api` and `apps/web` never import code from each other. They share contracts and pure helpers only through workspace packages (`@house/contract`, `@house/ui`).

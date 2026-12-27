@@ -1,0 +1,39 @@
+---
+description: Local @house/api bindings for the shared DDD rules (oRPC endpoints, session guard, preview confirmation, Drizzle database, CLI setup)
+globs: apps/api/src/**
+alwaysApply: false
+---
+
+# `@house/api` bindings for the DDD rules
+
+The rules in `.cursor/rules/ddd/` apply across `apps/api/src/`. This file maps those rules to the concrete NestJS, session, oRPC, and Drizzle pieces in `@house/api`.
+
+## Composition and entrypoints
+
+Preserve these runtime entrypoints referenced by `package.json`, `Dockerfile`, and `drizzle.config.ts`:
+
+- `apps/api/src/main.ts` — HTTP server bootstrap, hosted env validation (`DATABASE_URL`, `APP_ORIGIN`), database readiness check, local setup gate, and graceful shutdown hooks.
+- `apps/api/src/app.ts` — `createApp(...)` Nest composition root wiring `ORPCModule`, `DatabaseModule`, `HealthModule`, `IdentityModule`, `MemberStateModule`, `PlatformModule`, and `ChatModule`.
+- `apps/api/src/setup.ts` — interactive TTY CLI setup delegating to `identity` provisioning so CLI and hosted `identity.setup` share one atomic code path.
+- `apps/api/src/db/{config,index,migrate,schema}.ts` — Drizzle config, connection pool/migration helpers, migration runner, and `members` schema.
+
+## oRPC endpoints and error translation
+
+1. `ORPCModule.forRoot` is registered once in `AppModule` with `interceptors: [onError(...)]` translating `BaseDomainError` subclasses into `ORPCError` instances.
+2. Domain controllers decorate methods with `@Implement(contract.<op>)` from `@orpc/nest` and read the authenticated household session via `@MemberSession()` from `domains/identity/`.
+
+## Authentication and session guard
+
+1. `HouseholdAccessGuard` is bound globally via `{ provide: APP_GUARD, useExisting: HouseholdAccessGuard }`.
+2. Every response sets `Cache-Control: no-store`.
+3. `GET /health` bypasses origin/session checks; all other requests must match `allowedOrigins()` and have `Content-Type: application/json` (403 `ForbiddenException` otherwise).
+4. Public procedures are strictly `identity.login`, `identity.setupStatus`, and `identity.setup`.
+5. Authenticated procedures require a valid `household` cookie (`httpOnly`, `sameSite: "strict"`, `secure: true`, `path: "/api/v1"`) and—except on `identity.me`—a matching `X-Session-Key` header (401 `UnauthorizedException` otherwise).
+6. Sign-in and hosted setup share a household-wide rate limit of 5 attempts per 60 seconds (`TOO_MANY_REQUESTS`).
+
+## Persistence and concurrency
+
+1. `DatabaseModule` (`src/modules/database/`) provides `DrizzleDatabase` and `DatabaseLifecyclePort` (closing the `pg.Pool` on `onModuleDestroy`).
+2. `members` (`src/db/schema.ts`) constrains `seat in (1, 2)` and `revision >= 0`.
+3. `DrizzleCredentialAdapter` (`domains/identity/`) acquires `pg_advisory_xact_lock(7_812_001)` to provision seats `1` (`sean`) and `2` (`kelly`) atomically and raises `PartialHouseholdStateError` if only 1 row exists.
+4. `DrizzleMemberStateAdapter` (`domains/member-state/`) loads `{ seat, data, revision }` into `MemberStateAggregate` and commits updates with `WHERE seat = $1 AND revision = $2`, raising `StaleMemberRevisionError` (`CONFLICT`) on mismatch.

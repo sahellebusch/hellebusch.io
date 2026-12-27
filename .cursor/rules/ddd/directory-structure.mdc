@@ -1,0 +1,70 @@
+---
+description: Domain and Subdomain folder layout, file placement, and file names for the NestJS backend
+globs: apps/api/src/domains/**
+alwaysApply: false
+---
+
+# Domain directory structure
+
+Detail: [guide § Inside a Domain](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#inside-a-domain).
+
+```text
+apps/api/src/
+├── db/                             # env config, Drizzle schema, migrations
+├── shared/ddd/                     # shared error, query, and CQRS base types
+├── modules/                        # infrastructure modules only (database, health)
+└── domains/
+    └── <domain>/
+        ├── <domain>.module.ts
+        ├── application/
+        │   ├── controllers/        # *.orpc.controller.ts
+        │   ├── cqrs/               # contract for higher-tier Domains (Domain root only)
+        │   │   ├── commands/       # *.command.ts + @Injectable() handler in same file
+        │   │   └── queries/        # *.query.ts + @Injectable() handler in same file
+        │   ├── services/           # *.service.ts (and guards in identity)
+        │   ├── tools/              # *.tool.ts (Domain root only)
+        │   └── mappers/            # *.mapper.ts
+        ├── domain/
+        │   ├── aggregates/         # *.aggregate.ts
+        │   ├── entities/           # *.entity.ts
+        │   ├── value-objects/      # *.value-object.ts
+        │   ├── services/           # *.service.ts (pure domain logic, no I/O)
+        │   ├── ports/              # *.port.ts (abstract classes)
+        │   ├── errors/             # *.error.ts
+        │   ├── contracts/          # published constants/schemas/pure functions
+        │   └── types/
+        ├── infra/
+        │   └── adapters/           # *.adapter.ts
+        └── subdomains/
+            └── <facet>/
+                ├── <facet>.module.ts
+                ├── application/services/
+                ├── domain/{entities,services,ports,errors}/
+                └── infra/adapters/
+```
+
+## Placement laws
+
+1. Product and system Domains live in `apps/api/src/domains/`. `apps/api/src/modules/` holds pure infrastructure modules only (`database`, `health`).
+2. A cross-domain command or query and its `@Injectable()` handler share one file in Domain-root `application/cqrs/commands/` or `application/cqrs/queries/`.
+3. A Subdomain has no public surface: no `application/cqrs/`, `application/controllers/`, or `application/tools/`.
+4. Driven ports (`*.port.ts`) live in `domain/ports/`. Driven adapters (`*.adapter.ts`) live in `infra/adapters/`.
+5. Application services live in `application/services/`. Pure domain services live in `domain/services/`. Entities, aggregates, and value objects live in `domain/`.
+6. oRPC controllers live in `application/controllers/`.
+7. Agent tools (`*.tool.ts`) live in `domains/chat/application/tools/` without a `Service` suffix.
+8. When Subdomains exist, each has its own `subdomains/<facet>/<facet>.module.ts` imported by its parent module.
+9. Code inside a Domain calls its own application services and ports directly rather than routing through its own `application/cqrs/` handlers.
+
+## File names
+
+| Kind | Suffix | Class name |
+| --- | --- | --- |
+| Entity / aggregate | `*.entity.ts` / `*.aggregate.ts` | `SessionEntity` / `MemberStateAggregate` |
+| Value object | `*.value-object.ts` | `CycleWindowValueObject` |
+| Domain error | `*.error.ts` | `StaleMemberRevisionError` |
+| Driven port / adapter | `*.port.ts` / `*.adapter.ts` | `MemberStateRepositoryPort` / `DrizzleMemberStateAdapter` |
+| Application or domain service | `*.service.ts` | `MemberRegimenService` / `CalendarDomainService` |
+| Command or query with handler | `*.command.ts` / `*.query.ts` | `StageMemberPreviewCommand` and `StageMemberPreviewCommandHandler` |
+| oRPC controller | `*.orpc.controller.ts` | `MemberStateOrpcController` |
+| Tool | `*.tool.ts` | `MemberSettingsTools` |
+| Mapper | `*.mapper.ts` | `TodayViewMapper` |

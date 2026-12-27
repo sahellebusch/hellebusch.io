@@ -1,0 +1,57 @@
+---
+description: Explicit cross-domain commands, queries, and handlers in the NestJS backend
+globs: apps/api/src/domains/**/application/**
+alwaysApply: false
+---
+
+# Commands and queries
+
+Explicit commands and queries are the runtime contract **between** Domains. Inside one Domain, code calls its own application services and ports directly without CQRS wrappers. Detail: [guide § Commands and queries](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#cross-domain-commands-and-queries). How-to: `Develop#Cqrs`.
+
+## Commands and queries
+
+1. A command mutates or stages state; a query reads state. One handler serves one operation.
+2. Extend `Command<TResult>` or `Query<TResult>` from `src/shared/ddd/cqrs.ts`. Pass a single typed object to the constructor and assign `readonly` fields.
+3. Introduce a command or query only when a higher-tier Domain needs to invoke a lower-tier Domain.
+
+## Handlers
+
+1. Colocate each command or query and its `@Injectable()` handler in the same file under Domain-root `application/cqrs/commands/*.command.ts` or `application/cqrs/queries/*.query.ts`.
+2. Register the handler in the owning Domain module's `providers` and export it in `exports` so higher-tier Domains that import the module can inject it.
+3. Keep handlers thin: unpack the command or query, delegate to one application service (or one simple port read), and return plain serializable data—never a live aggregate or database row.
+
+```typescript
+export class GetPeptideStreakQuery extends Query<PeptideStreakSummary> {
+  readonly seat: number;
+
+  constructor({ seat }: { seat: number }) {
+    super();
+    this.seat = seat;
+  }
+}
+
+@Injectable()
+export class GetPeptideStreakQueryHandler {
+  constructor(
+    @Inject(MemberOccurrenceSyncService)
+    private readonly occurrenceSync: MemberOccurrenceSyncService,
+    @Inject(StreakDomainService)
+    private readonly streaks: StreakDomainService,
+  ) {}
+
+  async execute(query: GetPeptideStreakQuery): Promise<PeptideStreakSummary> {
+    const state = await this.occurrenceSync.syncSeat(query.seat);
+    const streak = this.streaks.calculatePeptideStreak(state.data);
+    return {
+      displayName: state.data.preferences.displayName,
+      current: streak.current,
+      longest: streak.longest,
+    };
+  }
+}
+```
+
+## Design each handler as a narrow boundary
+
+1. Name commands and queries after the domain capability (`GetPeptideStreakQuery`, `GetMemberSettingsQuery`, `StageMemberPreviewCommand`), not after the caller.
+2. Return only the data the boundary requires—for example, `GetPeptideStreakQuery` returns `{ displayName, current, longest }`, keeping item names, doses, and mixes private to `member-state`.

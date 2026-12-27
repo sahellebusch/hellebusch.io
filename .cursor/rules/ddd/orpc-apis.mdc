@@ -1,0 +1,44 @@
+---
+description: Domain-owned, contract-first oRPC procedures and controllers in the NestJS backend
+globs: apps/api/src/domains/**/application/controllers/**,packages/contract/**/*.ts
+alwaysApply: false
+---
+
+# Domain-owned oRPC APIs
+
+Product and query APIs in `@house/api` are contract-first oRPC procedures owned by Domains. Detail: [guide § oRPC controllers](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#orpc-controllers). How-to: `Develop#Ddd/OrpcApis`.
+
+## Contracts
+
+1. Contracts live in `packages/contract/src/index.ts` (`@house/contract`). Change the contract schema first whenever inputs, outputs, or routes evolve.
+2. Procedures use literal `POST /api/v1/<domain>.<operation>` routes (`oc.route({ method: "POST", path: "/api/v1/..." })`) with `z.strictObject(...)` inputs and outputs so unknown keys are rejected.
+3. Paginated list procedures accept optional `cursor` and `limit` and return `{ items, nextCursor? }`.
+4. Preview-staged operations belong to `operations` only when they are safe to expose as chat tools; authentication, immediate dose logs, and `chat.decide` stay outside `operations`.
+
+## Controllers
+
+1. Name controllers `<Domain>OrpcController` in `apps/api/src/domains/<domain>/application/controllers/<domain>.orpc.controller.ts` with `@Controller()` (no path prefix; the contract owns the path).
+2. Decorate each procedure method with `@Implement(contract.<operation>)` and return `implement(contract.<operation>).handler(...)`.
+3. Keep each handler to a single application service call, passing `@MemberSession()` (or `@Req()` / `@Res()` for cookie login/logout). Do not add business logic, database access, or `try`/`catch` in controllers.
+4. Register the controller in its owning Domain module's `controllers` array.
+
+```typescript
+@Controller()
+export class PlatformOrpcController {
+  constructor(
+    @Inject(HouseholdStreaksService)
+    private readonly streaks: HouseholdStreaksService,
+  ) {}
+
+  @Implement(contract.listMyStreaks)
+  listMyStreaks(@MemberSession() session: Session) {
+    return implement(contract.listMyStreaks).handler(() =>
+      this.streaks.listMyStreaks(session),
+    );
+  }
+}
+```
+
+## Exceptions
+
+Infrastructure probes such as `GET /health` in `modules/health/` use standard Nest `@Get("/health")` when non-oRPC HTTP clients (Docker, Caddy, Railway) expect a plain `GET` endpoint.

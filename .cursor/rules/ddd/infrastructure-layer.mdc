@@ -1,0 +1,46 @@
+---
+description: Driven adapters, Drizzle repository adapters, row mapping, and external provider adapters in the NestJS backend
+globs: apps/api/src/domains/**/infra/**
+alwaysApply: false
+---
+
+# Infrastructure layer
+
+Detail: [guide § Infrastructure layer](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#infrastructure-layer). How-to: `Develop#DrizzleAdapters`.
+
+## Driven adapters
+
+1. Adapters live in `infra/adapters/`. Each adapter implements one port from `domain/ports/`, and the owning Nest module binds `{ provide: ThePort, useClass: TheAdapter }`.
+2. Application and domain code never import concrete adapter classes.
+3. Adapters translate database rows and vendor errors into domain objects and `BaseDomainError` subclasses (preserving `cause`).
+4. Drizzle adapters map rows exclusively through `private toDomain(record)` and `private toRecord(aggregate)`. Raw table rows never leave the adapter.
+
+## Drizzle repository adapters
+
+1. Inject `DrizzleDatabase` from `src/modules/database/` (backed by `src/db/schema.ts`).
+2. Implement the port's typed `WhereUnique` / `Where` options (`findOne({ where })`).
+3. Enforce optimistic concurrency in `save` using `and(eq(members.seat, aggregate.seat), eq(members.revision, expectedRevision))` and throw `StaleMemberRevisionError` when zero rows match.
+
+```typescript
+@Injectable()
+export class DrizzleMemberStateAdapter implements MemberStateRepositoryPort {
+  constructor(@Inject(DrizzleDatabase) private readonly database: DrizzleDatabase) {}
+
+  async findOne({ where }: FindOneMemberStateOptions): Promise<MemberStateAggregate | null> {
+    const [record] = await this.database.db
+      .select({ seat: members.seat, data: members.data, revision: members.revision })
+      .from(members)
+      .where(eq(members.seat, where.seat))
+      .limit(1);
+    return record ? this.toDomain(record) : null;
+  }
+
+  private toDomain(record: Pick<MemberRecord, "seat" | "data" | "revision">): MemberStateAggregate {
+    return MemberStateAggregate.create(record);
+  }
+}
+```
+
+## External integrations
+
+Wrap external SDKs (such as `@ai-sdk/xai` and `@nestjs/authentication`) behind Domain ports (`ChatModelPort`, `PasswordHasherPort`) so tests can substitute deterministic mocks without touching network or environment state.

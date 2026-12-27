@@ -1,0 +1,32 @@
+---
+description: Domain errors, stable error codes, and transport boundary translation in the NestJS backend
+globs: apps/api/src/**
+alwaysApply: false
+---
+
+# Error handling
+
+Detail: [guide § Errors](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#errors).
+
+## Domain errors
+
+1. Throw typed errors extending `BaseDomainError` or shared bases from `src/shared/ddd/domain-error.ts` (`ValidationError`, `DomainInvariantViolationError`, `EntityNotFoundError`, `UnauthorizedDomainError`, `ForbiddenOperationError`, `ResourceConflictError`, `RateLimitExceededError`, `ExternalServiceError`).
+2. Every domain error defines a stable `snake_case` `code` (for example `stale_member_revision` or `household_already_configured`).
+3. Preserve exact user-facing messages required by `@house/web` and existing contract tests, chain `cause` when wrapping lower-level failures, and never include passwords, tokens, or session secrets in messages or `metadata`.
+
+```typescript
+export class StaleMemberRevisionError extends ResourceConflictError {
+  override readonly code = "stale_member_revision";
+
+  constructor() {
+    super("Your settings changed. Ask again for a fresh preview.");
+  }
+}
+```
+
+## Where errors are handled
+
+1. **oRPC endpoints.** `ORPCModule.forRoot` installs a shared `onError` interceptor that translates any `BaseDomainError` to the corresponding `ORPCError` (`BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `TOO_MANY_REQUESTS`) with its message preserved. Controllers do not wrap handlers in `try`/`catch`.
+2. **HTTP guard (`HouseholdAccessGuard`).** Origin/content-type failures throw Nest `ForbiddenException` (403) and missing/expired/mismatched sessions throw `UnauthorizedException` (401) before oRPC routing runs.
+3. **Health check (`HealthController`).** Catches database readiness errors on `GET /health` and throws `ServiceUnavailableException({ ok: false })` (503).
+4. **Chat provider calls (`HouseholdChatService`).** Model provider timeouts or errors are caught, logged with a concise warning (without prompt payloads or secrets), and converted into the safe assistant fallback reply so confirmed member data is untouched.

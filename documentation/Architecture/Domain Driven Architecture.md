@@ -1,0 +1,331 @@
+---
+tags:
+  - reference
+  - ddd
+  - backend
+---
+
+# Domain Driven Architecture
+
+Our backend implements Domain-Driven Design by combining bounded-context ownership from Eric Evans' _Domain-Driven Design_, [Hexagonal Architecture](https://alistair.cockburn.us/hexagonal-architecture/), [Layered Architecture](https://en.wikipedia.org/wiki/Multitier_architecture), and NestJS module composition.
+
+**Scope.** This guide covers the NestJS backend service in `apps/api` (`@house/api`) and any future NestJS backend workspaces. The React/Vite client in `apps/web` (`@house/web`) is not in scope; to this guide, it is a caller of the shared contract in `packages/contract` (`@house/contract`).
+
+## Contents
+
+1. [Principles](#principles)
+2. [Glossary](#glossary)
+3. [Tiers and the call flow](#tiers-and-the-call-flow)
+4. [Inside a Domain](#inside-a-domain)
+5. [Domain layer](#domain-layer)
+6. [Application layer](#application-layer)
+7. [Infrastructure layer](#infrastructure-layer)
+8. [Inbound adapters](#inbound-adapters)
+9. [Between Domains and between services](#between-domains-and-between-services)
+10. [Authorization and session scope](#authorization-and-session-scope)
+11. [Errors](#errors)
+12. [Transactions and optimistic concurrency](#transactions-and-optimistic-concurrency)
+13. [Shared DDD primitives](#shared-ddd-primitives)
+14. [Verification](#verification)
+
+---
+
+## Principles
+
+- **Start with the business decision: who owns the rule, and what state must stay consistent when it changes?** Each Domain is a bounded context that owns its public contract, its records, and its invariants. Imagine moving a Domain into its own process: if callers would have to rewrite queries or import its internals, the boundary leaks.
+- **The monolith is a tool.** NestJS gives us module encapsulation, dependency injection, and PostgreSQL transactions in one process. We use them deliberately instead of paying distributed-systems overhead prematurely.
+- **Commands and queries go down.** Runtime calls between Domains form a directed acyclic graph (DAG). Higher-tier Domains invoke lower-tier Domains through explicit commands and queries. Lower-tier Domains never import or learn the vocabulary of higher-tier Domains, and same-tier Domains do not call each other.
+- **Business rules live in the domain layer.** Controllers, chat tools, CLI entrypoints, and adapters translate inputs and outputs; they do not make business decisions.
+- **Ordinary service calls inside a Domain; explicit contracts across Domains.** Within one Domain, controllers and orchestrators call application services directly. Between Domains, callers use explicit command and query handlers exported at the Domain boundary.
+
+---
+
+## Glossary
+
+**Domain.** A bounded context in `apps/api/src/domains/<domain>/`. It owns its records, its inbound procedures, and its invariants.
+
+**Subdomain.** An optional internal Nest module inside a Domain at `subdomains/<facet>/`. It groups a cohesive internal slice when a Domain grows large, has no public API of its own, and is called only by orchestrators in its parent Domain.
+
+**Tier.** The place of a Domain in the dependency DAG. From top to bottom in `@house/api`: Agent (`chat`), Functional Tier 1 (`platform`), Functional Tier 2 (`member-state`), and System (`identity`).
+
+**Layer.** A ring inside a Domain: `domain`, `application`, or `infra`.
+
+**Entity.** An immutable domain object with identity that validates itself on construction (`create`) and returns a new instance on state transitions.
+
+**Aggregate.** A consistency boundary saved atomically under one invariant and version check (for example, `MemberStateAggregate` for a household seat's versioned `Settings` document).
+
+**Value object.** An immutable object defined solely by its values rather than identity.
+
+**Domain service.** Pure, I/O-free business logic over domain objects or values (such as calendar phase math, occurrence reconciliation, history diffing, or streak calculation).
+
+**Domain error.** A typed error extending `BaseDomainError` with a stable `snake_case` `code` that maps cleanly to transport errors at the boundary.
+
+**Application service.** A class in `application/services/` that executes a use case: loading state through driven ports, invoking domain logic, and persisting state through ports.
+
+**Port.** An abstract class in `domain/ports/` describing a capability the Domain needs from infrastructure (repositories, password hashing, model providers, session or preview stores). The abstract class doubles as the Nest DI token.
+
+**Adapter.** An edge class. Inbound adapters (`*.orpc.controller.ts`, `*.tool.ts`, CLI scripts, CQRS handlers) call application services. Driven adapters (`*.adapter.ts`) implement driven ports.
+
+**Command and query.** The explicit in-process contract a Domain exposes to higher-tier Domains in `application/cqrs/{commands,queries}/`. Each file pairs a typed request class with its thin `@Injectable()` handler.
+
+---
+
+## Tiers and the call flow
+
+### The rule
+
+Runtime dependencies between Domains form a strict DAG with no cycles:
+
+- A Domain calls only Domains in strictly lower tiers.
+- Two Domains in the same tier never call each other. If two same-tier Domains need to coordinate, hoist orchestration into a higher tier, push the shared concept down, or merge them if they share one consistency boundary.
+- `import type` is erased at compile time and may cross boundaries when needed, while runtime imports cross boundaries only through a lower Domain's Nest module, `application/cqrs/` contracts, `domain/contracts/` constants, or domain error classes.
+
+```mermaid
+flowchart TD
+  Chat["chat (agent)"] -->|"queries & preview commands"| MemberState["member-state (functional-2)"]
+  Platform["platform (functional-1)"] -->|"streak query"| MemberState
+  Platform -->|"published seat roster"| Identity["identity (system)"]
+  Chat -.->|"session type"| Identity
+  MemberState -.->|"initial settings contract"| Identity
+```
+
+### Domains in `@house/api`
+
+| Tier              | Key            | Domain         | Responsibility                                                                                                                                                        |
+| ----------------- | -------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent             | `agent`        | `chat`         | Guardrails, Grok (`grok-4.7`) tool loop, isolated staging of single-tool previews via `member-state` contracts                                                        |
+| Functional Tier 1 | `functional-1` | `platform`     | Personal and household peptide streak summaries (`platform.listMyStreaks`, `platform.listHouseholdStreaks`)                                                           |
+| Functional Tier 2 | `functional-2` | `member-state` | Versioned per-seat `Settings` aggregate, preferences, reminders, cycles, peptide items/mixes, dose logs, occurrence sync, history, and 5-minute confirmation previews |
+| System            | `system`       | `identity`     | Two-seat household roster, scrypt credentials, atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard                                    |
+
+Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
+
+---
+
+## Inside a Domain
+
+```mermaid
+flowchart LR
+  subgraph inbound [Inbound Adapters]
+    Controller[oRPC Controller]
+    CqrsHandler[CQRS Handler]
+    Tool[Chat Tool]
+  end
+  subgraph app [Application Layer]
+    Service[Application Service]
+  end
+  subgraph dom [Domain Layer]
+    Aggregate[Entity / Aggregate]
+    DomService[Domain Service]
+    Port[Driven Port]
+  end
+  subgraph infra [Infrastructure Layer]
+    Adapter[Drizzle / Memory / Vendor Adapter]
+  end
+  Controller --> Service
+  CqrsHandler --> Service
+  Tool --> Service
+  Service --> Aggregate
+  Service --> DomService
+  Service --> Port
+  Adapter -.->|"implements"| Port
+```
+
+Dependencies point inward:
+
+- `domain/` imports nothing from `application/`, `infra/`, NestJS, Drizzle, or vendor SDKs.
+- `application/` orchestrates `domain/` and depends on abstract `Port` classes, never concrete `Adapter` classes.
+- `infra/` implements `domain/ports/` using Drizzle, in-memory stores, crypto/scrypt, or AI SDK providers.
+
+### Folder layout
+
+```text
+apps/api/src/
+├── main.ts
+├── app.ts
+├── setup.ts
+├── db/                             # env config, Drizzle schema, migrations
+├── shared/
+│   └── ddd/                        # BaseDomainError, Where/WhereUnique, Command/Query bases
+├── modules/                        # infrastructure modules only (database, health)
+└── domains/
+    └── <domain>/
+        ├── <domain>.module.ts
+        ├── application/
+        │   ├── controllers/        # *.orpc.controller.ts
+        │   ├── cqrs/               # explicit cross-domain contracts (Domain root only)
+        │   │   ├── commands/       # *.command.ts + @Injectable() handler
+        │   │   └── queries/        # *.query.ts + @Injectable() handler
+        │   ├── services/           # *.service.ts (and guards where applicable)
+        │   ├── tools/              # *.tool.ts (Agent / Domain root only)
+        │   └── mappers/            # *.mapper.ts (when needed)
+        ├── domain/
+        │   ├── aggregates/         # *.aggregate.ts
+        │   ├── entities/           # *.entity.ts
+        │   ├── value-objects/      # *.value-object.ts
+        │   ├── services/           # *.service.ts (pure domain logic, no I/O)
+        │   ├── ports/              # *.port.ts (abstract classes as DI tokens)
+        │   ├── errors/             # *.error.ts
+        │   ├── contracts/          # published constants/schemas/pure helpers
+        │   └── types/
+        ├── infra/
+        │   └── adapters/           # *.adapter.ts
+        └── subdomains/             # optional internal facets when a Domain grows
+```
+
+### File names
+
+| Kind                          | Suffix                           | Example                                               |
+| ----------------------------- | -------------------------------- | ----------------------------------------------------- |
+| Aggregate / entity            | `*.aggregate.ts` / `*.entity.ts` | `MemberStateAggregate` / `SessionEntity`              |
+| Value object                  | `*.value-object.ts`              | `CycleWindowValueObject`                              |
+| Domain error                  | `*.error.ts`                     | `StaleMemberRevisionError`                            |
+| Driven port                   | `*.port.ts`                      | `MemberStateRepositoryPort`                           |
+| Driven adapter                | `*.adapter.ts`                   | `DrizzleMemberStateAdapter`                           |
+| Application or domain service | `*.service.ts`                   | `MemberRegimenService` / `CalendarDomainService`      |
+| Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageMemberPreviewCommand` / `GetPeptideStreakQuery` |
+| oRPC controller               | `*.orpc.controller.ts`           | `MemberStateOrpcController`                           |
+| Tool                          | `*.tool.ts`                      | `MemberSettingsTools`                                 |
+
+---
+
+## Domain layer
+
+### Entities and aggregates
+
+- Constructors are private; `static create(props)` validates invariants (with Zod `safeParse` where appropriate) and throws `ValidationError` on invalid state.
+- Fields on entities and aggregates are `readonly`, and returned snapshots are defensive copies so callers cannot mutate state behind the aggregate's back.
+- State transitions live on the aggregate or pure domain services and return a new immutable instance rather than mutating inputs in place.
+- Keep one aggregate per transactional consistency boundary. In `@house/api`, preferences, reminders, cycles, peptide items, mixes, occurrences, dose logs, and history share a single per-seat document and optimistic `revision` in `members`, so `MemberStateAggregate` owns that entire consistency boundary.
+
+### Domain services
+
+Pure multi-concept calculations with zero I/O belong in `domain/services/`:
+
+- Calendar math, cycle phase (`upcoming`, `on`, `ending`, `off`, `ended`), due-date matching, and local ISO timestamps (`CalendarDomainService`).
+- Occurrence materialization, dose logging/skipping/correction, vial depletion, and `Today` projection (`RegimenDomainService`).
+- History entry recording, settings diff history, and cursor slicing (`HistoryDomainService`).
+- Peptide streak computation (`StreakDomainService`).
+
+### Driven ports
+
+- Ports are `abstract class` definitions in `domain/ports/`. Use the abstract class itself as the NestJS provider token (`{ provide: MemberStateRepositoryPort, useClass: DrizzleMemberStateAdapter }`) rather than `Symbol` tokens.
+- Ports speak domain aggregates, entities, and typed options (`Where`, `WhereUnique`), never Drizzle row types or vendor wire payloads.
+
+---
+
+## Application layer
+
+### Application services
+
+- Application services live in `application/services/`.
+- Every inbound adapter (controller, CQRS handler, chat tool, CLI script) delegates to an application service.
+- Services perform I/O exclusively through their Domain's ports and reach lower-tier Domains through exported CQRS handlers.
+
+### Cross-domain commands and queries
+
+- Add a command or query in `application/cqrs/{commands,queries}/` **only** when another Domain needs to call into this Domain. Do not wrap internal intra-domain calls in CQRS boilerplate.
+- Place each `Command` or `Query` class and its thin `@Injectable()` handler in the same file, register the handler in the owning Domain module's `providers`, and export the handler from that module.
+- Handlers stay thin: they unpack the command/query, call one application service (or perform one port read), and return plain serializable data—never a live mutable object or database row.
+
+### Chat tools
+
+- Chat tools live in `domains/chat/application/tools/`.
+- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading settings and staging previews.
+- Authentication (`identity.*`), immediate dose mutations (`regimen.logDose`, `regimen.skipDose`, `regimen.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
+- Chat stages previews against an isolated staging key and promotes the preview to the member's live session key only when a single valid tool call succeeds.
+
+---
+
+## Infrastructure layer
+
+### Driven adapters
+
+- Adapters live in `infra/adapters/`, implement one port each, and stay unexported from the Domain module unless an infrastructure bootstrap requires it.
+- Drizzle adapters translate between `members` rows and domain objects via `private toDomain(record)` and `private toRecord(aggregate)`. Raw Drizzle rows never leave the adapter.
+- Vendor adapters (such as `XaiChatModelAdapter` for Grok `grok-4.7` and `ScryptPasswordHasherAdapter` for `@nestjs/authentication`) isolate third-party SDK specifics behind domain ports.
+
+### Table ownership
+
+The `members` table holds two fixed household seats (`seat in (1, 2)`):
+
+- `identity` owns credential columns (`seat`, `password`) and one-time two-seat initialization under PostgreSQL transaction advisory lock `7_812_001` (writing initial `data` from its published default contract and `revision = 0` atomically).
+- `member-state` owns reading and versioned updates of the `data` JSONB document and `revision` counter (`WHERE seat = $1 AND revision = $2`).
+- Neither `chat` nor `platform` touches Drizzle or `members` directly.
+
+---
+
+## Inbound adapters
+
+### oRPC controllers
+
+Product and query APIs are contract-first oRPC procedures defined in `packages/contract/src/index.ts` (`POST /api/v1/<domain>.<action>`):
+
+1. Define inputs, outputs, and literal route paths in `@house/contract` first.
+2. Implement Domain procedures in `domains/<domain>/application/controllers/<domain>.orpc.controller.ts` using `@Controller()` with no path prefix and `@Implement(contract.<operation>)` per procedure.
+3. Keep controller methods thin: extract `@MemberSession()` (or `@Req()`/`@Res()` for cookie login/logout) and delegate to one application service method. Do not put business rules, database queries, or `try`/`catch` blocks in controllers.
+4. Operational probes such as `GET /health` use a thin Nest HTTP controller in `modules/health/`.
+
+---
+
+## Between Domains and between services
+
+| Cross-domain usage                                                                           | Permitted |
+| -------------------------------------------------------------------------------------------- | --------- |
+| Inject an exported `*CommandHandler` or `*QueryHandler` from a lower-tier Domain             | Yes       |
+| Import a lower-tier Domain's Nest `@Module`                                                  | Yes       |
+| Read pure constants/schemas from `<lower>/domain/contracts/**`                               | Yes       |
+| `import type` across Domains                                                                 | Yes       |
+| Runtime import of another Domain's services, ports, aggregates, domain services, or adapters | No        |
+| Same-tier or upward runtime imports between Domains                                          | No        |
+
+Between deployables (`apps/api` and `apps/web`), code never crosses app boundaries directly; both apps share only workspace packages (`@house/contract` and `@house/ui`).
+
+---
+
+## Authorization and session scope
+
+`@house/api` serves a private two-person household (`seat` 1 and `seat` 2) rather than multi-tenant RBAC:
+
+1. **Origin and content-type gate (`HouseholdAccessGuard`).** Every request except `GET /health` must come from `allowedOrigins()` and send `Content-Type: application/json`. Responses set `Cache-Control: no-store`.
+2. **Public route allowlist.** Only `identity.login`, `identity.setupStatus`, and `identity.setup` bypass session authentication.
+3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie.
+4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `platform.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` through `GetPeptideStreakQuery`.
+5. **Confirmation boundary.** Configuration mutations (`updatePreferences`, `updateReminders`, `saveCycle`, `endCycle`, `saveItem`, `saveMix`) stage a single-use, session-bound preview expiring in 5 minutes. Only `chat.decide` commits a preview, and stale `revision` numbers fail closed with `CONFLICT`.
+
+---
+
+## Errors
+
+- Domain and application code throws typed errors extending `BaseDomainError` from `apps/api/src/shared/ddd/domain-error.ts`, each with a stable `snake_case` `code`, optional `metadata`, and `cause` chaining.
+- Never include passwords, setup tokens, session cookies, or raw secret values in error messages or metadata.
+- The global oRPC error interceptor translates `BaseDomainError` subclasses (`ValidationError`, `UnauthorizedDomainError`, `ResourceConflictError`, `RateLimitExceededError`, `EntityNotFoundError`, etc.) to the exact `ORPCError` code and client-visible message expected by `@house/web`. HTTP guard failures continue to raise Nest `ForbiddenException` (403) and `UnauthorizedException` (401).
+
+---
+
+## Transactions and optimistic concurrency
+
+- **Provisioning transaction.** Initial household setup runs inside a PostgreSQL transaction guarded by `pg_advisory_xact_lock(7_812_001)` so concurrent setup attempts serialize cleanly: one succeeds, partial state raises `PartialHouseholdStateError`, and repeat setup raises `HouseholdAlreadyConfiguredError`.
+- **Optimistic document concurrency.** Every `MemberStateAggregate` save updates `members` with `WHERE seat = $seat AND revision = $expectedRevision` and increments `revision`. Concurrent writes or stale previews raise `StaleMemberRevisionError` (`CONFLICT`), preserving intervening dose logs or settings edits.
+- **Per-seat sync serialization.** Occurrence reconciliation serializes per seat in memory and retries up to 3 times on `StaleMemberRevisionError` so concurrent `getToday`, `listHistory`, and streak reads do not collide.
+
+---
+
+## Shared DDD primitives
+
+Shared backend DDD building blocks live locally in `apps/api/src/shared/ddd/` (no separate workspace package is needed while `@house/api` is the sole backend):
+
+- `BaseDomainError` and standard subclasses (`ValidationError`, `DomainInvariantViolationError`, `EntityNotFoundError`, `UnauthorizedDomainError`, `ForbiddenOperationError`, `ResourceConflictError`, `RateLimitExceededError`, `ExternalServiceError`) plus `toOrpcError` translation.
+- `BaseEntity` / immutable aggregate helpers.
+- Repository selector types: `OneOf<T>`, `Where<TFields>`, and `WhereUnique<TMap>` for typed port `findOne` and `findMany` options.
+- Lightweight `Command<TResult>` and `Query<TResult>` base classes for explicit cross-domain contracts in `application/cqrs/`.
+
+---
+
+## Verification
+
+Run verification from the repository root:
+
+- `pnpm run check` — Prettier formatting check, Biome lint, and TypeScript typecheck across `@house/api`, `@house/web`, `@house/contract`, and `@house/ui`.
+- `pnpm run build` — Full workspace typecheck and production Vite client bundle.
+- `pnpm test` — Isolated disposable PostgreSQL integration and HTTP end-to-end tests across `apps/api/test/*.test.ts`.
