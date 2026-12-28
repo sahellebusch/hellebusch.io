@@ -1,9 +1,15 @@
 import { Module, type DynamicModule } from "@nestjs/common";
+import { DiscoveryModule } from "@nestjs/core";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { MemberStateModule } from "../member-state/member-state.module";
+import { HealthModule } from "../health/health.module";
+import { PreviewsModule } from "../previews/previews.module";
+import { SettingsModule } from "../settings/settings.module";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
+import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
 import { HouseholdChatService } from "./application/services/household-chat.service";
-import { MemberSettingsTool } from "./application/tools/member-settings.tool";
+import { PreviewDecisionService } from "./application/services/preview-decision.service";
+import { HealthTool } from "./application/tools/health.tool";
+import { SettingsTool } from "./application/tools/settings.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "./domain/services/chat-guardrails.service";
 import { XaiChatModelAdapter } from "./infra/adapters/xai-chat-model.adapter";
@@ -14,7 +20,7 @@ export class ChatModule {}
 export function registerChatModule(model?: LanguageModelV4): DynamicModule {
   return {
     module: ChatModule,
-    imports: [MemberStateModule],
+    imports: [DiscoveryModule, PreviewsModule, SettingsModule, HealthModule],
     controllers: [ChatOrpcController],
     providers: [
       ChatGuardrailsDomainService,
@@ -22,7 +28,10 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
         provide: ChatModelPort,
         useFactory: () => new XaiChatModelAdapter(model),
       },
-      MemberSettingsTool,
+      SettingsTool,
+      HealthTool,
+      ChatToolRegistryService,
+      PreviewDecisionService,
       HouseholdChatService,
     ],
   };

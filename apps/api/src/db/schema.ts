@@ -1,17 +1,251 @@
 import { sql } from "drizzle-orm";
-import { check, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
-import type { Settings } from "@house/contract";
+import {
+  boolean,
+  check,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import type {
+  Cycle,
+  DoseLog,
+  HistoryEvent,
+  Occurrence,
+  Preferences,
+  RegimenKind,
+  RegimenUnit,
+} from "@house/contract";
 
 export const members = pgTable(
   "members",
   {
     seat: integer("seat").primaryKey(),
     password: text("password").notNull(),
-    data: jsonb("data").$type<Settings>().notNull(),
+  },
+  (table) => [check("members_seat_check", sql`${table.seat} in (1, 2)`)],
+);
+
+export const memberSettings = pgTable(
+  "member_settings",
+  {
+    seat: integer("seat")
+      .primaryKey()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    timeZone: text("time_zone").notNull(),
+    clock: text("clock").$type<Preferences["clock"]>().notNull(),
+    doseDue: boolean("dose_due").notNull().default(true),
+    doseMissed: boolean("dose_missed").notNull().default(false),
+    cycleEnding: boolean("cycle_ending").notNull().default(true),
+    cycleOff: boolean("cycle_off").notNull().default(true),
     revision: integer("revision").notNull().default(0),
   },
   (table) => [
-    check("members_seat_check", sql`${table.seat} in (1, 2)`),
-    check("members_revision_check", sql`${table.revision} >= 0`),
+    check("member_settings_revision_check", sql`${table.revision} >= 0`),
+    check("member_settings_clock_check", sql`${table.clock} in ('12h', '24h')`),
+  ],
+);
+
+export const healthItems = pgTable(
+  "health_items",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").$type<RegimenKind>().notNull(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    defaultAmount: doublePrecision("default_amount").notNull(),
+    unit: text("unit").$type<RegimenUnit>().notNull(),
+    notes: text("notes").notNull().default(""),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    uniqueIndex("health_items_seat_kind_name_key_idx").on(
+      table.seat,
+      table.kind,
+      table.nameKey,
+    ),
+    check(
+      "health_items_kind_check",
+      sql`${table.kind} in ('peptide', 'supplement')`,
+    ),
+    check("health_items_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const healthMixes = pgTable(
+  "health_mixes",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => healthItems.id, { onDelete: "cascade" }),
+    vialMg: doublePrecision("vial_mg").notNull(),
+    diluentMl: doublePrecision("diluent_ml").notNull(),
+    mixedAt: text("mixed_at").notNull(),
+    beyondUseOn: text("beyond_use_on"),
+    depletedAt: text("depleted_at"),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("health_mixes_seat_item_idx").on(table.seat, table.itemId),
+    check("health_mixes_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const healthCycles = pgTable(
+  "health_cycles",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").$type<RegimenKind>().notNull(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    itemId: text("item_id").references(() => healthItems.id, {
+      onDelete: "set null",
+    }),
+    times: jsonb("times").$type<string[]>().notNull(),
+    pattern: jsonb("pattern").$type<Cycle["pattern"]>().notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date"),
+    windowOn: integer("window_on"),
+    windowOff: integer("window_off"),
+    dose: doublePrecision("dose"),
+    unit: text("unit").$type<RegimenUnit>(),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    uniqueIndex("health_cycles_seat_kind_name_key_idx").on(
+      table.seat,
+      table.kind,
+      table.nameKey,
+    ),
+    check(
+      "health_cycles_kind_check",
+      sql`${table.kind} in ('peptide', 'supplement')`,
+    ),
+    check("health_cycles_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const healthOccurrences = pgTable(
+  "health_occurrences",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").$type<RegimenKind>().notNull(),
+    cycleName: text("cycle_name").notNull(),
+    itemId: text("item_id").references(() => healthItems.id, {
+      onDelete: "set null",
+    }),
+    dueOn: text("due_on").notNull(),
+    time: text("time").notNull(),
+    amount: doublePrecision("amount"),
+    unit: text("unit").$type<RegimenUnit>(),
+    status: text("status").$type<Occurrence["status"]>().notNull(),
+  },
+  (table) => [
+    uniqueIndex("health_occurrences_unique_slot_idx").on(
+      table.seat,
+      table.kind,
+      table.cycleName,
+      table.dueOn,
+      table.time,
+    ),
+    index("health_occurrences_seat_kind_due_idx").on(
+      table.seat,
+      table.kind,
+      table.dueOn,
+    ),
+    check(
+      "health_occurrences_kind_check",
+      sql`${table.kind} in ('peptide', 'supplement')`,
+    ),
+  ],
+);
+
+export const healthDoseLogs = pgTable(
+  "health_dose_logs",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").$type<RegimenKind>().notNull(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => healthItems.id, { onDelete: "cascade" }),
+    mixId: text("mix_id").references(() => healthMixes.id, {
+      onDelete: "set null",
+    }),
+    cycleName: text("cycle_name"),
+    occurrenceId: text("occurrence_id").references(() => healthOccurrences.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").$type<DoseLog["status"]>().notNull(),
+    amount: doublePrecision("amount"),
+    unit: text("unit").$type<RegimenUnit>(),
+    loggedAt: text("logged_at").notNull(),
+    note: text("note").notNull().default(""),
+    correctsLogId: text("corrects_log_id"),
+    voidedAt: text("voided_at"),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("health_dose_logs_seat_kind_seq_idx").on(
+      table.seat,
+      table.kind,
+      table.seq,
+    ),
+    index("health_dose_logs_mix_idx").on(table.mixId),
+    check(
+      "health_dose_logs_kind_check",
+      sql`${table.kind} in ('peptide', 'supplement')`,
+    ),
+  ],
+);
+
+export const healthHistory = pgTable(
+  "health_history",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    regimen: text("regimen").$type<RegimenKind>().notNull(),
+    kind: text("kind").$type<HistoryEvent["kind"]>().notNull(),
+    at: text("at").notNull(),
+    summary: text("summary").notNull(),
+    itemId: text("item_id").references(() => healthItems.id, {
+      onDelete: "set null",
+    }),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("health_history_seat_regimen_seq_idx").on(
+      table.seat,
+      table.regimen,
+      table.seq,
+    ),
+    check(
+      "health_history_regimen_check",
+      sql`${table.regimen} in ('peptide', 'supplement')`,
+    ),
   ],
 );

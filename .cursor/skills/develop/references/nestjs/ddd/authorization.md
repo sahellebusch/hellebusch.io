@@ -14,9 +14,9 @@ The design is in [guide § Authorization and session scope](../../../../../../do
 2. **Seat-scoped ownership (Domain services).**
    - Member state belongs to fixed seat `1` (`sean`) or `2` (`kelly`).
    - Controllers pass `@MemberSession() session: Session` from the authenticated request; services read and write `session.seat` exclusively and never accept a `seat` or `username` parameter in user-controlled payloads (`z.strictObject` rejects extra keys).
-   - Cross-seat reads are explicitly limited to `platform.listHouseholdStreaks`, which calls `GetPeptideStreakQuery` and returns only `{ displayName, current, longest }`—never item names, mixes, schedules, or logs.
-3. **Preview confirmation boundary (`MemberPreviewService` + `ChatModule`).**
-   - Configuration changes (`updatePreferences`, `updateReminders`, `saveCycle`, `endCycle`, `saveItem`, `saveMix`) stage a single-use preview bound to `session.key` with a 5-minute TTL and the seat's current `revision`.
+   - Cross-seat reads are explicitly limited to `health.listHouseholdStreaks`, which reads display names via `GetMemberSettingsQuery` and returns only `{ displayName, current, longest }`—never item names, mixes, schedules, or logs.
+3. **Preview confirmation boundary (`PreviewsModule` + `ChatModule`).**
+   - Configuration changes (`updatePreferences`, `updateReminders`, `saveCycle`, `endCycle`, `saveItem`, `saveMix`) stage a single-use preview bound to `session.key` with a 5-minute TTL and the target entity's current `revision`.
    - Only `chat.decide` (never exposed as an AI tool) can confirm or cancel a staged preview.
    - Confirming from another session/tab (`otherSession.key`), after expiry, after cancellation, or after `revision` advances returns `409 Conflict` without overwriting stored state.
 

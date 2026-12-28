@@ -12,7 +12,7 @@ import { Input } from "@house/ui/components/input";
 import "@house/ui/styles/globals.css";
 import "./style.css";
 import { Brand, Household } from "./view";
-import { sections, useIdentity } from "./view-model";
+import { healthPaths, sections, useIdentity } from "./view-model";
 
 function Gate() {
   const vm = useIdentity();
@@ -174,15 +174,9 @@ function Gate() {
 }
 
 const root = createRootRoute({ component: Gate });
-const routes = [
-  "/",
-  ...sections,
-  "/peptides/today",
-  "/peptides/calculator",
-  "/peptides/history",
-  "/peptides/cycles",
-  "/peptides/streaks",
-].map((path) => createRoute({ getParentRoute: () => root, path }));
+const routes = ["/", ...sections, ...healthPaths].map((path) =>
+  createRoute({ getParentRoute: () => root, path }),
+);
 const router = createRouter({ routeTree: root.addChildren(routes) });
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },

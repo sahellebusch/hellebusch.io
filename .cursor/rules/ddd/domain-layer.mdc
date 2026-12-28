@@ -10,38 +10,40 @@ The domain layer holds business invariants and pure calculations. Detail: [guide
 
 ## Imports
 
-Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, `@house/contract`, Node built-ins (`node:crypto`), and `zod` are permitted. Never import NestJS decorators, Drizzle, `pg`, Express, AI SDK providers, or code from `application/` or `infra/`.
+Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, Node built-ins (`node:crypto`), and `zod` are permitted. Never import `@house/contract` (even `import type`), NestJS decorators, Drizzle, `pg`, Express, AI SDK providers, or code from `application/` or `infra/`. All system identifiers in the domain layer use ULIDs (`z.ulid()`, `createUlid` from `src/shared/ddd/ulid.ts`).
 
 ## Entities and aggregates
 
-- Constructors are `private`. Expose `static create(props)` that validates inputs (using Zod `safeParse` when backed by a schema) and throws `ValidationError` on failure.
+- Place one entity or aggregate class per file (`health-item.entity.ts`, `health-mix.entity.ts`, `health-cycle.entity.ts`, `member-settings.aggregate.ts`).
+- Constructors are `private`. Expose `static create(props)` that validates inputs against domain-owned invariants/schemas and throws `ValidationError` on failure.
 - Every property is `readonly`. Return cloned snapshots when exposing nested arrays or objects so callers cannot mutate aggregate state in place.
+- Entities and aggregates never expose `toContract()` or know wire DTO shapes; application services and `application/mappers/*.mapper.ts` translate between domain state and `@house/contract`.
 - State transitions return a **new** entity or aggregate instance through `create` and leave the previous instance unchanged.
-- Model one aggregate per atomic write boundary. In `member-state`, preferences, reminders, cycles, peptide items, mixes, occurrences, dose logs, and history share one per-seat `revision`, so `MemberStateAggregate` governs them together.
+- Model one aggregate or entity per atomic write boundary. In `settings`, preferences and reminders share one per-seat `revision` in `MemberSettingsAggregate`; in `health`, items, mixes, and cycles are independent relational entities (`HealthItemEntity`, `HealthMixEntity`, `HealthCycleEntity`).
 
 ```typescript
-export class MemberStateAggregate {
+export class MemberSettingsAggregate {
   readonly seat: number;
   readonly revision: number;
-  private readonly snapshot: Settings;
+  private readonly snapshot: MemberSettingsData;
 
-  private constructor(seat: number, revision: number, snapshot: Settings) {
+  private constructor(seat: number, revision: number, snapshot: MemberSettingsData) {
     this.seat = seat;
     this.revision = revision;
-    this.snapshot = snapshot;
+    this.snapshot = structuredClone(snapshot);
   }
 
-  static create(props: { seat: number; revision: number; data: unknown }): MemberStateAggregate {
-    const parsed = settings.safeParse(structuredClone(props.data));
+  static create(props: { seat: number; revision: number; data: unknown }): MemberSettingsAggregate {
+    const parsed = memberSettingsSchema.safeParse(props.data);
     if (!parsed.success) {
-      throw new ValidationError("Check the dates, times and schedule limit (32). Nothing changed.", {
-        metadata: { issues: parsed.error.issues },
-      });
+      throw new SettingsRuleViolationError(
+        parsed.error.issues[0]?.message ?? "Invalid member settings.",
+      );
     }
-    return new MemberStateAggregate(props.seat, props.revision, parsed.data);
+    return new MemberSettingsAggregate(props.seat, props.revision, parsed.data);
   }
 
-  get data(): Settings {
+  get data(): MemberSettingsData {
     return structuredClone(this.snapshot);
   }
 }

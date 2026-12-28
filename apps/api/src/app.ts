@@ -5,11 +5,12 @@ import { ORPCModule } from "@orpc/nest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { DatabaseConnection } from "./db/index";
 import { registerChatModule } from "./domains/chat/chat.module";
+import { HealthModule } from "./domains/health/health.module";
 import { IdentityModule } from "./domains/identity/identity.module";
-import { MemberStateModule } from "./domains/member-state/member-state.module";
-import { PlatformModule } from "./domains/platform/platform.module";
+import { PreviewsModule } from "./domains/previews/previews.module";
+import { SettingsModule } from "./domains/settings/settings.module";
 import { registerDatabaseModule } from "./modules/database/database.module";
-import { HealthModule } from "./modules/health/health.module";
+import { HealthProbeModule } from "./modules/health/health.module";
 import { orpcDomainErrorInterceptor } from "./shared/ddd/domain-error";
 
 export type DatabaseSource =
@@ -28,10 +29,11 @@ export async function createApp(
         interceptors: [orpcDomainErrorInterceptor],
       }),
       registerDatabaseModule(connection),
-      HealthModule,
+      HealthProbeModule,
       IdentityModule,
-      MemberStateModule,
-      PlatformModule,
+      PreviewsModule,
+      SettingsModule,
+      HealthModule,
       registerChatModule(model),
     ],
   })

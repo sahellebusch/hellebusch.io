@@ -8,7 +8,7 @@ import {
 import { DatabaseLifecyclePort } from "../database/database.module";
 
 @Controller()
-export class HealthController {
+export class HealthProbeController {
   constructor(
     @Inject(DatabaseLifecyclePort)
     private readonly database: DatabaseLifecyclePort,
@@ -26,6 +26,6 @@ export class HealthController {
 }
 
 @Module({
-  controllers: [HealthController],
+  controllers: [HealthProbeController],
 })
-export class HealthModule {}
+export class HealthProbeModule {}

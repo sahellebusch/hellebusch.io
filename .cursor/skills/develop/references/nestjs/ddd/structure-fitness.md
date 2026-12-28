@@ -11,13 +11,13 @@ Module composition, placement, and tier dependency checks for Domains under `app
    - Concrete adapters (`infra/adapters/*.adapter.ts`), driven ports (`domain/ports/*.port.ts`), and internal services stay private to their Domain module unless explicitly required by the composition root (`AppModule` / `setup.ts`).
    - Cross-domain callers consume only exported `application/cqrs/` command/query handlers or pure `domain/contracts/` definitions.
 3. **Layer purity:**
-   - `domain/**` never imports from `application/**`, `infra/**`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or AI SDK packages.
+   - `domain/**` never imports from `@house/contract`, `application/**`, `infra/**`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or AI SDK packages.
    - `application/**` never imports concrete `*.adapter.ts` classes or `drizzle-orm`.
 4. **Acyclic tier direction:**
-   - `chat` -> `member-state` (and `import type` from `identity`)
-   - `platform` -> `member-state`, `identity`
-   - `member-state` -> `identity` (`domain/contracts` / types only)
-   - `identity` -> no product Domains
+   - `chat` -> `health`, `settings`, `previews` (and `import type` from `identity`)
+   - `health` -> `settings`, `previews`, `identity`
+   - `settings` -> `previews`, `identity` (`domain/contracts` / types)
+   - `identity` and `previews` -> no product Domains and never each other
 
 ## Verification commands
 

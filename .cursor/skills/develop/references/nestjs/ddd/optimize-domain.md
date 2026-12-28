@@ -10,7 +10,7 @@ Prefer simple, cohesive modules. Do not split a single consistency boundary into
 
 Before splitting services or tables, ask whether two features mutate the same invariant or optimistic revision counter:
 
-- If two features share one atomic write or `revision` (such as preferences, reminders, cycles, items, mixes, occurrences, logs, and history in `member-state`), keep them inside one Domain behind one repository port (`MemberStateRepositoryPort`) and separate them cleanly via pure domain services and focused application services.
+- If two features share one atomic write or `revision` (such as preferences and reminders in `settings`, or items, mixes, cycles, occurrences, logs, and history in `health`), keep them inside one Domain behind its repository port (`MemberSettingsRepositoryPort` or `HealthRepositoryPort`) and separate them cleanly via pure domain services and focused application services.
 
 ### 2. Misplaced responsibilities
 

@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
-import { calculateDilution } from "@house/contract";
+import { calculateDilution, createUlid } from "@house/contract";
 import { createApp } from "../src/app";
-import { CalendarDomainService } from "../src/domains/member-state/domain/services/calendar.service";
-import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
+import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
 
 const calendar = new CalendarDomainService();
 
@@ -95,7 +95,7 @@ test("dilution math matches the U-100 worked example and rejects logged-out use"
   const post = request(await app.getUrl());
   assert.equal(
     (
-      await post("regimen.calculateDilution", {
+      await post("health.calculateDilution", {
         vialMg: 10,
         diluentMl: 2,
         dose: 500,
@@ -138,7 +138,10 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     a,
   );
   assert.equal(itemPreview.status, 200);
-  assert.equal((await post("settings.get", {}, a)).body.items.length, 0);
+  assert.equal(
+    (await post("health.listItems", { kind: "peptide" }, a)).body.items.length,
+    0,
+  );
   assert.equal(
     (
       await post(
@@ -149,6 +152,8 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     ).status,
     200,
   );
+  const savedItem = (await post("health.listItems", { kind: "peptide" }, a))
+    .body.items[0];
   const mixPreview = await post(
     "chat.send",
     { message: "Save mix for Morning Blend 10 mg in 2 ml" },
@@ -156,7 +161,7 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
   );
   assert.ok(mixPreview.body.preview);
   assert.equal(
-    (await post("regimen.listMixes", { kind: "peptide" }, a)).body.items.length,
+    (await post("health.listMixes", { kind: "peptide" }, a)).body.items.length,
     0,
   );
   await post(
@@ -164,25 +169,28 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
     { id: mixPreview.body.preview.id, confirm: true },
     a,
   );
-  const seeded = await store.read(1);
-  seeded.data.cycles.push({
-    name: "Morning",
-    times: ["08:00"],
-    pattern: "daily",
-    start: calendar.localDate("America/Boise"),
-    end: null,
-    window: { on: 5, off: 2 },
-    item: "Morning Blend",
-    dose: 500,
-    unit: "mcg",
-  });
-  await store.commit(1, seeded.revision, seeded.data);
-  const view = await post("regimen.getToday", { kind: "peptide" }, a);
+  await store.seedCycle(
+    1,
+    {
+      kind: "peptide",
+      name: "Morning",
+      times: ["08:00"],
+      pattern: "daily",
+      start: calendar.localDate("America/Boise"),
+      end: null,
+      window: { on: 5, off: 2 },
+      item: "Morning Blend",
+      dose: 500,
+      unit: "mcg",
+    },
+    savedItem.id,
+  );
+  const view = await post("health.getToday", { kind: "peptide" }, a);
   assert.equal(view.status, 200);
   assert.equal(view.body.doses.length, 1);
   assert.equal(view.body.doses[0].drawUnits, 10);
   const logged = await post(
-    "regimen.logDose",
+    "health.logDose",
     {
       itemId: view.body.doses[0].occurrence.itemId,
       occurrenceId: view.body.doses[0].occurrence.id,
@@ -193,14 +201,14 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
   assert.equal(logged.status, 200);
   assert.equal(logged.body.doses[0].occurrence.status, "done");
   assert.equal(
-    (await post("regimen.getToday", { kind: "peptide" }, b)).body.doses.length,
+    (await post("health.getToday", { kind: "peptide" }, b)).body.doses.length,
     0,
   );
   assert.equal(
-    (await post("platform.listMyStreaks", {}, a)).body.items[0].current,
+    (await post("health.listMyStreaks", {}, a)).body.items[0].current,
     1,
   );
-  const household = await post("platform.listHouseholdStreaks", {}, a);
+  const household = await post("health.listHouseholdStreaks", {}, a);
   assert.equal(household.body.items.length, 2);
   assert.equal(JSON.stringify(household.body).includes("Morning Blend"), false);
 });
@@ -214,29 +222,33 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
   const post = request(await app.getUrl());
   const a = (await post("identity.login", { username: "sean", password: sean }))
     .headers;
-  const snapshot = await store.read(1);
   const yesterday = calendar.addDays(calendar.localDate("America/Boise"), -1);
-  snapshot.data.items.push({
-    id: randomUUID(),
+  const itemId = createUlid();
+  await store.seedItem(1, {
+    id: itemId,
     kind: "peptide",
     name: "Morning Blend",
     defaultAmount: 500,
     unit: "mcg",
     notes: "",
   });
-  snapshot.data.cycles.push({
-    name: "Morning",
-    times: ["08:00"],
-    pattern: "daily",
-    start: yesterday,
-    end: null,
-    window: null,
-    item: "Morning Blend",
-    dose: 500,
-    unit: "mcg",
-  });
-  await store.commit(1, snapshot.revision, snapshot.data);
-  const history = await post("regimen.listHistory", { kind: "peptide" }, a);
+  await store.seedCycle(
+    1,
+    {
+      kind: "peptide",
+      name: "Morning",
+      times: ["08:00"],
+      pattern: "daily",
+      start: yesterday,
+      end: null,
+      window: null,
+      item: "Morning Blend",
+      dose: 500,
+      unit: "mcg",
+    },
+    itemId,
+  );
+  const history = await post("health.listHistory", { kind: "peptide" }, a);
   assert.equal(history.status, 200);
   assert.ok(
     history.body.items.some(
@@ -244,7 +256,7 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
     ),
   );
   assert.equal(
-    (await post("platform.listMyStreaks", {}, a)).body.items[0].current,
+    (await post("health.listMyStreaks", {}, a)).body.items[0].current,
     0,
   );
 });

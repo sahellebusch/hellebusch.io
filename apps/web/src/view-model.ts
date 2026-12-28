@@ -3,20 +3,70 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  createUlid,
   reminderLabels,
+  type Cycle,
   type Login,
+  type RegimenKind,
   type Reply,
   type Settings,
 } from "@house/contract";
+import { healthKeys } from "./domains/health/model";
 import { identity, repository } from "./model";
 
-export const sections = ["schedules", "reminders", "preferences"] as const;
+export const sections = ["reminders", "preferences"] as const;
 export type Section = (typeof sections)[number];
-export const headings = {
+
+export const promptTopics = ["schedules", "reminders", "preferences"] as const;
+export type PromptTopic = (typeof promptTopics)[number];
+
+export const headings: Record<PromptTopic, string> = {
   schedules: "Schedules & cycles",
   reminders: "Reminders",
   preferences: "Preferences",
 };
+
+export type HealthView =
+  "today" | "calculator" | "history" | "cycles" | "streaks";
+
+export const healthGroups: ReadonlyArray<{
+  kind: RegimenKind;
+  label: string;
+  basePath: string;
+  defaultPath: string;
+  views: ReadonlyArray<{ view: HealthView; label: string; to: string }>;
+}> = [
+  {
+    kind: "peptide",
+    label: "Peptides",
+    basePath: "/peptides",
+    defaultPath: "/peptides/today",
+    views: [
+      { view: "today", label: "Today", to: "/peptides/today" },
+      { view: "calculator", label: "Calculator", to: "/peptides/calculator" },
+      { view: "history", label: "History", to: "/peptides/history" },
+      { view: "cycles", label: "Cycles", to: "/peptides/cycles" },
+      { view: "streaks", label: "Streaks", to: "/peptides/streaks" },
+    ],
+  },
+  {
+    kind: "supplement",
+    label: "Supplements",
+    basePath: "/supplements",
+    defaultPath: "/supplements/today",
+    views: [
+      { view: "today", label: "Today", to: "/supplements/today" },
+      { view: "history", label: "History", to: "/supplements/history" },
+      { view: "cycles", label: "Cycles", to: "/supplements/cycles" },
+      { view: "streaks", label: "Streaks", to: "/supplements/streaks" },
+    ],
+  },
+];
+
+export const healthPaths = healthGroups.flatMap((group) => [
+  group.basePath,
+  ...group.views.map((entry) => entry.to),
+]);
 
 export function useIdentity() {
   const setup = useQuery({
@@ -86,8 +136,9 @@ export function useIdentity() {
 
 type Turn = Reply & { id: string; question: string; outcome?: string };
 type Chat = { id: string; turns: Turn[] };
-function suggestions(data: Settings) {
-  const first = data.cycles[0];
+
+function suggestions(data: Settings, cycles: readonly Cycle[]) {
+  const first = cycles[0];
   const name = first?.name ?? "Morning";
   const time = first?.times[0] === "07:30" ? "8 am" : "7:30 am";
   const rules = data.reminders;
@@ -121,6 +172,10 @@ export function useHousehold(sessionKey: string) {
   const cache = useQueryClient();
   const queryKey = ["settings", sessionKey];
   const settings = useQuery({ queryKey, queryFn: () => repo.getSettings({}) });
+  const peptideCycles = useQuery({
+    queryKey: healthKeys.cycles("peptide", sessionKey),
+    queryFn: () => repo.listCycles({ kind: "peptide" }),
+  });
   const [chats, setChats] = useState<Chat[]>([]);
   const [latestPreview, setLatestPreview] = useState<string>();
   const [active, setActive] = useState("");
@@ -128,13 +183,25 @@ export function useHousehold(sessionKey: string) {
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
   const [ideas, setIdeas] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === `/${name}`);
-  const peptide = path.startsWith("/peptides/")
-    ? path.slice("/peptides/".length)
-    : undefined;
+  const regimen = useMemo(() => {
+    for (const group of healthGroups) {
+      if (path === group.basePath) {
+        return { kind: group.kind, view: "today" as const };
+      }
+      const match = group.views.find((entry) => entry.to === path);
+      if (match) return { kind: group.kind, view: match.view };
+    }
+    return undefined;
+  }, [path]);
+  const activeHealthKind = regimen?.kind;
+  useEffect(() => {
+    if (activeHealthKind) setHealthOpen(true);
+  }, [activeHealthKind]);
   const navigate = useNavigate();
   const turns = chats.find((c) => c.id === active)?.turns ?? [];
   const send = useMutation({
@@ -149,10 +216,10 @@ export function useHousehold(sessionKey: string) {
           .slice(-20),
       }),
     onSuccess: (reply, question) => {
-      const id = active || crypto.randomUUID();
+      const id = active || createUlid();
       const next = {
         id,
-        turns: [...turns, { id: crypto.randomUUID(), question, ...reply }],
+        turns: [...turns, { id: createUlid(), question, ...reply }],
       };
       if (reply.preview) setLatestPreview(reply.preview.id);
       setChats((prev) =>
@@ -169,9 +236,13 @@ export function useHousehold(sessionKey: string) {
   const decide = useMutation({
     mutationFn: (request: { id: string; confirm: boolean }) =>
       repo.decide(request),
-    onSuccess: (data, { id, confirm }) => {
-      cache.setQueryData(queryKey, data);
-      finish(id, confirm ? "Change saved" : "Cancelled · No changes made");
+    onSuccess: (res, { id }) => {
+      void cache.invalidateQueries({ queryKey: ["settings"] });
+      void cache.invalidateQueries({ queryKey: ["health"] });
+      finish(
+        id,
+        res.committed ? "Change saved" : "Cancelled · No changes made",
+      );
     },
     onError: (_, request) => {
       finish(
@@ -215,6 +286,18 @@ export function useHousehold(sessionKey: string) {
     setDraft(example);
     void navigate({ to: "/" }).then(() => input.current?.focus());
   }
+  function healthPathFor(kind: RegimenKind, preferredView?: HealthView) {
+    const group = healthGroups.find((item) => item.kind === kind)!;
+    if (preferredView) {
+      const match = group.views.find((entry) => entry.view === preferredView);
+      if (match) return match.to;
+    }
+    return group.defaultPath;
+  }
+  function openHealthView(kind: RegimenKind, view: HealthView) {
+    setError("");
+    void navigate({ to: healthPathFor(kind, view) });
+  }
   function ask(value: string) {
     if (!value.trim() || busy) return;
     setError("");
@@ -236,7 +319,11 @@ export function useHousehold(sessionKey: string) {
     busy,
     settings,
     section,
-    peptide,
+    regimen,
+    healthOpen,
+    setHealthOpen,
+    healthPathFor,
+    openHealthView,
     chats,
     turns,
     active,
@@ -254,7 +341,9 @@ export function useHousehold(sessionKey: string) {
     setDraft,
     error,
     pending: send.isPending ? send.variables : null,
-    examples: settings.data ? suggestions(settings.data) : undefined,
+    examples: settings.data
+      ? suggestions(settings.data, peptideCycles.data?.items ?? [])
+      : undefined,
     latestPreview,
   };
 }

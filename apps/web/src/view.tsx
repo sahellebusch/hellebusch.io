@@ -1,53 +1,89 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
   ArrowUpRight,
   Bell,
-  CalendarDays,
   Calculator,
+  CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock3,
   Flame,
+  FlaskConical,
   History,
   Lightbulb,
   LockKeyhole,
   LogOut,
   Menu,
   MessageCircle,
+  Pill,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
   X,
 } from "lucide-react";
-import { describe, reminderLabels, type Settings } from "@house/contract";
+import {
+  reminderLabels,
+  type RegimenKind,
+  type Settings,
+} from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Button } from "@house/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@house/ui/components/collapsible";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
 } from "@house/ui/components/input-group";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@house/ui/components/tabs";
 import { cn } from "@house/ui/lib/utils";
+import { CalculatorView } from "./domains/health/peptides/calculator";
+import { CyclesView } from "./domains/health/view/cycles";
+import { HistoryView } from "./domains/health/view/history";
+import { StreaksView } from "./domains/health/view/streaks";
+import { TodayView } from "./domains/health/view/today";
 import {
   headings,
+  healthGroups,
+  promptTopics,
   sections,
   useHousehold,
+  type HealthView,
   type HouseholdVm,
+  type PromptTopic,
   type Section,
 } from "./view-model";
-import { CalculatorView } from "./domains/regimen/peptides/calculator";
-import { CyclesView } from "./domains/regimen/view/cycles";
-import { HistoryView } from "./domains/regimen/view/history";
-import { TodayView } from "./domains/regimen/view/today";
-import { StreaksView } from "./domains/platform/view/streaks";
 
-const icons = {
+const icons: Record<PromptTopic, typeof CalendarDays> = {
   schedules: CalendarDays,
   reminders: Bell,
   preferences: SlidersHorizontal,
+};
+
+const healthObjectIcons: Record<RegimenKind, typeof FlaskConical> = {
+  peptide: FlaskConical,
+  supplement: Pill,
+};
+
+const healthViewIcons: Record<HealthView, typeof Sun> = {
+  today: Sun,
+  calculator: Calculator,
+  history: History,
+  cycles: CalendarDays,
+  streaks: Flame,
 };
 
 export function Brand() {
@@ -56,6 +92,32 @@ export function Brand() {
       <img src="/sprig.svg" alt="" />
       Hellebusch
     </div>
+  );
+}
+
+function SidebarDomain({
+  label,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
+      render={<nav aria-label={label} />}
+    >
+      <CollapsibleTrigger className="nav-toggle">
+        <span>{label}</span>
+        <ChevronDown />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="nav-items">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -93,25 +155,32 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           <Plus data-icon="inline-start" />
           New chat
         </Button>
-        <nav>
-          <h2>Peptides</h2>
-          {(
-            [
-              ["/peptides/today", "Today", Sun],
-              ["/peptides/calculator", "Calculator", Calculator],
-              ["/peptides/history", "History", History],
-              ["/peptides/cycles", "Cycles", CalendarDays],
-              ["/peptides/streaks", "Streaks", Flame],
-            ] as const
-          ).map(([to, label, Icon]) => (
-            <Link key={to} to={to} onClick={() => vm.setMenu(false)}>
-              <Icon />
-              {label}
-              <ChevronRight />
-            </Link>
-          ))}
-        </nav>
-        <nav>
+        <SidebarDomain
+          label="Health"
+          open={vm.healthOpen}
+          onOpenChange={vm.setHealthOpen}
+        >
+          {healthGroups.map((group) => {
+            const ObjectIcon = healthObjectIcons[group.kind];
+            const isActive = vm.regimen?.kind === group.kind;
+            const target = isActive
+              ? group.defaultPath
+              : vm.healthPathFor(group.kind, vm.regimen?.view);
+            return (
+              <Link
+                key={group.kind}
+                to={target}
+                data-active={isActive || undefined}
+                onClick={() => vm.setMenu(false)}
+              >
+                <ObjectIcon />
+                {group.label}
+                <ChevronRight />
+              </Link>
+            );
+          })}
+        </SidebarDomain>
+        <nav aria-label="My settings">
           <h2>My settings</h2>
           {sections.map((section) => {
             const Icon = icons[section];
@@ -135,7 +204,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
               <button
                 type="button"
                 key={c.id}
-                aria-current={!vm.section && c.id === vm.active}
+                aria-current={!vm.section && !vm.regimen && c.id === vm.active}
                 disabled={vm.busy}
                 onClick={() => vm.go(c.id)}
               >
@@ -166,6 +235,73 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
   );
 }
 
+function HealthWorkspace({
+  vm,
+  sessionKey,
+}: {
+  vm: HouseholdVm;
+  sessionKey: string;
+}) {
+  const active = vm.regimen!;
+  const group = healthGroups.find((item) => item.kind === active.kind)!;
+  return (
+    <section className="peptide">
+      <h1>{group.label}</h1>
+      <Tabs
+        value={active.view}
+        onValueChange={(value) =>
+          vm.openHealthView(active.kind, value as HealthView)
+        }
+      >
+        <TabsList>
+          {group.views.map(({ view, label }) => {
+            const Icon = healthViewIcons[view];
+            return (
+              <TabsTrigger key={view} value={view}>
+                <Icon />
+                {label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+        <TabsContent value={active.view}>
+          {active.view === "today" && (
+            <TodayView
+              key={active.kind}
+              sessionKey={sessionKey}
+              kind={active.kind}
+            />
+          )}
+          {active.view === "calculator" && (
+            <CalculatorView sessionKey={sessionKey} />
+          )}
+          {active.view === "history" && (
+            <HistoryView
+              key={active.kind}
+              sessionKey={sessionKey}
+              kind={active.kind}
+            />
+          )}
+          {active.view === "cycles" && (
+            <CyclesView
+              key={active.kind}
+              sessionKey={sessionKey}
+              kind={active.kind}
+            />
+          )}
+          {active.view === "streaks" && (
+            <StreaksView
+              key={active.kind}
+              sessionKey={sessionKey}
+              kind={active.kind}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+    </section>
+  );
+}
+
 function Welcome({ vm, data }: { vm: HouseholdVm; data: Settings }) {
   return (
     <div className="welcome">
@@ -173,14 +309,14 @@ function Welcome({ vm, data }: { vm: HouseholdVm; data: Settings }) {
       <h1>Hello, {data.preferences.displayName}.</h1>
       <p>Ask anything, or tell me what you’d like to change.</p>
       <div className="examples">
-        {sections.map((section) => {
-          const Icon = icons[section];
-          const prompt = vm.examples![section][0];
+        {promptTopics.map((topic) => {
+          const Icon = icons[topic];
+          const prompt = vm.examples![topic][0];
           return (
             <button
               type="button"
-              key={section}
-              className={cn("example", section)}
+              key={topic}
+              className={cn("example", topic)}
               onClick={() => vm.ask(prompt)}
             >
               <span className="symbol">
@@ -212,29 +348,14 @@ function Details({ data, section }: { data: Settings; section: Section }) {
   return (
     <div className="details">
       <h2>{headings[section]}</h2>
-      {section === "schedules" ? (
-        data.cycles.length ? (
-          data.cycles.map((cycle) => (
-            <div className="schedule" key={cycle.name}>
-              <strong>{cycle.name}</strong>
-              {describe(cycle, prefs.clock).map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </div>
-          ))
-        ) : (
-          <p>You haven’t set up any schedules yet.</p>
-        )
-      ) : (
-        <dl>
-          {rows.map(([key, value]) => (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <dl>
+        {rows.map(([key, value]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
       {section === "reminders" && (
         <small>Rules only · Push delivery isn’t connected.</small>
       )}
@@ -243,13 +364,14 @@ function Details({ data, section }: { data: Settings; section: Section }) {
 }
 
 function Ideas({ vm, section }: { vm: HouseholdVm; section?: Section }) {
+  const topics: readonly PromptTopic[] = section ? [section] : promptTopics;
   return (
     <div className="ideas">
       <div>
         <Lightbulb />
         Choose a prompt to edit
       </div>
-      {(section ? [section] : sections).map((key) => (
+      {topics.map((key) => (
         <div key={key}>
           {!section && <h3>{headings[key]}</h3>}
           {vm.examples![key].map((value) => (
@@ -465,19 +587,9 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           </span>
         </header>
         {vm.error && <p role="alert">{vm.error}</p>}
-        {vm.peptide ? (
+        {vm.regimen ? (
           <div className="scroll">
-            {vm.peptide === "today" && <TodayView sessionKey={sessionKey} />}
-            {vm.peptide === "calculator" && (
-              <CalculatorView sessionKey={sessionKey} />
-            )}
-            {vm.peptide === "history" && (
-              <HistoryView sessionKey={sessionKey} />
-            )}
-            {vm.peptide === "cycles" && <CyclesView sessionKey={sessionKey} />}
-            {vm.peptide === "streaks" && (
-              <StreaksView sessionKey={sessionKey} />
-            )}
+            <HealthWorkspace vm={vm} sessionKey={sessionKey} />
           </div>
         ) : vm.section ? (
           <div className="scroll">

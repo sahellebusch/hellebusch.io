@@ -22,7 +22,7 @@ export class IdentityOrpcController {
   ) {}
 
   @Implement(contract.login)
-  login(@Req() req: Request, @Res() res: Response) {
+  login(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return implement(contract.login).handler(async ({ input }) => {
       const { token, sessionKey, maxAge } = await this.sessionService.login(
         extractSessionToken(req),
@@ -37,28 +37,28 @@ export class IdentityOrpcController {
   }
 
   @Implement(contract.setupStatus)
-  setupStatus(@Res() _res: Response) {
+  setupStatus() {
     return implement(contract.setupStatus).handler(() =>
       this.setupService.setupStatus(),
     );
   }
 
   @Implement(contract.setup)
-  setup(@Res() _res: Response) {
+  setup() {
     return implement(contract.setup).handler(({ input }) =>
       this.setupService.setupHosted(input),
     );
   }
 
   @Implement(contract.me)
-  me(@MemberSession() session: Session, @Res() _res: Response) {
+  me(@MemberSession() session: Session) {
     return implement(contract.me).handler(() => ({
       sessionKey: session.key,
     }));
   }
 
   @Implement(contract.logout)
-  logout(@Req() req: Request, @Res() res: Response) {
+  logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return implement(contract.logout).handler(() => {
       const result = this.sessionService.logout(extractSessionToken(req));
       res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);

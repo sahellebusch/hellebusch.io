@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   stepCountIs,
@@ -9,22 +8,24 @@ import {
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { Preview, Reply, Settings } from "@house/contract";
 import { ValidationError } from "../../../../shared/ddd/domain-error";
+import { createUlid } from "../../../../shared/ddd/ulid";
 import type { Session } from "../../../identity/domain/entities/session.entity";
 import {
   PromoteStagedPreviewCommand,
   PromoteStagedPreviewCommandHandler,
-} from "../../../member-state/application/cqrs/commands/promote-staged-preview.command";
+} from "../../../previews/application/cqrs/commands/promote-staged-preview.command";
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
-import { MemberSettingsTool } from "../tools/member-settings.tool";
+import type { ChatToolScope } from "../tools/chat-tool.decorator";
+import { ChatToolRegistryService } from "./chat-tool-registry.service";
 
 const FALLBACK_REPLY =
   "I couldn’t match that request. Try asking a question, or “Show my settings” and “Use a 24-hour clock”.";
 
 const SYSTEM_INSTRUCTIONS = `You are the signed-in person's household assistant.
 Answer ordinary questions in plain prose. Keep replies concise.
-When the person wants to read or change their own settings, invoke exactly one provided tool and do not print a tool name or JSON.
-Send a minimal settings patch. Never include a field the user did not specify. No guessed dates or times.
+When the person wants to read or change their own settings or schedules, invoke exactly one provided tool and do not print a tool name or JSON.
+Send a minimal patch. Never include a field the user did not specify. No guessed dates or times.
 Use booleans for reminders, local HH:mm times, and YYYY-MM-DD dates.
 On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.
 Record only amounts the member typed. Never invent a dose.
@@ -35,8 +36,8 @@ export type ChatTurn = { role: "user" | "assistant"; text: string };
 @Injectable()
 export class HouseholdChatService {
   constructor(
-    @Inject(MemberSettingsTool)
-    private readonly settingsTools: MemberSettingsTool,
+    @Inject(ChatToolRegistryService)
+    private readonly toolRegistry: ChatToolRegistryService,
     @Inject(PromoteStagedPreviewCommandHandler)
     private readonly promotePreview: PromoteStagedPreviewCommandHandler,
     @Inject(ChatGuardrailsDomainService)
@@ -45,11 +46,8 @@ export class HouseholdChatService {
     private readonly modelPort: ChatModelPort,
   ) {}
 
-  tools(
-    scope: Session | { readonly seat: number; readonly key: string },
-    message: string,
-  ): ToolSet {
-    return this.settingsTools.buildToolSet(scope, message);
+  tools(scope: ChatToolScope, message: string): ToolSet {
+    return this.toolRegistry.buildToolSet(scope, message);
   }
 
   async send(
@@ -68,7 +66,7 @@ export class HouseholdChatService {
     }
 
     // Stage in isolation: malformed or parallel calls cannot replace a live preview.
-    const stagingKey = randomUUID();
+    const stagingKey = createUlid();
     try {
       const model = this.modelPort.getModel() as LanguageModelV4;
       const grok = this.modelPort.isXaiProvider();
@@ -76,6 +74,7 @@ export class HouseholdChatService {
         { seat: session.seat, key: stagingKey },
         message,
       );
+      const toolNames = Object.keys(tools);
       const prompt = this.buildConversation(history, message);
 
       const generate = (toolChoice?: "required") =>
@@ -129,7 +128,7 @@ export class HouseholdChatService {
       if (
         grok &&
         result.toolCalls.length === 0 &&
-        this.guardrails.looksLikeToolPayload(result.text)
+        this.guardrails.looksLikeToolPayload(result.text, toolNames)
       ) {
         result = await generate("required").catch((error: unknown) => {
           if (ToolChoiceViolationError.isInstance(error)) return result;
@@ -151,7 +150,11 @@ export class HouseholdChatService {
       const tool = result.toolResults[0];
       if (result.toolCalls.length === 0) {
         return {
-          text: this.guardrails.formatPlainReply(result.text, FALLBACK_REPLY),
+          text: this.guardrails.formatPlainReply(
+            result.text,
+            FALLBACK_REPLY,
+            toolNames,
+          ),
         };
       }
       if (result.toolCalls.length !== 1 || !tool || tool.providerExecuted) {
