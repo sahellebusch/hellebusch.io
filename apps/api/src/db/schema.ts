@@ -9,7 +9,6 @@ import {
   pgTable,
   text,
   uniqueIndex,
-  uuid,
 } from "drizzle-orm/pg-core";
 import type {
   Cycle,
@@ -54,7 +53,7 @@ export const memberSettings = pgTable(
 export const healthItems = pgTable(
   "health_items",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
@@ -84,11 +83,11 @@ export const healthItems = pgTable(
 export const healthMixes = pgTable(
   "health_mixes",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
-    itemId: uuid("item_id")
+    itemId: text("item_id")
       .notNull()
       .references(() => healthItems.id, { onDelete: "cascade" }),
     vialMg: doublePrecision("vial_mg").notNull(),
@@ -108,14 +107,14 @@ export const healthMixes = pgTable(
 export const healthCycles = pgTable(
   "health_cycles",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
     kind: text("kind").$type<RegimenKind>().notNull(),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
-    itemId: uuid("item_id").references(() => healthItems.id, {
+    itemId: text("item_id").references(() => healthItems.id, {
       onDelete: "set null",
     }),
     times: jsonb("times").$type<string[]>().notNull(),
@@ -146,13 +145,13 @@ export const healthCycles = pgTable(
 export const healthOccurrences = pgTable(
   "health_occurrences",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
     kind: text("kind").$type<RegimenKind>().notNull(),
     cycleName: text("cycle_name").notNull(),
-    itemId: uuid("item_id").references(() => healthItems.id, {
+    itemId: text("item_id").references(() => healthItems.id, {
       onDelete: "set null",
     }),
     dueOn: text("due_on").notNull(),
@@ -184,19 +183,19 @@ export const healthOccurrences = pgTable(
 export const healthDoseLogs = pgTable(
   "health_dose_logs",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
     kind: text("kind").$type<RegimenKind>().notNull(),
-    itemId: uuid("item_id")
+    itemId: text("item_id")
       .notNull()
       .references(() => healthItems.id, { onDelete: "cascade" }),
-    mixId: uuid("mix_id").references(() => healthMixes.id, {
+    mixId: text("mix_id").references(() => healthMixes.id, {
       onDelete: "set null",
     }),
     cycleName: text("cycle_name"),
-    occurrenceId: uuid("occurrence_id").references(() => healthOccurrences.id, {
+    occurrenceId: text("occurrence_id").references(() => healthOccurrences.id, {
       onDelete: "set null",
     }),
     status: text("status").$type<DoseLog["status"]>().notNull(),
@@ -204,7 +203,7 @@ export const healthDoseLogs = pgTable(
     unit: text("unit").$type<RegimenUnit>(),
     loggedAt: text("logged_at").notNull(),
     note: text("note").notNull().default(""),
-    correctsLogId: uuid("corrects_log_id"),
+    correctsLogId: text("corrects_log_id"),
     voidedAt: text("voided_at"),
     seq: integer("seq").generatedAlwaysAsIdentity(),
   },
@@ -225,7 +224,7 @@ export const healthDoseLogs = pgTable(
 export const healthHistory = pgTable(
   "health_history",
   {
-    id: uuid("id").primaryKey(),
+    id: text("id").primaryKey(),
     seat: integer("seat")
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
@@ -233,7 +232,7 @@ export const healthHistory = pgTable(
     kind: text("kind").$type<HistoryEvent["kind"]>().notNull(),
     at: text("at").notNull(),
     summary: text("summary").notNull(),
-    itemId: uuid("item_id").references(() => healthItems.id, {
+    itemId: text("item_id").references(() => healthItems.id, {
       onDelete: "set null",
     }),
     seq: integer("seq").generatedAlwaysAsIdentity(),

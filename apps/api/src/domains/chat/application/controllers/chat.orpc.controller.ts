@@ -1,6 +1,5 @@
-import { Controller, Inject, Res } from "@nestjs/common";
+import { Controller, Inject } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import type { Response } from "express";
 import { contract } from "@house/contract";
 import { MemberSession } from "../../../identity/application/services/household-access.guard";
 import type { Session } from "../../../identity/domain/entities/session.entity";
@@ -17,14 +16,14 @@ export class ChatOrpcController {
   ) {}
 
   @Implement(contract.send)
-  send(@MemberSession() session: Session, @Res() _res: Response) {
+  send(@MemberSession() session: Session) {
     return implement(contract.send).handler(({ input }) =>
       this.chat.send(session, input.message, input.history),
     );
   }
 
   @Implement(contract.decide)
-  decide(@MemberSession() session: Session, @Res() _res: Response) {
+  decide(@MemberSession() session: Session) {
     return implement(contract.decide).handler(({ input }) =>
       this.decisions.decide(session, input.id, input.confirm),
     );

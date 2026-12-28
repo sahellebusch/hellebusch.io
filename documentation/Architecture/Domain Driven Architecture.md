@@ -138,7 +138,7 @@ flowchart LR
 
 Dependencies point inward:
 
-- `domain/` imports nothing from `application/`, `infra/`, NestJS, Drizzle, or vendor SDKs.
+- `domain/` imports nothing from `@house/contract`, `application/`, `infra/`, NestJS, Drizzle, or vendor SDKs. Application services and `application/mappers/*.mapper.ts` translate between domain state and `@house/contract` wire types.
 - `application/` orchestrates `domain/` and depends on abstract `Port` classes, never concrete `Adapter` classes.
 - `infra/` implements `domain/ports/` using Drizzle, in-memory stores, crypto/scrypt, or AI SDK providers.
 
@@ -235,7 +235,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 
 ### Chat tools
 
-- Chat tools live in `domains/chat/application/tools/`.
+- Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
 - Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading settings and staging previews.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
 - Chat stages previews against an isolated staging key and promotes the preview to the member's live session key only when a single valid tool call succeeds.

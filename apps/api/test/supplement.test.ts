@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { createApp } from "../src/app";
-import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
 
 async function provision(store: TestDatabaseFixture) {
   const sean = randomUUID();

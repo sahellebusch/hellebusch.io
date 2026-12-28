@@ -1,17 +1,27 @@
-import { reminderLabels, type Input, type Preview } from "@house/contract";
-import type { MemberSettingsAggregate } from "../aggregates/member-settings.aggregate";
+import {
+  MEMBER_REMINDER_LABELS,
+  type MemberPreferences,
+  type MemberReminders,
+  type MemberSettingsAggregate,
+} from "../aggregates/member-settings.aggregate";
 import { SettingsRuleViolationError } from "../errors/settings.error";
+
+export interface SettingsPreviewChange {
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+}
 
 export interface StagedSettingsChange {
   readonly nextAggregate: MemberSettingsAggregate;
   readonly title: string;
-  readonly changes: Preview["changes"];
+  readonly changes: [SettingsPreviewChange, ...SettingsPreviewChange[]];
 }
 
 export class SettingsConfigurationDomainService {
   previewPreferences(
     aggregate: MemberSettingsAggregate,
-    input: Input<"updatePreferences">,
+    input: Partial<MemberPreferences>,
   ): StagedSettingsChange {
     const data = aggregate.data;
     const changes = this.applyFieldPatch(data.preferences, input, {
@@ -24,10 +34,14 @@ export class SettingsConfigurationDomainService {
 
   previewReminders(
     aggregate: MemberSettingsAggregate,
-    input: Input<"updateReminders">,
+    input: Partial<MemberReminders>,
   ): StagedSettingsChange {
     const data = aggregate.data;
-    const changes = this.applyFieldPatch(data.reminders, input, reminderLabels);
+    const changes = this.applyFieldPatch(
+      data.reminders,
+      input,
+      MEMBER_REMINDER_LABELS,
+    );
     return this.buildChange(aggregate, data, "Reminder settings", changes);
   }
 
@@ -35,7 +49,7 @@ export class SettingsConfigurationDomainService {
     aggregate: MemberSettingsAggregate,
     nextData: unknown,
     title: string,
-    rawChanges: Array<{ label: string; before: string; after: string }>,
+    rawChanges: SettingsPreviewChange[],
   ): StagedSettingsChange {
     const nextAggregate = aggregate.replaceData(nextData);
     const changes = rawChanges.filter((field) => field.before !== field.after);
@@ -47,7 +61,7 @@ export class SettingsConfigurationDomainService {
     return {
       nextAggregate,
       title,
-      changes: changes as Preview["changes"],
+      changes: changes as [SettingsPreviewChange, ...SettingsPreviewChange[]],
     };
   }
 
@@ -55,7 +69,7 @@ export class SettingsConfigurationDomainService {
     current: T,
     patch: Partial<T>,
     labels: Record<keyof T, string>,
-  ): Array<{ label: string; before: string; after: string }> {
+  ): SettingsPreviewChange[] {
     const format = (value: string | boolean) =>
       typeof value === "boolean" ? (value ? "On" : "Off") : value;
     const entries = (

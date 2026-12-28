@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
+import { createUlid } from "@house/contract";
 import { createApp } from "../src/app";
 import { databaseUrl } from "../src/db/config";
 import { runMigrations } from "../src/db/index";
@@ -9,11 +10,8 @@ import { CalendarDomainService } from "../src/domains/health/domain/services/cal
 import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
 import { PartialHouseholdStateError } from "../src/domains/identity/domain/errors/identity.error";
 import { StaleSettingsRevisionError } from "../src/domains/settings/domain/errors/settings.error";
-import {
-  TestDatabaseFixture,
-  withTestStore,
-  withUnmigratedTestDb,
-} from "./helpers/postgres";
+import { TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
+import { withUnmigratedTestDb } from "./helpers/postgres";
 
 const calendar = new CalendarDomainService();
 
@@ -173,7 +171,7 @@ test("optimistic revision locking rejects stale commits and concurrent relationa
 
   // Seed a cycle starting 3 days ago so sync() materializes occurrences across 4 days * 2 times = 8 slots.
   const start = calendar.addDays(calendar.localDate("America/Boise"), -3);
-  const itemId = randomUUID();
+  const itemId = createUlid();
   await store.seedItem(1, {
     id: itemId,
     kind: "peptide",

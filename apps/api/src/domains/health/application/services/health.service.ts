@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   calculateDilution,
@@ -16,6 +15,7 @@ import {
   type Streak,
   type Today,
 } from "@house/contract";
+import { createUlid } from "../../../../shared/ddd/ulid";
 import { household } from "../../../identity/domain/contracts/household-roster";
 import {
   StagePreviewCommand,
@@ -25,11 +25,9 @@ import {
   GetMemberSettingsQuery,
   GetMemberSettingsQueryHandler,
 } from "../../../settings/application/cqrs/queries/get-member-settings.query";
-import {
-  HealthCycleEntity,
-  HealthItemEntity,
-  HealthMixEntity,
-} from "../../domain/entities/health-records.entity";
+import { HealthCycleEntity } from "../../domain/entities/health-cycle.entity";
+import { HealthItemEntity } from "../../domain/entities/health-item.entity";
+import { HealthMixEntity } from "../../domain/entities/health-mix.entity";
 import { HealthRepositoryPort } from "../../domain/ports/health-repository.port";
 import { CalendarDomainService } from "../../domain/services/calendar.service";
 import {
@@ -43,6 +41,14 @@ import {
   type SkipDoseParams,
 } from "../../domain/services/regimen.service";
 import { StreakDomainService } from "../../domain/services/streak.service";
+import {
+  toCycleContract,
+  toDoseLogContract,
+  toHistoryPageContract,
+  toItemContract,
+  toMixContract,
+  toTodayContract,
+} from "../mappers/health.mapper";
 
 export interface HealthSessionScope {
   readonly seat: number;
@@ -181,7 +187,7 @@ export class HealthService {
           isNew: payload.isNew,
           expectedRevision,
           history: {
-            id: randomUUID(),
+            id: createUlid(),
             seat,
             regimen: entity.kind,
             kind: "item",
@@ -201,7 +207,7 @@ export class HealthService {
         await this.repository.saveMix({
           entity,
           history: {
-            id: randomUUID(),
+            id: createUlid(),
             seat,
             regimen: "peptide",
             kind: "mix",
@@ -225,7 +231,7 @@ export class HealthService {
           isNew: payload.isNew,
           expectedRevision,
           history: {
-            id: randomUUID(),
+            id: createUlid(),
             seat,
             regimen: entity.kind,
             kind: "cycle",
@@ -238,11 +244,11 @@ export class HealthService {
       }
       case "endCycle": {
         await this.repository.deleteCycle({
+          where: { id: payload.cycleId },
           seat,
-          cycleId: payload.cycleId,
           expectedRevision,
           history: {
-            id: randomUUID(),
+            id: createUlid(),
             seat,
             regimen: payload.kind,
             kind: "cycleOff",
@@ -259,27 +265,29 @@ export class HealthService {
   async getToday(seat: number, kind: RegimenKind): Promise<Today> {
     const { today, cycles, items, mixes, logs, occurrences } =
       await this.syncAndLoadSeat(seat);
-    return this.regimen.buildTodayView({
-      kind,
-      date: today,
-      cycles,
-      items,
-      mixes,
-      logs,
-      occurrences,
-    });
+    return toTodayContract(
+      this.regimen.buildTodayView({
+        kind,
+        date: today,
+        cycles,
+        items,
+        mixes,
+        logs,
+        occurrences,
+      }),
+    );
   }
 
   async listItems(seat: number, kind: RegimenKind): Promise<{ items: Item[] }> {
     const entities = await this.repository.findManyItems({
       where: { seat, kind },
     });
-    return { items: entities.map((row) => row.toContract()) };
+    return { items: entities.map(toItemContract) };
   }
 
   async listMixes(seat: number): Promise<{ items: Mix[] }> {
     const entities = await this.repository.findManyMixes({ where: { seat } });
-    return { items: entities.map((row) => row.toContract()) };
+    return { items: entities.map(toMixContract) };
   }
 
   async listCycles(
@@ -289,17 +297,17 @@ export class HealthService {
     const entities = await this.repository.findManyCycles({
       where: { seat, kind },
     });
-    return { items: entities.map((row) => row.toContract()) };
+    return { items: entities.map(toCycleContract) };
   }
 
   async listLogs(
     seat: number,
     kind: RegimenKind,
   ): Promise<{ items: DoseLog[] }> {
-    const items = await this.repository.findManyLogs({
+    const records = await this.repository.findManyLogs({
       where: { seat, kind },
     });
-    return { items };
+    return { items: records.map(toDoseLogContract) };
   }
 
   async listHistory(
@@ -314,10 +322,18 @@ export class HealthService {
     },
   ): Promise<HistoryPage> {
     await this.syncSeat(seat);
-    return this.repository.findHistoryPage({
-      seat,
-      ...filter,
+    const page = await this.repository.findManyHistory({
+      where: {
+        seat,
+        kind: filter.kind,
+        itemId: filter.itemId,
+        from: filter.from,
+        to: filter.to,
+      },
+      cursor: filter.cursor,
+      limit: filter.limit,
     });
+    return toHistoryPageContract(page);
   }
 
   async logDose(seat: number, input: LogDoseParams): Promise<Today> {
@@ -364,10 +380,13 @@ export class HealthService {
       stamp: state.stamp,
     });
     await this.repository.commitLogCorrection(seat, plan);
-    return this.repository.findHistoryPage({
-      seat,
-      kind: plan.kind,
+    const page = await this.repository.findManyHistory({
+      where: {
+        seat,
+        kind: plan.kind,
+      },
     });
+    return toHistoryPageContract(page);
   }
 
   async listMyStreaks(seat: number): Promise<{ items: Streak[] }> {
@@ -445,15 +464,14 @@ export class HealthService {
     const { timeZone, displayName } = settings.preferences;
     const today = this.calendar.localDate(timeZone);
     const stamp = this.calendar.localStamp(timeZone);
-    const [cycleEntities, itemEntities, existingOccurrences] =
-      await Promise.all([
-        this.repository.findManyCycles({ where: { seat } }),
-        this.repository.findManyItems({ where: { seat } }),
-        this.repository.findManyOccurrences({ where: { seat } }),
-      ]);
+    const [cycles, items, existingOccurrences] = await Promise.all([
+      this.repository.findManyCycles({ where: { seat } }),
+      this.repository.findManyItems({ where: { seat } }),
+      this.repository.findManyOccurrences({ where: { seat } }),
+    ]);
     const plan = this.regimen.planReconciliation({
-      cycles: cycleEntities.map((row) => row.toContract()),
-      items: itemEntities.map((row) => row.toContract()),
+      cycles,
+      items,
       existingOccurrences,
       today,
       stamp,
@@ -464,19 +482,18 @@ export class HealthService {
 
   private async syncAndLoadSeat(seat: number) {
     const meta = await this.syncSeat(seat);
-    const [cycleEntities, itemEntities, mixEntities, logs, occurrences] =
-      await Promise.all([
-        this.repository.findManyCycles({ where: { seat } }),
-        this.repository.findManyItems({ where: { seat } }),
-        this.repository.findManyMixes({ where: { seat } }),
-        this.repository.findManyLogs({ where: { seat } }),
-        this.repository.findManyOccurrences({ where: { seat } }),
-      ]);
+    const [cycles, items, mixes, logs, occurrences] = await Promise.all([
+      this.repository.findManyCycles({ where: { seat } }),
+      this.repository.findManyItems({ where: { seat } }),
+      this.repository.findManyMixes({ where: { seat } }),
+      this.repository.findManyLogs({ where: { seat } }),
+      this.repository.findManyOccurrences({ where: { seat } }),
+    ]);
     return {
       ...meta,
-      cycles: cycleEntities.map((row) => row.toContract()),
-      items: itemEntities.map((row) => row.toContract()),
-      mixes: mixEntities.map((row) => row.toContract()),
+      cycles,
+      items,
+      mixes,
       logs,
       occurrences,
     };

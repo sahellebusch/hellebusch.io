@@ -4,12 +4,10 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
+import { createUlid } from "@house/contract";
 import { createApp } from "../src/app";
-import {
-  type TestContext,
-  type TestDatabaseFixture,
-  withTestStore,
-} from "./helpers/postgres";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
+import type { TestContext } from "./helpers/postgres";
 
 function toolCall(
   toolName: string,
@@ -138,7 +136,7 @@ test("HTTP guard enforces Cache-Control, JSON content-type, Origin, and X-Sessio
     {},
     {
       cookie: login.headers.cookie,
-      "x-session-key": randomUUID(),
+      "x-session-key": createUlid(),
     },
   );
   assert.equal(wrongKey.status, 401);
@@ -191,7 +189,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
 
   const missingDoseItem = await post(
     "health.logDose",
-    { itemId: randomUUID(), amount: 250, unit: "mcg" },
+    { itemId: createUlid(), amount: 250, unit: "mcg" },
     auth,
   );
   assert.equal(missingDoseItem.status, 400);
@@ -199,7 +197,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
 
   const missingSkip = await post(
     "health.skipDose",
-    { occurrenceId: randomUUID() },
+    { occurrenceId: createUlid() },
     auth,
   );
   assert.equal(missingSkip.status, 400);
@@ -207,7 +205,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
 
   const missingLog = await post(
     "health.correctLog",
-    { logId: randomUUID(), void: true },
+    { logId: createUlid(), void: true },
     auth,
   );
   assert.equal(missingLog.status, 400);

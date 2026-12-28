@@ -1,18 +1,20 @@
-import { randomUUID } from "node:crypto";
-import {
-  amountToMg,
-  calculateDilution,
-  type Cycle,
-  type DoseLog,
-  type Item,
-  type Mix,
-  type Occurrence,
-  type RegimenKind,
-  type RegimenUnit,
-  type Today,
-} from "@house/contract";
-import type { HealthHistoryRecord } from "../entities/health-records.entity";
+import { createUlid } from "../../../../shared/ddd/ulid";
+import type { HealthCycleEntity } from "../entities/health-cycle.entity";
+import type { HealthHistoryRecord } from "../entities/health-history.entity";
+import type { HealthItemEntity } from "../entities/health-item.entity";
+import type { HealthMixEntity } from "../entities/health-mix.entity";
 import { HealthRuleViolationError } from "../errors/health.error";
+import {
+  calculateDomainDilution,
+  type DomainDoseUnit,
+  type DomainOccurrenceStatus,
+  type DomainRegimenKind,
+  type DomainRegimenUnit,
+  type DomainTodayView,
+  domainAmountToMg,
+  type HealthDoseLogRecord,
+  type HealthOccurrenceRecord,
+} from "../types/health.types";
 import { CalendarDomainService } from "./calendar.service";
 import { StreakDomainService } from "./streak.service";
 
@@ -21,7 +23,7 @@ export interface LogDoseParams {
   readonly occurrenceId?: string;
   readonly mixId?: string;
   readonly amount?: number;
-  readonly unit?: RegimenUnit;
+  readonly unit?: DomainRegimenUnit;
   readonly note?: string;
 }
 
@@ -34,24 +36,24 @@ export interface CorrectLogParams {
   readonly logId: string;
   readonly void?: boolean;
   readonly amount?: number;
-  readonly unit?: RegimenUnit;
+  readonly unit?: DomainRegimenUnit;
 }
 
 export interface ReconciliationPlan {
   readonly markMissedIds: ReadonlyArray<{
     readonly id: string;
-    readonly kind: RegimenKind;
+    readonly kind: DomainRegimenKind;
     readonly cycleName: string;
     readonly dueOn: string;
     readonly itemId: string | null;
   }>;
-  readonly newOccurrences: readonly Occurrence[];
+  readonly newOccurrences: readonly HealthOccurrenceRecord[];
   readonly stamp: string;
 }
 
 export interface LogDosePlan {
-  readonly log: DoseLog;
-  readonly kind: RegimenKind;
+  readonly log: HealthDoseLogRecord;
+  readonly kind: DomainRegimenKind;
   readonly occurrenceIdToComplete: string | null;
   readonly depletedMix: {
     readonly id: string;
@@ -61,8 +63,8 @@ export interface LogDosePlan {
 }
 
 export interface SkipDosePlan {
-  readonly log: DoseLog;
-  readonly kind: RegimenKind;
+  readonly log: HealthDoseLogRecord;
+  readonly kind: DomainRegimenKind;
   readonly occurrenceIdToSkip: string;
   readonly history: HealthHistoryRecord;
 }
@@ -70,11 +72,11 @@ export interface SkipDosePlan {
 export interface CorrectLogPlan {
   readonly voidedLogId: string;
   readonly voidedAt: string;
-  readonly kind: RegimenKind;
-  readonly replacementLog: DoseLog | null;
+  readonly kind: DomainRegimenKind;
+  readonly replacementLog: HealthDoseLogRecord | null;
   readonly occurrenceTransition: {
     readonly id: string;
-    readonly status: Occurrence["status"];
+    readonly status: DomainOccurrenceStatus;
   } | null;
   readonly depletedMix: {
     readonly id: string;
@@ -84,8 +86,8 @@ export interface CorrectLogPlan {
 }
 
 function isPeptideUnit(
-  unit: RegimenUnit | null | undefined,
-): unit is "mg" | "mcg" {
+  unit: DomainRegimenUnit | null | undefined,
+): unit is DomainDoseUnit {
   return unit === "mg" || unit === "mcg";
 }
 
@@ -94,9 +96,9 @@ export class RegimenDomainService {
   private readonly streaks = new StreakDomainService();
 
   planReconciliation(params: {
-    cycles: readonly Cycle[];
-    items: readonly Item[];
-    existingOccurrences: readonly Occurrence[];
+    cycles: readonly HealthCycleEntity[];
+    items: readonly HealthItemEntity[];
+    existingOccurrences: readonly HealthOccurrenceRecord[];
     today: string;
     stamp: string;
   }): ReconciliationPlan {
@@ -117,10 +119,11 @@ export class RegimenDomainService {
         (row) => `${row.kind}:${row.cycleName}:${row.dueOn}:${row.time}`,
       ),
     );
-    const newOccurrences: Occurrence[] = [];
+    const newOccurrences: HealthOccurrenceRecord[] = [];
     const earliest = this.calendar.addDays(today, -90);
 
-    for (const cycle of cycles) {
+    for (const cycleEntity of cycles) {
+      const cycle = cycleEntity.schedule;
       const item = this.calendar.itemForCycle(items, cycle);
       let day =
         cycle.start.localeCompare(earliest) < 0 ? earliest : cycle.start;
@@ -131,7 +134,7 @@ export class RegimenDomainService {
           if (existingKeys.has(slotKey)) continue;
           existingKeys.add(slotKey);
           newOccurrences.push({
-            id: randomUUID(),
+            id: createUlid(),
             kind: cycle.kind,
             cycleName: cycle.name,
             itemId: item?.id ?? null,
@@ -150,10 +153,10 @@ export class RegimenDomainService {
 
   planLogDose(params: {
     seat: number;
-    items: readonly Item[];
-    mixes: readonly Mix[];
-    logs: readonly DoseLog[];
-    occurrences: readonly Occurrence[];
+    items: readonly HealthItemEntity[];
+    mixes: readonly HealthMixEntity[];
+    logs: readonly HealthDoseLogRecord[];
+    occurrences: readonly HealthOccurrenceRecord[];
     input: LogDoseParams;
     today: string;
     stamp: string;
@@ -165,7 +168,7 @@ export class RegimenDomainService {
       const expectedOccurrence = input.occurrenceId
         ? occurrences.find((row) => row.id === input.occurrenceId)
         : undefined;
-      const expectedKind: RegimenKind = expectedOccurrence
+      const expectedKind: DomainRegimenKind = expectedOccurrence
         ? expectedOccurrence.kind
         : input.unit && !isPeptideUnit(input.unit)
           ? "supplement"
@@ -225,8 +228,8 @@ export class RegimenDomainService {
     const amount = input.amount ?? occurrence?.amount ?? item.defaultAmount;
     const unit = input.unit ?? occurrence?.unit ?? item.unit;
 
-    const log: DoseLog = {
-      id: randomUUID(),
+    const log: HealthDoseLogRecord = {
+      id: createUlid(),
       itemId: item.id,
       mixId: mix?.id ?? null,
       cycleName: occurrence?.cycleName ?? null,
@@ -252,7 +255,7 @@ export class RegimenDomainService {
       occurrenceIdToComplete: occurrence?.id ?? null,
       depletedMix,
       history: {
-        id: randomUUID(),
+        id: createUlid(),
         seat,
         regimen: item.kind,
         kind: "taken",
@@ -265,8 +268,8 @@ export class RegimenDomainService {
 
   planSkipDose(params: {
     seat: number;
-    items: readonly Item[];
-    occurrences: readonly Occurrence[];
+    items: readonly HealthItemEntity[];
+    occurrences: readonly HealthOccurrenceRecord[];
     input: SkipDoseParams;
     stamp: string;
   }): SkipDosePlan {
@@ -286,8 +289,8 @@ export class RegimenDomainService {
       );
     }
 
-    const log: DoseLog = {
-      id: randomUUID(),
+    const log: HealthDoseLogRecord = {
+      id: createUlid(),
       itemId: item.id,
       mixId: null,
       cycleName: occurrence.cycleName,
@@ -306,7 +309,7 @@ export class RegimenDomainService {
       kind: item.kind,
       occurrenceIdToSkip: occurrence.id,
       history: {
-        id: randomUUID(),
+        id: createUlid(),
         seat,
         regimen: item.kind,
         kind: "skipped",
@@ -319,10 +322,10 @@ export class RegimenDomainService {
 
   planCorrectLog(params: {
     seat: number;
-    items: readonly Item[];
-    mixes: readonly Mix[];
-    logs: readonly DoseLog[];
-    occurrences: readonly Occurrence[];
+    items: readonly HealthItemEntity[];
+    mixes: readonly HealthMixEntity[];
+    logs: readonly HealthDoseLogRecord[];
+    occurrences: readonly HealthOccurrenceRecord[];
     input: CorrectLogParams;
     stamp: string;
   }): CorrectLogPlan {
@@ -332,7 +335,7 @@ export class RegimenDomainService {
       throw new HealthRuleViolationError("That log was not found.");
     }
     const item = items.find((row) => row.id === original.itemId);
-    const kind: RegimenKind = item?.kind ?? "peptide";
+    const kind: DomainRegimenKind = item?.kind ?? "peptide";
     if (
       !input.void &&
       kind === "peptide" &&
@@ -342,11 +345,11 @@ export class RegimenDomainService {
       throw new HealthRuleViolationError("Peptide amounts use mg or mcg.");
     }
 
-    const replacementLog: DoseLog | null = input.void
+    const replacementLog: HealthDoseLogRecord | null = input.void
       ? null
       : {
           ...original,
-          id: randomUUID(),
+          id: createUlid(),
           amount: input.amount ?? original.amount,
           unit: input.unit ?? original.unit,
           loggedAt: stamp,
@@ -365,7 +368,7 @@ export class RegimenDomainService {
             ? "due"
             : original.status === "taken"
               ? "done"
-              : "skipped") as Occurrence["status"],
+              : "skipped") as DomainOccurrenceStatus,
         }
       : null;
 
@@ -391,7 +394,7 @@ export class RegimenDomainService {
       occurrenceTransition,
       depletedMix,
       history: {
-        id: randomUUID(),
+        id: createUlid(),
         seat,
         regimen: kind,
         kind: input.void ? "voided" : "corrected",
@@ -403,14 +406,14 @@ export class RegimenDomainService {
   }
 
   buildTodayView(params: {
-    kind: RegimenKind;
+    kind: DomainRegimenKind;
     date: string;
-    cycles: readonly Cycle[];
-    items: readonly Item[];
-    mixes: readonly Mix[];
-    logs: readonly DoseLog[];
-    occurrences: readonly Occurrence[];
-  }): Today {
+    cycles: readonly HealthCycleEntity[];
+    items: readonly HealthItemEntity[];
+    mixes: readonly HealthMixEntity[];
+    logs: readonly HealthDoseLogRecord[];
+    occurrences: readonly HealthOccurrenceRecord[];
+  }): DomainTodayView {
     const { kind, date, cycles, items, mixes, logs, occurrences } = params;
 
     const matchingOccurrences = occurrences.filter((row) => row.kind === kind);
@@ -419,7 +422,9 @@ export class RegimenDomainService {
       .sort((a, b) => a.time.localeCompare(b.time))
       .map((occurrence) => this.describeDose(items, mixes, occurrence, kind));
 
-    const cyclesForKind = cycles.filter((cycle) => cycle.kind === kind);
+    const cyclesForKind = cycles
+      .map((entity) => entity.schedule)
+      .filter((cycle) => cycle.kind === kind);
     const banners = cyclesForKind.flatMap((cycle) => {
       const phase = this.calendar.cycleDay(cycle, date);
       if (phase === "off" || phase === "ending" || phase === "ended") {
@@ -455,8 +460,8 @@ export class RegimenDomainService {
                 );
                 const remainingMg = this.remainingMg(mix, logs);
                 const doseMg =
-                  item && item.kind === "peptide"
-                    ? amountToMg(item.defaultAmount, item.unit)
+                  item && item.kind === "peptide" && isPeptideUnit(item.unit)
+                    ? domainAmountToMg(item.defaultAmount, item.unit)
                     : undefined;
                 const remainingDoses =
                   doseMg && doseMg > 0 ? remainingMg / doseMg : null;
@@ -479,10 +484,10 @@ export class RegimenDomainService {
   }
 
   private describeDose(
-    items: readonly Item[],
-    mixes: readonly Mix[],
-    occurrence: Occurrence,
-    kind: RegimenKind,
+    items: readonly HealthItemEntity[],
+    mixes: readonly HealthMixEntity[],
+    occurrence: HealthOccurrenceRecord,
+    kind: DomainRegimenKind,
   ) {
     const item = items.find((row) => row.id === occurrence.itemId);
     const mix =
@@ -492,7 +497,7 @@ export class RegimenDomainService {
     let drawUnits: number | null = null;
     let drawMl: number | null = null;
     if (mix && occurrence.amount && isPeptideUnit(occurrence.unit)) {
-      const result = calculateDilution({
+      const result = calculateDomainDilution({
         vialMg: mix.vialMg,
         diluentMl: mix.diluentMl,
         dose: occurrence.amount,
@@ -511,13 +516,19 @@ export class RegimenDomainService {
     };
   }
 
-  private activeMix(mixes: readonly Mix[], itemId: string): Mix | undefined {
+  private activeMix(
+    mixes: readonly HealthMixEntity[],
+    itemId: string,
+  ): HealthMixEntity | undefined {
     return mixes
       .filter((mix) => mix.itemId === itemId && !mix.depletedAt)
       .sort((a, b) => b.mixedAt.localeCompare(a.mixedAt))[0];
   }
 
-  private remainingMg(mix: Mix, logs: readonly DoseLog[]): number {
+  private remainingMg(
+    mix: { readonly id: string; readonly vialMg: number },
+    logs: readonly HealthDoseLogRecord[],
+  ): number {
     const used = logs
       .filter(
         (log) =>
@@ -528,7 +539,8 @@ export class RegimenDomainService {
           isPeptideUnit(log.unit),
       )
       .reduce(
-        (sum, log) => sum + amountToMg(log.amount!, log.unit as "mg" | "mcg"),
+        (sum, log) =>
+          sum + domainAmountToMg(log.amount!, log.unit as DomainDoseUnit),
         0,
       );
     return Math.max(0, mix.vialMg - used);

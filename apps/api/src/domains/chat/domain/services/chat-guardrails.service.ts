@@ -1,6 +1,14 @@
-import { operations } from "@house/contract";
-
 const REPLY_LIMIT = 4000;
+
+const DEFAULT_KNOWN_OPERATIONS = [
+  "getSettings",
+  "updatePreferences",
+  "updateReminders",
+  "saveCycle",
+  "endCycle",
+  "saveItem",
+  "saveMix",
+] as const;
 
 export class ChatGuardrailsDomainService {
   checkBlockedPrompt(message: string): string | null {
@@ -28,17 +36,22 @@ export class ChatGuardrailsDomainService {
       : null;
   }
 
-  looksLikeToolPayload(text: string): boolean {
+  looksLikeToolPayload(
+    text: string,
+    toolNames: readonly string[] = DEFAULT_KNOWN_OPERATIONS,
+  ): boolean {
     const trimmed = text.trim();
     if (!trimmed.startsWith("{")) return false;
-    return Object.keys(operations).some((name) =>
-      trimmed.includes(`"${name}"`),
-    );
+    return toolNames.some((name) => trimmed.includes(`"${name}"`));
   }
 
-  formatPlainReply(text: string, fallback: string): string {
+  formatPlainReply(
+    text: string,
+    fallback: string,
+    toolNames: readonly string[] = DEFAULT_KNOWN_OPERATIONS,
+  ): string {
     const trimmed = text.trim().slice(0, REPLY_LIMIT);
-    if (!trimmed || this.looksLikeToolPayload(trimmed)) {
+    if (!trimmed || this.looksLikeToolPayload(trimmed, toolNames)) {
       return fallback;
     }
     return trimmed;

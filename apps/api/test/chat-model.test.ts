@@ -5,14 +5,16 @@ import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { asSchema } from "ai";
-import { operations } from "@house/contract";
+import { createUlid, operations } from "@house/contract";
 import { createApp } from "../src/app";
+import { HouseholdChatService } from "../src/domains/chat/application/services/household-chat.service";
 import {
   grokModelId,
   hasGrokKey,
   householdModel,
 } from "../src/domains/chat/infra/adapters/xai-chat-model.adapter";
-import { withTestStore, type TestContext } from "./helpers/postgres";
+import { withTestStore } from "./helpers/fixtures";
+import type { TestContext } from "./helpers/postgres";
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   return {
@@ -113,12 +115,15 @@ test("household chat uses Grok grok-4.7 and the XAI_API_KEY secret", () => {
 test("Grok tool schemas omit Unicode property escapes from name fields", async (t) => {
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
-  const harness = store.createSettingsHarness();
-  const chat = harness.createChatService(
+  const app = await createApp(
+    store,
     new MockLanguageModelV4({ doGenerate: [] }),
   );
+  await app.init();
+  t.after(() => app.close());
+  const chat = app.get(HouseholdChatService);
   const tools = chat.tools(
-    { seat: 1, key: randomUUID(), expires: Infinity },
+    { seat: 1, key: createUlid(), expires: Infinity },
     "Call me Avery",
   );
   for (const name of Object.keys(operations)) {

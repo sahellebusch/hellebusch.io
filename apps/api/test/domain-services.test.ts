@@ -4,11 +4,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ChatGuardrailsDomainService } from "../src/domains/chat/domain/services/chat-guardrails.service";
-import { HealthItemEntity } from "../src/domains/health/domain/entities/health-records.entity";
+import { HealthItemEntity } from "../src/domains/health/domain/entities/health-item.entity";
 import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
 import { StreakDomainService } from "../src/domains/health/domain/services/streak.service";
 import { initialSettings } from "../src/domains/identity/domain/contracts/household-roster";
 import { MemberSettingsAggregate } from "../src/domains/settings/domain/aggregates/member-settings.aggregate";
+import { createUlid } from "../src/shared/ddd/ulid";
 
 const srcDir = fileURLToPath(new URL("../src", import.meta.url));
 const domainsDir = path.join(srcDir, "domains");
@@ -27,6 +28,15 @@ function walkTsFiles(dir: string): string[] {
   return files;
 }
 
+function allImports(source: string): string[] {
+  const specs: string[] = [];
+  const regex = /^\s*import\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/gm;
+  for (const match of source.matchAll(regex)) {
+    specs.push(match[1]);
+  }
+  return specs;
+}
+
 function runtimeImports(source: string): string[] {
   const specs: string[] = [];
   const regex =
@@ -37,7 +47,24 @@ function runtimeImports(source: string): string[] {
   return specs;
 }
 
-test("MemberSettingsAggregate and HealthItemEntity enforce immutability and validate invariants", () => {
+function exportedNames(source: string): string[] {
+  const names: string[] = [];
+  const declRegex =
+    /^\s*export\s+(?:default\s+)?(?:abstract\s+)?(?:class|function|const|let|var|type|interface|enum)\s+([A-Za-z0-9_$]+)/gm;
+  for (const match of source.matchAll(declRegex)) {
+    names.push(match[1]);
+  }
+  const listRegex = /^\s*export\s+(?:type\s+)?\{([^}]+)\}/gm;
+  for (const match of source.matchAll(listRegex)) {
+    for (const part of match[1].split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) names.push(trimmed);
+    }
+  }
+  return names;
+}
+
+test("MemberSettingsAggregate and HealthItemEntity enforce immutability, ULIDs, and domain invariants", () => {
   const aggregate = MemberSettingsAggregate.create({
     seat: 1,
     revision: 3,
@@ -67,12 +94,29 @@ test("MemberSettingsAggregate and HealthItemEntity enforce immutability and vali
     }),
   );
 
+  // Rejects UUIDs — only ULIDs are accepted.
   assert.throws(() =>
     HealthItemEntity.create({
       seat: 1,
       revision: 0,
       item: {
         id: "00000000-0000-4000-8000-000000000001",
+        kind: "peptide",
+        name: "BPC-157",
+        defaultAmount: 250,
+        unit: "mcg",
+        notes: "",
+      },
+    }),
+  );
+
+  // Rejects supplement unit on a peptide item.
+  assert.throws(() =>
+    HealthItemEntity.create({
+      seat: 1,
+      revision: 0,
+      item: {
+        id: createUlid(),
         kind: "peptide",
         name: "BPC-157",
         defaultAmount: 2,
@@ -106,7 +150,7 @@ test("CalendarDomainService and StreakDomainService compute phases and consecuti
   const streak = streaks.calculateStreak(
     [
       {
-        id: "00000000-0000-4000-8000-000000000001",
+        id: createUlid(),
         kind: "peptide",
         cycleName: "Morning",
         itemId: null,
@@ -117,7 +161,7 @@ test("CalendarDomainService and StreakDomainService compute phases and consecuti
         status: "done",
       },
       {
-        id: "00000000-0000-4000-8000-000000000002",
+        id: createUlid(),
         kind: "peptide",
         cycleName: "Morning",
         itemId: null,
@@ -128,7 +172,7 @@ test("CalendarDomainService and StreakDomainService compute phases and consecuti
         status: "done",
       },
       {
-        id: "00000000-0000-4000-8000-000000000003",
+        id: createUlid(),
         kind: "peptide",
         cycleName: "Morning",
         itemId: null,
@@ -168,7 +212,7 @@ test("ChatGuardrailsDomainService blocks secrets and dose advice while preservin
   );
 });
 
-test("DDD structural fitness: module per domain, pure domain layer, encapsulated adapters, and downward tier DAG", () => {
+test("DDD structural fitness: module per domain, pure domain layer without @house/contract, single-export tool files, encapsulated adapters, and downward tier DAG", () => {
   const tierRank: Record<string, number> = {
     chat: 4,
     health: 3,
@@ -201,8 +245,15 @@ test("DDD structural fitness: module per domain, pure domain layer, encapsulated
       const source = readFileSync(file, "utf8");
       const imports = runtimeImports(source);
 
-      // 1. Domain layer purity: zero framework, DB, Express, AI SDK, application, or infra runtime imports.
+      // 1. Domain layer purity: zero @house/contract (even import type), framework, DB, Express, AI SDK, application, or infra imports.
       if (rel.startsWith(`domain${path.sep}`)) {
+        for (const spec of allImports(source)) {
+          assert.notEqual(
+            spec,
+            "@house/contract",
+            `Domain file ${domain}/${rel} must not import @house/contract`,
+          );
+        }
         for (const spec of imports) {
           assert.equal(
             /^(@nestjs\/|drizzle-orm|pg$|express$|ai$|@ai-sdk\/)/.test(spec),
@@ -221,7 +272,7 @@ test("DDD structural fitness: module per domain, pure domain layer, encapsulated
         }
       }
 
-      // 2. Application layer never imports concrete adapters or drizzle-orm.
+      // 2. Application layer never imports concrete adapters or drizzle-orm, and each *.tool.ts exports exactly one symbol.
       if (rel.startsWith(`application${path.sep}`)) {
         for (const spec of imports) {
           assert.notEqual(
@@ -233,6 +284,14 @@ test("DDD structural fitness: module per domain, pure domain layer, encapsulated
             spec.includes("/infra/") || spec.endsWith(".adapter"),
             false,
             `Application file ${domain}/${rel} must not import concrete adapter "${spec}"`,
+          );
+        }
+        if (rel.endsWith(".tool.ts")) {
+          const exports = exportedNames(source);
+          assert.equal(
+            exports.length,
+            1,
+            `Tool file ${domain}/${rel} must export exactly one tool class, found: ${exports.join(", ")}`,
           );
         }
       }

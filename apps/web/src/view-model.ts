@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  createUlid,
   reminderLabels,
   type Cycle,
   type Login,
@@ -215,10 +216,10 @@ export function useHousehold(sessionKey: string) {
           .slice(-20),
       }),
     onSuccess: (reply, question) => {
-      const id = active || crypto.randomUUID();
+      const id = active || createUlid();
       const next = {
         id,
-        turns: [...turns, { id: crypto.randomUUID(), question, ...reply }],
+        turns: [...turns, { id: createUlid(), question, ...reply }],
       };
       if (reply.preview) setLatestPreview(reply.preview.id);
       setChats((prev) =>

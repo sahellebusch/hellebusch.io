@@ -1,47 +1,93 @@
-import { randomUUID } from "node:crypto";
+import { createUlid } from "../../../../shared/ddd/ulid";
+import { HealthCycleEntity } from "../entities/health-cycle.entity";
 import {
-  describe,
-  type Cycle,
-  type DoseUnit,
-  type Input,
-  type Item,
-  type Mix,
-  type Preferences,
-  type Preview,
-  type RegimenKind,
-} from "@house/contract";
-import {
-  HealthCycleEntity,
   HealthItemEntity,
+  type HealthItemProps,
+} from "../entities/health-item.entity";
+import {
   HealthMixEntity,
-} from "../entities/health-records.entity";
+  type HealthMixProps,
+} from "../entities/health-mix.entity";
 import { HealthRuleViolationError } from "../errors/health.error";
+import {
+  type DomainCyclePattern,
+  type DomainCycleSchedule,
+  type DomainCycleWindow,
+  type DomainDoseUnit,
+  type DomainRegimenKind,
+  type DomainRegimenUnit,
+  describeDomainCycle,
+} from "../types/health.types";
 import { CalendarDomainService } from "./calendar.service";
+
+export interface HealthPreviewChange {
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+export interface SaveItemInputParams {
+  readonly kind?: DomainRegimenKind;
+  readonly name: string;
+  readonly defaultAmount: number;
+  readonly unit: DomainRegimenUnit;
+  readonly notes?: string;
+}
+
+export interface SaveMixInputParams {
+  readonly item: string;
+  readonly vialMg: number;
+  readonly diluentMl: number;
+  readonly beyondUseOn?: string | null;
+}
+
+export interface SaveCycleInputParams {
+  readonly kind?: DomainRegimenKind;
+  readonly name: string;
+  readonly times?: readonly string[];
+  readonly pattern?: DomainCyclePattern;
+  readonly start?: string;
+  readonly end?: string | null;
+  readonly window?: DomainCycleWindow | null;
+  readonly item?: string;
+  readonly dose?: number;
+  readonly unit?: DomainRegimenUnit;
+}
+
+export interface EndCycleInputParams {
+  readonly kind?: DomainRegimenKind;
+  readonly name: string;
+}
+
+export interface HealthMemberPreferences {
+  readonly timeZone: string;
+  readonly clock: "12h" | "24h";
+}
 
 export type StagedHealthPayload =
   | {
       readonly type: "saveItem";
-      readonly item: Item;
+      readonly item: HealthItemProps;
       readonly isNew: boolean;
       readonly historySummary: string;
     }
   | {
       readonly type: "saveMix";
-      readonly mix: Mix;
+      readonly mix: HealthMixProps;
       readonly historySummary: string;
     }
   | {
       readonly type: "saveCycle";
       readonly id: string;
       readonly itemId: string | null;
-      readonly cycle: Cycle;
+      readonly cycle: DomainCycleSchedule;
       readonly isNew: boolean;
       readonly historySummary: string;
     }
   | {
       readonly type: "endCycle";
       readonly cycleId: string;
-      readonly kind: RegimenKind;
+      readonly kind: DomainRegimenKind;
       readonly cycleName: string;
       readonly itemId: string | null;
       readonly historySummary: string;
@@ -52,7 +98,7 @@ export interface StagedHealthChange {
   readonly payload: StagedHealthPayload;
   readonly expectedRevision: number;
   readonly title: string;
-  readonly changes: Preview["changes"];
+  readonly changes: [HealthPreviewChange, ...HealthPreviewChange[]];
 }
 
 export class HealthConfigurationDomainService {
@@ -61,9 +107,9 @@ export class HealthConfigurationDomainService {
   previewSaveItem(
     seat: number,
     existingItems: readonly HealthItemEntity[],
-    input: Input<"saveItem">,
+    input: SaveItemInputParams,
   ): StagedHealthChange {
-    const kind: RegimenKind = input.kind ?? "peptide";
+    const kind: DomainRegimenKind = input.kind ?? "peptide";
     if (kind === "peptide" && input.unit !== "mg" && input.unit !== "mcg") {
       throw new HealthRuleViolationError("Peptide amounts use mg or mcg.");
     }
@@ -72,18 +118,18 @@ export class HealthConfigurationDomainService {
         row.kind === kind &&
         row.name.toLowerCase() === input.name.toLowerCase(),
     );
-    const nextItem: Item =
+    const nextItem: HealthItemProps =
       kind === "peptide"
         ? {
-            id: old?.id ?? randomUUID(),
+            id: old?.id ?? createUlid(),
             kind: "peptide",
             name: old?.name ?? input.name,
             defaultAmount: input.defaultAmount,
-            unit: input.unit as DoseUnit,
+            unit: input.unit as DomainDoseUnit,
             notes: input.notes ?? old?.notes ?? "",
           }
         : {
-            id: old?.id ?? randomUUID(),
+            id: old?.id ?? createUlid(),
             kind: "supplement",
             name: old?.name ?? input.name,
             defaultAmount: input.defaultAmount,
@@ -91,15 +137,37 @@ export class HealthConfigurationDomainService {
             notes: input.notes ?? old?.notes ?? "",
           };
 
-    const validated = HealthItemEntity.create({
+    const validatedEntity = HealthItemEntity.create({
       seat,
       revision: old?.revision ?? 0,
       item: nextItem,
-    }).toContract();
+    });
+    const validated: HealthItemProps =
+      validatedEntity.kind === "peptide"
+        ? {
+            id: validatedEntity.id,
+            kind: "peptide",
+            name: validatedEntity.name,
+            defaultAmount: validatedEntity.defaultAmount,
+            unit: validatedEntity.unit as DomainDoseUnit,
+            notes: validatedEntity.notes,
+          }
+        : {
+            id: validatedEntity.id,
+            kind: "supplement",
+            name: validatedEntity.name,
+            defaultAmount: validatedEntity.defaultAmount,
+            unit: validatedEntity.unit,
+            notes: validatedEntity.notes,
+          };
 
-    const format = (item: Item) =>
+    const format = (item: {
+      defaultAmount: number;
+      unit: DomainRegimenUnit;
+      notes: string;
+    }) =>
       `${item.defaultAmount} ${item.unit}${item.notes ? ` · ${item.notes}` : ""}`;
-    const before = old ? format(old.toContract()) : "Not saved";
+    const before = old ? format(old) : "Not saved";
     const after = format(validated);
     if (before === after) {
       throw new HealthRuleViolationError(
@@ -126,7 +194,7 @@ export class HealthConfigurationDomainService {
   previewSaveMix(
     seat: number,
     existingItems: readonly HealthItemEntity[],
-    input: Input<"saveMix">,
+    input: SaveMixInputParams,
     timeZone: string,
     at = new Date(),
   ): StagedHealthChange {
@@ -151,11 +219,11 @@ export class HealthConfigurationDomainService {
       );
     }
 
-    const mix = HealthMixEntity.create({
+    const mixEntity = HealthMixEntity.create({
       seat,
       revision: 0,
       mix: {
-        id: randomUUID(),
+        id: createUlid(),
         itemId: item.id,
         vialMg: input.vialMg,
         diluentMl: input.diluentMl,
@@ -163,7 +231,16 @@ export class HealthConfigurationDomainService {
         beyondUseOn: input.beyondUseOn ?? null,
         depletedAt: null,
       },
-    }).toContract();
+    });
+    const mix: HealthMixProps = {
+      id: mixEntity.id,
+      itemId: mixEntity.itemId,
+      vialMg: mixEntity.vialMg,
+      diluentMl: mixEntity.diluentMl,
+      mixedAt: mixEntity.mixedAt,
+      beyondUseOn: mixEntity.beyondUseOn,
+      depletedAt: mixEntity.depletedAt,
+    };
 
     return {
       action: "saveMix",
@@ -190,17 +267,17 @@ export class HealthConfigurationDomainService {
     seat: number,
     existingItems: readonly HealthItemEntity[],
     existingCycles: readonly HealthCycleEntity[],
-    input: Input<"saveCycle">,
-    preferences: Preferences,
+    input: SaveCycleInputParams,
+    preferences: HealthMemberPreferences,
     at = new Date(),
   ): StagedHealthChange {
-    const kind: RegimenKind = input.kind ?? "peptide";
+    const kind: DomainRegimenKind = input.kind ?? "peptide";
     const oldEntity = existingCycles.find(
       (row) =>
         row.kind === kind &&
         row.name.toLowerCase() === input.name.toLowerCase(),
     );
-    const old = oldEntity?.toContract();
+    const old = oldEntity?.schedule;
     if (!old && !input.times) {
       throw new HealthRuleViolationError(
         "I need a time for a new schedule. Try “Schedule Morning daily at 8 am”.",
@@ -208,7 +285,7 @@ export class HealthConfigurationDomainService {
     }
 
     const today = this.calendar.localDate(preferences.timeZone, at);
-    const candidate: Cycle = {
+    const candidate: DomainCycleSchedule = {
       start: today,
       end: null,
       window: null,
@@ -242,16 +319,16 @@ export class HealthConfigurationDomainService {
       );
     }
     const validatedEntity = HealthCycleEntity.create({
-      id: oldEntity?.id ?? randomUUID(),
+      id: oldEntity?.id ?? createUlid(),
       seat,
       itemId: explicitItem?.id ?? null,
       revision: oldEntity?.revision ?? 0,
       cycle: candidate,
     });
-    const validated = validatedEntity.toContract();
+    const validated = validatedEntity.schedule;
 
-    const format = (cycle: Cycle) =>
-      describe(cycle, preferences.clock).join(" · ");
+    const format = (cycle: DomainCycleSchedule) =>
+      describeDomainCycle(cycle, preferences.clock).join(" · ");
     const before = old ? format(old) : "Not scheduled";
     const after = format(validated);
     if (before === after) {
@@ -286,10 +363,10 @@ export class HealthConfigurationDomainService {
 
   previewEndCycle(
     existingCycles: readonly HealthCycleEntity[],
-    input: Input<"endCycle">,
-    clock: Preferences["clock"],
+    input: EndCycleInputParams,
+    clock: "12h" | "24h",
   ): StagedHealthChange {
-    const kind: RegimenKind = input.kind ?? "peptide";
+    const kind: DomainRegimenKind = input.kind ?? "peptide";
     const oldEntity = existingCycles.find(
       (row) =>
         row.kind === kind &&
@@ -300,7 +377,7 @@ export class HealthConfigurationDomainService {
         "I couldn’t find that schedule. Try “Show my schedules”.",
       );
     }
-    const old = oldEntity.toContract();
+    const old = oldEntity.schedule;
     return {
       action: "endCycle",
       expectedRevision: oldEntity.revision,
@@ -308,7 +385,7 @@ export class HealthConfigurationDomainService {
       changes: [
         {
           label: old.name,
-          before: describe(old, clock).join(" · "),
+          before: describeDomainCycle(old, clock).join(" · "),
           after: "Removed",
         },
       ],

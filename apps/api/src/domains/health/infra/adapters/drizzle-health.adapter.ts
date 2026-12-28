@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   and,
@@ -9,12 +8,6 @@ import {
   sql,
   type InferSelectModel,
 } from "drizzle-orm";
-import type {
-  DoseLog,
-  HistoryEvent,
-  HistoryPage,
-  Occurrence,
-} from "@house/contract";
 import {
   healthCycles,
   healthDoseLogs,
@@ -24,19 +17,23 @@ import {
   healthOccurrences,
 } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
-import {
-  HealthCycleEntity,
-  type HealthHistoryRecord,
-  HealthItemEntity,
-  HealthMixEntity,
-} from "../../domain/entities/health-records.entity";
+import { createUlid } from "../../../../shared/ddd/ulid";
+import { HealthCycleEntity } from "../../domain/entities/health-cycle.entity";
+import type { HealthHistoryRecord } from "../../domain/entities/health-history.entity";
+import { HealthItemEntity } from "../../domain/entities/health-item.entity";
+import { HealthMixEntity } from "../../domain/entities/health-mix.entity";
 import {
   HealthRuleViolationError,
   StaleHealthRevisionError,
 } from "../../domain/errors/health.error";
 import {
-  type FindHistoryPageOptions,
-  type FindManyHealthOptions,
+  type FindManyHealthCyclesOptions,
+  type FindManyHealthHistoryOptions,
+  type FindManyHealthItemsOptions,
+  type FindManyHealthLogsOptions,
+  type FindManyHealthMixesOptions,
+  type FindManyHealthOccurrencesOptions,
+  type HealthCycleWhereUnique,
   HealthRepositoryPort,
 } from "../../domain/ports/health-repository.port";
 import type {
@@ -45,6 +42,12 @@ import type {
   ReconciliationPlan,
   SkipDosePlan,
 } from "../../domain/services/regimen.service";
+import type {
+  HealthDoseLogRecord,
+  HealthHistoryEventRecord,
+  HealthHistoryPageRecord,
+  HealthOccurrenceRecord,
+} from "../../domain/types/health.types";
 
 type ItemRow = InferSelectModel<typeof healthItems>;
 type MixRow = InferSelectModel<typeof healthMixes>;
@@ -63,7 +66,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
 
   async findManyItems({
     where,
-  }: FindManyHealthOptions): Promise<HealthItemEntity[]> {
+  }: FindManyHealthItemsOptions): Promise<HealthItemEntity[]> {
     const conditions = [eq(healthItems.seat, where.seat)];
     if (where.kind) conditions.push(eq(healthItems.kind, where.kind));
     const rows = await this.database.db
@@ -76,20 +79,20 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
 
   async findManyMixes({
     where,
-  }: {
-    where: { seat: number };
-  }): Promise<HealthMixEntity[]> {
+  }: FindManyHealthMixesOptions): Promise<HealthMixEntity[]> {
+    const conditions = [eq(healthMixes.seat, where.seat)];
+    if (where.itemId) conditions.push(eq(healthMixes.itemId, where.itemId));
     const rows = await this.database.db
       .select()
       .from(healthMixes)
-      .where(eq(healthMixes.seat, where.seat))
+      .where(and(...conditions))
       .orderBy(asc(healthMixes.seq));
     return rows.map((row) => this.toMixDomain(row));
   }
 
   async findManyCycles({
     where,
-  }: FindManyHealthOptions): Promise<HealthCycleEntity[]> {
+  }: FindManyHealthCyclesOptions): Promise<HealthCycleEntity[]> {
     const conditions = [eq(healthCycles.seat, where.seat)];
     if (where.kind) conditions.push(eq(healthCycles.kind, where.kind));
     const rows = await this.database.db
@@ -108,7 +111,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
 
   async findManyOccurrences({
     where,
-  }: FindManyHealthOptions): Promise<Occurrence[]> {
+  }: FindManyHealthOccurrencesOptions): Promise<HealthOccurrenceRecord[]> {
     const conditions = [eq(healthOccurrences.seat, where.seat)];
     if (where.kind) conditions.push(eq(healthOccurrences.kind, where.kind));
     const rows = await this.database.db
@@ -119,7 +122,9 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     return rows.map((row) => this.toOccurrenceDomain(row));
   }
 
-  async findManyLogs({ where }: FindManyHealthOptions): Promise<DoseLog[]> {
+  async findManyLogs({
+    where,
+  }: FindManyHealthLogsOptions): Promise<HealthDoseLogRecord[]> {
     const conditions = [eq(healthDoseLogs.seat, where.seat)];
     if (where.kind) conditions.push(eq(healthDoseLogs.kind, where.kind));
     const rows = await this.database.db
@@ -130,25 +135,27 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     return rows.map((row) => this.toLogDomain(row));
   }
 
-  async findHistoryPage(options: FindHistoryPageOptions): Promise<HistoryPage> {
-    const limit = options.limit ?? 40;
+  async findManyHistory({
+    where,
+    cursor,
+    limit: requestedLimit,
+  }: FindManyHealthHistoryOptions): Promise<HealthHistoryPageRecord> {
+    const limit = requestedLimit ?? 40;
     const conditions = [
-      eq(healthHistory.seat, options.seat),
-      eq(healthHistory.regimen, options.kind),
+      eq(healthHistory.seat, where.seat),
+      eq(healthHistory.regimen, where.kind),
     ];
-    if (options.itemId) {
-      conditions.push(eq(healthHistory.itemId, options.itemId));
+    if (where.itemId) {
+      conditions.push(eq(healthHistory.itemId, where.itemId));
     }
-    if (options.from) {
-      conditions.push(
-        sql`substr(${healthHistory.at}, 1, 10) >= ${options.from}`,
-      );
+    if (where.from) {
+      conditions.push(sql`substr(${healthHistory.at}, 1, 10) >= ${where.from}`);
     }
-    if (options.to) {
-      conditions.push(sql`substr(${healthHistory.at}, 1, 10) <= ${options.to}`);
+    if (where.to) {
+      conditions.push(sql`substr(${healthHistory.at}, 1, 10) <= ${where.to}`);
     }
-    if (options.cursor) {
-      const cursorSeq = Number(options.cursor);
+    if (cursor) {
+      const cursorSeq = Number(cursor);
       if (Number.isInteger(cursorSeq) && cursorSeq > 0) {
         conditions.push(lt(healthHistory.seq, cursorSeq));
       }
@@ -222,27 +229,23 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     entity: HealthMixEntity;
     history: HealthHistoryRecord;
   }): Promise<void> {
-    const mix = params.entity;
+    const record = this.toMixRecord(params.entity);
     await this.database.db.transaction(async (tx) => {
       const [item] = await tx
         .select({ id: healthItems.id, kind: healthItems.kind })
         .from(healthItems)
         .where(
-          and(eq(healthItems.id, mix.itemId), eq(healthItems.seat, mix.seat)),
+          and(
+            eq(healthItems.id, record.itemId),
+            eq(healthItems.seat, record.seat),
+          ),
         )
         .limit(1);
       if (item?.kind !== "peptide") {
         throw new StaleHealthRevisionError();
       }
       await tx.insert(healthMixes).values({
-        id: mix.id,
-        seat: mix.seat,
-        itemId: mix.itemId,
-        vialMg: mix.vialMg,
-        diluentMl: mix.diluentMl,
-        mixedAt: mix.mixedAt,
-        beyondUseOn: mix.beyondUseOn,
-        depletedAt: mix.depletedAt,
+        ...record,
         revision: 1,
       });
       await tx
@@ -322,8 +325,8 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
   }
 
   async deleteCycle(params: {
+    where: HealthCycleWhereUnique;
     seat: number;
-    cycleId: string;
     expectedRevision: number;
     history: HealthHistoryRecord;
   }): Promise<void> {
@@ -332,7 +335,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         .delete(healthCycles)
         .where(
           and(
-            eq(healthCycles.id, params.cycleId),
+            eq(healthCycles.id, params.where.id),
             eq(healthCycles.seat, params.seat),
             eq(healthCycles.revision, params.expectedRevision),
           ),
@@ -372,7 +375,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
           .returning({ id: healthOccurrences.id });
         if (updated.length === 1) {
           historyRows.push({
-            id: randomUUID(),
+            id: createUlid(),
             seat,
             regimen: target.kind,
             kind: "missed",
@@ -406,7 +409,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         for (const occ of inserted) {
           if (occ.status === "missed") {
             historyRows.push({
-              id: randomUUID(),
+              id: createUlid(),
               seat,
               regimen: occ.kind,
               kind: "missed",
@@ -588,6 +591,19 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     });
   }
 
+  private toMixRecord(entity: HealthMixEntity) {
+    return {
+      id: entity.id,
+      seat: entity.seat,
+      itemId: entity.itemId,
+      vialMg: entity.vialMg,
+      diluentMl: entity.diluentMl,
+      mixedAt: entity.mixedAt,
+      beyondUseOn: entity.beyondUseOn,
+      depletedAt: entity.depletedAt,
+    };
+  }
+
   private toCycleDomain(
     record: CycleRow,
     itemName: string | null,
@@ -616,7 +632,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
   }
 
   private toCycleRecord(entity: HealthCycleEntity) {
-    const cycle = entity.toContract();
+    const cycle = entity.schedule;
     return {
       id: entity.id,
       seat: entity.seat,
@@ -624,8 +640,13 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
       name: cycle.name,
       nameKey: cycle.name.toLowerCase(),
       itemId: entity.itemId,
-      times: cycle.times,
-      pattern: cycle.pattern,
+      times: [...cycle.times],
+      pattern:
+        cycle.pattern === "daily"
+          ? ("daily" as const)
+          : "every" in cycle.pattern
+            ? { every: cycle.pattern.every }
+            : { days: [...cycle.pattern.days] },
       startDate: cycle.start,
       endDate: cycle.end,
       windowOn: cycle.window?.on ?? null,
@@ -635,7 +656,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     };
   }
 
-  private toOccurrenceDomain(record: OccurrenceRow): Occurrence {
+  private toOccurrenceDomain(record: OccurrenceRow): HealthOccurrenceRecord {
     return {
       id: record.id,
       kind: record.kind,
@@ -649,7 +670,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     };
   }
 
-  private toLogDomain(record: DoseLogRow): DoseLog {
+  private toLogDomain(record: DoseLogRow): HealthDoseLogRecord {
     return {
       id: record.id,
       itemId: record.itemId,
@@ -666,7 +687,11 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     };
   }
 
-  private toLogRecord(seat: number, kind: DoseLogRow["kind"], log: DoseLog) {
+  private toLogRecord(
+    seat: number,
+    kind: DoseLogRow["kind"],
+    log: HealthDoseLogRecord,
+  ) {
     return {
       id: log.id,
       seat,
@@ -685,7 +710,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     };
   }
 
-  private toHistoryDomain(record: HistoryRow): HistoryEvent {
+  private toHistoryDomain(record: HistoryRow): HealthHistoryEventRecord {
     return {
       id: record.id,
       at: record.at,

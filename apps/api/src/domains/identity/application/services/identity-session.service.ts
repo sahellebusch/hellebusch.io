@@ -1,5 +1,6 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import { createUlid } from "../../../../shared/ddd/ulid";
 import type { Login } from "@house/contract";
 import { findHouseholdMember } from "../../domain/contracts/household-roster";
 import type { Session } from "../../domain/entities/session.entity";
@@ -55,7 +56,7 @@ export class IdentitySessionService {
     this.sessions.deleteExpired(now);
 
     const token = randomBytes(32).toString("base64url");
-    const sessionKey = randomUUID();
+    const sessionKey = createUlid();
     this.sessions.save(token, {
       seat: credential.seat,
       key: sessionKey,

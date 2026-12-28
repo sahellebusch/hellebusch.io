@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
-import { calculateDilution } from "@house/contract";
+import { calculateDilution, createUlid } from "@house/contract";
 import { createApp } from "../src/app";
 import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
-import { type TestDatabaseFixture, withTestStore } from "./helpers/postgres";
+import { type TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
 
 const calendar = new CalendarDomainService();
 
@@ -223,7 +223,7 @@ test("a due peptide dose becomes missed after the local day", async (t) => {
   const a = (await post("identity.login", { username: "sean", password: sean }))
     .headers;
   const yesterday = calendar.addDays(calendar.localDate("America/Boise"), -1);
-  const itemId = randomUUID();
+  const itemId = createUlid();
   await store.seedItem(1, {
     id: itemId,
     kind: "peptide",

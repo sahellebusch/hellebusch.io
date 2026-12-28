@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject } from "@nestjs/common";
 import { dynamicTool, type ToolSet } from "ai";
 import { z } from "zod";
 import {
@@ -12,9 +12,13 @@ import {
   StageHealthPreviewCommand,
   StageHealthPreviewCommandHandler,
 } from "../../../health/application/cqrs/commands/stage-health-preview.command";
-import type { Session } from "../../../identity/domain/entities/session.entity";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
-import { chatInputSchema } from "./settings.tool";
+import { chatInputSchema } from "./chat-input-schema";
+import {
+  ChatTool,
+  type ChatToolProvider,
+  type ChatToolScope,
+} from "./chat-tool.decorator";
 
 const HEALTH_TOOL_DESCRIPTIONS: Record<HealthOperation, string> = {
   saveCycle:
@@ -26,8 +30,8 @@ const HEALTH_TOOL_DESCRIPTIONS: Record<HealthOperation, string> = {
     "Preview a reconstituted vial for a saved peptide: vial mg, diluent ml, optional beyond-use date the member entered. Arithmetic only.",
 };
 
-@Injectable()
-export class HealthTool {
+@ChatTool()
+export class HealthTool implements ChatToolProvider {
   constructor(
     @Inject(StageHealthPreviewCommandHandler)
     private readonly stageHealthPreview: StageHealthPreviewCommandHandler,
@@ -35,10 +39,7 @@ export class HealthTool {
     private readonly guardrails: ChatGuardrailsDomainService,
   ) {}
 
-  buildToolSet(
-    scope: Session | { readonly seat: number; readonly key: string },
-    message: string,
-  ): ToolSet {
+  buildToolSet(scope: ChatToolScope, message: string): ToolSet {
     const tools: ToolSet = Object.create(null);
     for (const operation of Object.keys(
       healthOperations,

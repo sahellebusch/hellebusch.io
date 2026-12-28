@@ -1,10 +1,10 @@
 CREATE TABLE "health_cycles" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
 	"kind" text NOT NULL,
 	"name" text NOT NULL,
 	"name_key" text NOT NULL,
-	"item_id" uuid,
+	"item_id" text,
 	"times" jsonb NOT NULL,
 	"pattern" jsonb NOT NULL,
 	"start_date" text NOT NULL,
@@ -20,38 +20,38 @@ CREATE TABLE "health_cycles" (
 );
 --> statement-breakpoint
 CREATE TABLE "health_dose_logs" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
 	"kind" text NOT NULL,
-	"item_id" uuid NOT NULL,
-	"mix_id" uuid,
+	"item_id" text NOT NULL,
+	"mix_id" text,
 	"cycle_name" text,
-	"occurrence_id" uuid,
+	"occurrence_id" text,
 	"status" text NOT NULL,
 	"amount" double precision,
 	"unit" text,
 	"logged_at" text NOT NULL,
 	"note" text DEFAULT '' NOT NULL,
-	"corrects_log_id" uuid,
+	"corrects_log_id" text,
 	"voided_at" text,
 	"seq" integer GENERATED ALWAYS AS IDENTITY (sequence name "health_dose_logs_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	CONSTRAINT "health_dose_logs_kind_check" CHECK ("health_dose_logs"."kind" in ('peptide', 'supplement'))
 );
 --> statement-breakpoint
 CREATE TABLE "health_history" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
 	"regimen" text NOT NULL,
 	"kind" text NOT NULL,
 	"at" text NOT NULL,
 	"summary" text NOT NULL,
-	"item_id" uuid,
+	"item_id" text,
 	"seq" integer GENERATED ALWAYS AS IDENTITY (sequence name "health_history_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	CONSTRAINT "health_history_regimen_check" CHECK ("health_history"."regimen" in ('peptide', 'supplement'))
 );
 --> statement-breakpoint
 CREATE TABLE "health_items" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
 	"kind" text NOT NULL,
 	"name" text NOT NULL,
@@ -66,9 +66,9 @@ CREATE TABLE "health_items" (
 );
 --> statement-breakpoint
 CREATE TABLE "health_mixes" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
-	"item_id" uuid NOT NULL,
+	"item_id" text NOT NULL,
 	"vial_mg" double precision NOT NULL,
 	"diluent_ml" double precision NOT NULL,
 	"mixed_at" text NOT NULL,
@@ -80,11 +80,11 @@ CREATE TABLE "health_mixes" (
 );
 --> statement-breakpoint
 CREATE TABLE "health_occurrences" (
-	"id" uuid PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"seat" integer NOT NULL,
 	"kind" text NOT NULL,
 	"cycle_name" text NOT NULL,
-	"item_id" uuid,
+	"item_id" text,
 	"due_on" text NOT NULL,
 	"time" text NOT NULL,
 	"amount" double precision,

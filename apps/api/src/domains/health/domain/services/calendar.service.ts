@@ -1,4 +1,9 @@
-import type { Cycle, Item, RegimenKind } from "@house/contract";
+import type { HealthItemEntity } from "../entities/health-item.entity";
+import type {
+  DomainCyclePhase,
+  DomainCycleSchedule,
+  DomainRegimenKind,
+} from "../types/health.types";
 
 const WEEKDAY_INDEX = [
   "Sun",
@@ -10,7 +15,9 @@ const WEEKDAY_INDEX = [
   "Sat",
 ] as const;
 
-export type CycleScheduleShape = Omit<Cycle, "kind"> & { kind?: RegimenKind };
+export type CycleScheduleShape = Omit<DomainCycleSchedule, "kind"> & {
+  kind?: DomainRegimenKind;
+};
 
 export class CalendarDomainService {
   localDate(timeZone: string, at = new Date()): string {
@@ -34,10 +41,7 @@ export class CalendarDomainService {
     return WEEKDAY_INDEX[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   }
 
-  cycleDay(
-    cycle: CycleScheduleShape,
-    date: string,
-  ): "upcoming" | "ended" | "on" | "ending" | "off" {
+  cycleDay(cycle: CycleScheduleShape, date: string): DomainCyclePhase {
     if (date < cycle.start) return "upcoming";
     if (cycle.end && date > cycle.end) return "ended";
     if (!cycle.window) return "on";
@@ -100,9 +104,9 @@ export class CalendarDomainService {
   }
 
   itemForCycle(
-    items: readonly Item[],
+    items: readonly HealthItemEntity[],
     cycle: CycleScheduleShape,
-  ): Item | undefined {
+  ): HealthItemEntity | undefined {
     const kind = cycle.kind ?? "peptide";
     const target = (cycle.item ?? cycle.name).toLowerCase();
     return items.find(

@@ -1,12 +1,10 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { dynamicTool, jsonSchema, type ToolSet } from "ai";
-import { z } from "zod";
+import { Inject } from "@nestjs/common";
+import { dynamicTool, type ToolSet } from "ai";
 import {
   settingsOperations,
   type Input,
   type SettingsOperation,
 } from "@house/contract";
-import type { Session } from "../../../identity/domain/entities/session.entity";
 import {
   StageSettingsPreviewCommand,
   StageSettingsPreviewCommandHandler,
@@ -16,6 +14,12 @@ import {
   GetMemberSettingsQueryHandler,
 } from "../../../settings/application/cqrs/queries/get-member-settings.query";
 import type { PreviewableSettingsOperation } from "../../../settings/application/services/member-settings.service";
+import { chatInputSchema } from "./chat-input-schema";
+import {
+  ChatTool,
+  type ChatToolProvider,
+  type ChatToolScope,
+} from "./chat-tool.decorator";
 
 const SETTINGS_TOOL_DESCRIPTIONS: Record<SettingsOperation, string> = {
   getSettings: "Read my current reminder rules and preferences.",
@@ -25,44 +29,8 @@ const SETTINGS_TOOL_DESCRIPTIONS: Record<SettingsOperation, string> = {
     "Preview toggles for my reminder rules. Omit unchanged rules. No push delivery.",
 };
 
-// xAI rejects JSON Schema Unicode property escapes (`\p{L}`), which the
-// household name contract uses. Keep that regex for execute-time validation
-// and omit it from the schema Grok sees.
-function withoutUnsupportedPatterns(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutUnsupportedPatterns);
-  if (!value || typeof value !== "object") return value;
-  const next: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) {
-    if (
-      key === "pattern" &&
-      typeof child === "string" &&
-      /\\[pP]\{/.test(child)
-    ) {
-      continue;
-    }
-    next[key] = withoutUnsupportedPatterns(child);
-  }
-  return next;
-}
-
-export function chatInputSchema(schema: z.ZodType) {
-  return jsonSchema(
-    withoutUnsupportedPatterns(z.toJSONSchema(schema)) as Parameters<
-      typeof jsonSchema
-    >[0],
-    {
-      validate: (value) => {
-        const parsed = schema.safeParse(value);
-        return parsed.success
-          ? { success: true, value: parsed.data }
-          : { success: false, error: parsed.error };
-      },
-    },
-  );
-}
-
-@Injectable()
-export class SettingsTool {
+@ChatTool()
+export class SettingsTool implements ChatToolProvider {
   constructor(
     @Inject(GetMemberSettingsQueryHandler)
     private readonly getMemberSettings: GetMemberSettingsQueryHandler,
@@ -70,9 +38,7 @@ export class SettingsTool {
     private readonly stageSettingsPreview: StageSettingsPreviewCommandHandler,
   ) {}
 
-  buildToolSet(
-    scope: Session | { readonly seat: number; readonly key: string },
-  ): ToolSet {
+  buildToolSet(scope: ChatToolScope): ToolSet {
     const tools: ToolSet = Object.create(null);
     for (const operation of Object.keys(
       settingsOperations,

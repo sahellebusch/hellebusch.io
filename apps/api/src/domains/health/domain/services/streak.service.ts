@@ -1,11 +1,11 @@
-import type { Occurrence } from "@house/contract";
+import type { HealthOccurrenceRecord } from "../types/health.types";
 import { CalendarDomainService } from "./calendar.service";
 
 export class StreakDomainService {
   private readonly calendar = new CalendarDomainService();
 
   calculateStreak(
-    occurrences: readonly Occurrence[],
+    occurrences: readonly HealthOccurrenceRecord[],
     today: string,
   ): { current: number; longest: number } {
     const dates = [...new Set(occurrences.map((row) => row.dueOn))].sort();

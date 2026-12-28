@@ -24,7 +24,8 @@ Audit the structure, boundaries, and layer isolation of a Domain in `apps/api/sr
    - Aggregates, entities, pure domain services, and domain errors in `domain/`
    - Concrete adapters in `infra/adapters/*.adapter.ts`
 4. Evaluate boundary and layer invariants:
-   - `domain/` has zero imports from `application/`, `infra/`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or vendor SDKs.
+   - `domain/` has zero imports from `@house/contract`, `application/`, `infra/`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or vendor SDKs, and places one entity/aggregate per file without `toContract()` methods.
+   - Each `domains/chat/application/tools/*.tool.ts` file exports a single `@ChatTool()` class discovered by `ChatToolRegistryService`.
    - `application/` injects abstract ports and never imports concrete `*.adapter.ts` files.
    - Adapters map database rows exclusively via `private toDomain` / `private toRecord`.
    - Runtime cross-domain imports point strictly downward in the tier DAG (`chat` -> `health` / `settings` / `previews`, `health` -> `settings` / `previews` / `identity`, `settings` -> `previews` / `identity`) and use only exported Nest modules, `application/cqrs/` handlers, `domain/contracts/`, or domain errors.

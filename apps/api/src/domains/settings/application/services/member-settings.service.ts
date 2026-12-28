@@ -13,6 +13,7 @@ import { MemberSettingsAggregate } from "../../domain/aggregates/member-settings
 import { MemberSeatNotFoundError } from "../../domain/errors/settings.error";
 import { MemberSettingsRepositoryPort } from "../../domain/ports/member-settings-repository.port";
 import { SettingsConfigurationDomainService } from "../../domain/services/settings-configuration.service";
+import { toSettingsContract } from "../mappers/member-settings.mapper";
 
 export type PreviewableSettingsOperation = Exclude<
   SettingsOperation,
@@ -37,7 +38,7 @@ export class MemberSettingsService {
 
   async getSettings(seat: number): Promise<Settings> {
     const aggregate = await this.loadSeat(seat);
-    return aggregate.data;
+    return toSettingsContract(aggregate);
   }
 
   async updatePreferences(

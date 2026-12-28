@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Preview } from "@house/contract";
+import { createUlid } from "../../../../shared/ddd/ulid";
 import { ExpiredOrMissingPreviewError } from "../../domain/errors/previews.error";
 import {
   PendingPreviewPort,
@@ -29,7 +29,7 @@ export class PreviewVaultService {
   ) {}
 
   stage(input: StagePreviewInput): Preview {
-    const id = randomUUID();
+    const id = createUlid();
     const now = Date.now();
     const preview: Preview = {
       id,

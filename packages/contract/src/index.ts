@@ -84,6 +84,26 @@ export const regimenUnit = supplementUnit;
 export type RegimenUnit = SupplementUnit;
 export const U100_UNITS_PER_ML = 100;
 
+export const entityId = z.ulid();
+
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+export function createUlid(now = Date.now()): string {
+  let time = Math.floor(now);
+  let timeChars = "";
+  for (let i = 0; i < 10; i += 1) {
+    timeChars = CROCKFORD[time % 32] + timeChars;
+    time = Math.floor(time / 32);
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  let randomChars = "";
+  for (let i = 0; i < 16; i += 1) {
+    randomChars += CROCKFORD[bytes[i] & 31];
+  }
+  return timeChars + randomChars;
+}
+
 const cycleFields = z.strictObject({
   kind: regimenKind,
   name,
@@ -137,7 +157,7 @@ export const cycle = cycleFields
 export type Cycle = z.infer<typeof cycle>;
 
 const peptideItem = z.strictObject({
-  id: z.uuid(),
+  id: entityId,
   kind: z.literal("peptide"),
   name,
   defaultAmount: amount,
@@ -145,7 +165,7 @@ const peptideItem = z.strictObject({
   notes: z.string().trim().max(240),
 });
 const supplementItem = z.strictObject({
-  id: z.uuid(),
+  id: entityId,
   kind: z.literal("supplement"),
   name,
   defaultAmount: amount,
@@ -156,8 +176,8 @@ export const item = z.discriminatedUnion("kind", [peptideItem, supplementItem]);
 export type Item = z.infer<typeof item>;
 
 export const mix = z.strictObject({
-  id: z.uuid(),
-  itemId: z.uuid(),
+  id: entityId,
+  itemId: entityId,
   vialMg: amount,
   diluentMl: amount,
   mixedAt: z.iso.datetime({ offset: true }),
@@ -167,10 +187,10 @@ export const mix = z.strictObject({
 export type Mix = z.infer<typeof mix>;
 
 export const occurrence = z.strictObject({
-  id: z.uuid(),
+  id: entityId,
   kind: regimenKind,
   cycleName: name,
-  itemId: z.uuid().nullable(),
+  itemId: entityId.nullable(),
   dueOn: z.iso.date(),
   time: z.iso.time({ precision: -1 }),
   amount: amount.nullable(),
@@ -180,23 +200,23 @@ export const occurrence = z.strictObject({
 export type Occurrence = z.infer<typeof occurrence>;
 
 export const doseLog = z.strictObject({
-  id: z.uuid(),
-  itemId: z.uuid(),
-  mixId: z.uuid().nullable(),
+  id: entityId,
+  itemId: entityId,
+  mixId: entityId.nullable(),
   cycleName: name.nullable(),
-  occurrenceId: z.uuid().nullable(),
+  occurrenceId: entityId.nullable(),
   status: z.enum(["taken", "skipped"]),
   amount: amount.nullable(),
   unit: regimenUnit.nullable(),
   loggedAt: z.iso.datetime({ offset: true }),
   note: z.string().trim().max(240),
-  correctsLogId: z.uuid().nullable(),
+  correctsLogId: entityId.nullable(),
   voidedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type DoseLog = z.infer<typeof doseLog>;
 
 export const historyEvent = z.strictObject({
-  id: z.uuid(),
+  id: entityId,
   at: z.iso.datetime({ offset: true }),
   kind: z.enum([
     "item",
@@ -298,7 +318,7 @@ export function amountToMg(value: number, unit: z.infer<typeof doseUnit>) {
 
 const empty = z.strictObject({});
 export const preview = z.strictObject({
-  id: z.uuid(),
+  id: entityId,
   title: z.string(),
   changes: z
     .array(
@@ -378,7 +398,7 @@ export type Input<K extends Operation> = z.infer<
   NonNullable<(typeof operations)[K]["~orpc"]["inputSchema"]>
 >;
 
-const member = z.strictObject({ sessionKey: z.uuid() });
+const member = z.strictObject({ sessionKey: entityId });
 const reply = z.strictObject({
   text: z.string(),
   preview: preview.optional(),
@@ -408,7 +428,7 @@ export type Setup = z.infer<typeof setup>;
 const todayDose = z.strictObject({
   occurrence,
   itemName: z.string(),
-  mixId: z.uuid().nullable(),
+  mixId: entityId.nullable(),
   mixLabel: z.string().nullable(),
   drawUnits: z.number().nullable(),
   drawMl: z.number().nullable(),
@@ -432,7 +452,7 @@ export const today = z.strictObject({
   ),
   mixes: z.array(
     z.strictObject({
-      id: z.uuid(),
+      id: entityId,
       itemName: name,
       remainingMg: z.number(),
       remainingDoses: z.number().nullable(),
@@ -487,7 +507,7 @@ export const contract = {
     )
     .output(reply),
   decide: post("chat.decide")
-    .input(z.strictObject({ id: z.uuid(), confirm: z.boolean() }))
+    .input(z.strictObject({ id: entityId, confirm: z.boolean() }))
     .output(decideResult),
   calculateDilution: post("health.calculateDilution")
     .input(dilutionInput)
@@ -499,7 +519,7 @@ export const contract = {
     .input(
       z.strictObject({
         kind: regimenKind,
-        itemId: z.uuid().optional(),
+        itemId: entityId.optional(),
         from: z.iso.date().optional(),
         to: z.iso.date().optional(),
         cursor: z.string().optional(),
@@ -522,9 +542,9 @@ export const contract = {
   logDose: post("health.logDose")
     .input(
       z.strictObject({
-        itemId: z.uuid(),
-        occurrenceId: z.uuid().optional(),
-        mixId: z.uuid().optional(),
+        itemId: entityId,
+        occurrenceId: entityId.optional(),
+        mixId: entityId.optional(),
         amount: amount.optional(),
         unit: regimenUnit.optional(),
         note: z.string().trim().max(240).optional(),
@@ -534,7 +554,7 @@ export const contract = {
   skipDose: post("health.skipDose")
     .input(
       z.strictObject({
-        occurrenceId: z.uuid(),
+        occurrenceId: entityId,
         reason: z.string().trim().max(240).optional(),
       }),
     )
@@ -542,7 +562,7 @@ export const contract = {
   correctLog: post("health.correctLog")
     .input(
       z.strictObject({
-        logId: z.uuid(),
+        logId: entityId,
         void: z.boolean().optional(),
         amount: amount.optional(),
         unit: regimenUnit.optional(),

@@ -1,7 +1,18 @@
-import type { Preview } from "@house/contract";
 import type { WhereUnique } from "../../../../shared/ddd/repository-query.types";
 
 export type PreviewDomain = "settings" | "health";
+
+export interface PreviewChangeItem {
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+export interface StagedPreviewView {
+  readonly id: string;
+  readonly title: string;
+  readonly changes: readonly PreviewChangeItem[];
+}
 
 export interface StagedPreviewRecord {
   readonly id: string;
@@ -11,7 +22,7 @@ export interface StagedPreviewRecord {
   readonly action: string;
   readonly payload: unknown;
   readonly expectedRevision: number;
-  readonly preview: Preview;
+  readonly preview: StagedPreviewView;
   readonly expiresAt: number;
 }
 

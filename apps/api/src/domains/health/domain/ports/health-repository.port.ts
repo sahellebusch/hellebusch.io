@@ -1,62 +1,94 @@
 import type {
-  DoseLog,
-  HistoryPage,
-  Occurrence,
-  RegimenKind,
-} from "@house/contract";
-import type { Where } from "../../../../shared/ddd/repository-query.types";
-import type {
-  HealthCycleEntity,
-  HealthHistoryRecord,
-  HealthItemEntity,
-  HealthMixEntity,
-} from "../entities/health-records.entity";
+  Where,
+  WhereUnique,
+} from "../../../../shared/ddd/repository-query.types";
+import type { HealthCycleEntity } from "../entities/health-cycle.entity";
+import type { HealthHistoryRecord } from "../entities/health-history.entity";
+import type { HealthItemEntity } from "../entities/health-item.entity";
+import type { HealthMixEntity } from "../entities/health-mix.entity";
 import type {
   CorrectLogPlan,
   LogDosePlan,
   ReconciliationPlan,
   SkipDosePlan,
 } from "../services/regimen.service";
+import type {
+  DomainRegimenKind,
+  HealthDoseLogRecord,
+  HealthHistoryPageRecord,
+  HealthOccurrenceRecord,
+} from "../types/health.types";
 
-export type HealthScopedWhere = Where<{
-  seat: number;
-  kind: RegimenKind;
+export type HealthMemberWhere = {
+  readonly seat: number;
+} & Where<{
+  kind: DomainRegimenKind;
 }>;
 
-export type FindManyHealthOptions = {
-  where: {
-    seat: number;
-    kind?: RegimenKind;
-  };
+export type HealthMixWhere = {
+  readonly seat: number;
+} & Where<{
+  itemId: string;
+}>;
+
+export type HealthHistoryWhere = {
+  readonly seat: number;
+  readonly kind: DomainRegimenKind;
+} & Where<{
+  itemId: string;
+  from: string;
+  to: string;
+}>;
+
+export type HealthCycleWhereUnique = WhereUnique<{
+  id: string;
+}>;
+
+export type FindManyHealthItemsOptions = {
+  readonly where: HealthMemberWhere;
 };
 
-export interface FindHistoryPageOptions {
-  readonly seat: number;
-  readonly kind: RegimenKind;
-  readonly itemId?: string;
-  readonly from?: string;
-  readonly to?: string;
+export type FindManyHealthMixesOptions = {
+  readonly where: HealthMixWhere;
+};
+
+export type FindManyHealthCyclesOptions = {
+  readonly where: HealthMemberWhere;
+};
+
+export type FindManyHealthOccurrencesOptions = {
+  readonly where: HealthMemberWhere;
+};
+
+export type FindManyHealthLogsOptions = {
+  readonly where: HealthMemberWhere;
+};
+
+export type FindManyHealthHistoryOptions = {
+  readonly where: HealthHistoryWhere;
   readonly cursor?: string;
   readonly limit?: number;
-}
+};
 
 export abstract class HealthRepositoryPort {
   abstract findManyItems(
-    options: FindManyHealthOptions,
+    options: FindManyHealthItemsOptions,
   ): Promise<HealthItemEntity[]>;
-  abstract findManyMixes(options: {
-    where: { seat: number };
-  }): Promise<HealthMixEntity[]>;
+  abstract findManyMixes(
+    options: FindManyHealthMixesOptions,
+  ): Promise<HealthMixEntity[]>;
   abstract findManyCycles(
-    options: FindManyHealthOptions,
+    options: FindManyHealthCyclesOptions,
   ): Promise<HealthCycleEntity[]>;
   abstract findManyOccurrences(
-    options: FindManyHealthOptions,
-  ): Promise<Occurrence[]>;
-  abstract findManyLogs(options: FindManyHealthOptions): Promise<DoseLog[]>;
-  abstract findHistoryPage(
-    options: FindHistoryPageOptions,
-  ): Promise<HistoryPage>;
+    options: FindManyHealthOccurrencesOptions,
+  ): Promise<HealthOccurrenceRecord[]>;
+  abstract findManyLogs(
+    options: FindManyHealthLogsOptions,
+  ): Promise<HealthDoseLogRecord[]>;
+  abstract findManyHistory(
+    options: FindManyHealthHistoryOptions,
+  ): Promise<HealthHistoryPageRecord>;
 
   abstract saveItem(params: {
     entity: HealthItemEntity;
@@ -78,8 +110,8 @@ export abstract class HealthRepositoryPort {
   }): Promise<void>;
 
   abstract deleteCycle(params: {
+    where: HealthCycleWhereUnique;
     seat: number;
-    cycleId: string;
     expectedRevision: number;
     history: HealthHistoryRecord;
   }): Promise<void>;

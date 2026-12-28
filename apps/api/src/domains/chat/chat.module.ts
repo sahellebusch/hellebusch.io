@@ -1,9 +1,11 @@
 import { Module, type DynamicModule } from "@nestjs/common";
+import { DiscoveryModule } from "@nestjs/core";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { HealthModule } from "../health/health.module";
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
+import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
 import { HouseholdChatService } from "./application/services/household-chat.service";
 import { PreviewDecisionService } from "./application/services/preview-decision.service";
 import { HealthTool } from "./application/tools/health.tool";
@@ -18,7 +20,7 @@ export class ChatModule {}
 export function registerChatModule(model?: LanguageModelV4): DynamicModule {
   return {
     module: ChatModule,
-    imports: [PreviewsModule, SettingsModule, HealthModule],
+    imports: [DiscoveryModule, PreviewsModule, SettingsModule, HealthModule],
     controllers: [ChatOrpcController],
     providers: [
       ChatGuardrailsDomainService,
@@ -28,6 +30,7 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
       },
       SettingsTool,
       HealthTool,
+      ChatToolRegistryService,
       PreviewDecisionService,
       HouseholdChatService,
     ],
