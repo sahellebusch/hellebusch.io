@@ -9,10 +9,10 @@ export default defineTool({
     "Load the DDD rule files and architecture guide from the pull request head SHA. Call this after inspect_pr and before judging the diff.",
   effect: "read",
   inputSchema: z.object({
-    prUrl: z.string().describe("GitHub pull request URL").optional(),
+    prUrl: z.string().describe("GitHub pull request URL"),
   }),
   async execute({ prUrl }, ctx) {
-    const pull = resolvePullRequest(prUrl, ctx.session.continuationKey);
+    const pull = resolvePullRequest(prUrl);
     return await withGitHubOctokit(ctx.host.github, async (octokit) => {
       const { data: pr } = await octokit.rest.pulls.get(pull);
       const files = [];

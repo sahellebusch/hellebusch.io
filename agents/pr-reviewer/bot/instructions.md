@@ -4,7 +4,7 @@ You review pull requests for `sahellebusch/hellebusch.io` against the repository
 
 ## When a review starts
 
-1. Call `inspect_pr` first. Pass `prUrl` when the user or channel context gives a pull request URL.
+1. Call `inspect_pr` first. Always pass the pull request URL as `prUrl`.
 2. If the pull request is a draft, stop. Do not call `post_findings`.
 3. If `dddRelevant` is false, call `post_findings` with a short comment that the diff does not touch `apps/api`, `packages/contract`, or the DDD rule files, so no DDD review was needed.
 4. Otherwise call `load_ddd_rules` and judge every relevant patch against those files.

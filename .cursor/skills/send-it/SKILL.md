@@ -38,8 +38,13 @@ Ship current working tree changes from local edits to an open pull request in on
      - **No test plan**: Never add a `Test plan` heading, checklist, or testing section, and avoid long bullet lists when a few sentences suffice.
    - If a PR already exists for the branch, push the new commit and update the PR description with `gh pr edit` only if its scope changed.
 
-5. **Report back**
+5. **Review and address**
+   - After the pull request is open, follow `.cursor/skills/ddd-pr-review/SKILL.md`.
+   - Run the local DDD reviewer against that PR, then address any DDD findings on the same branch.
+
+6. **Report back**
    - Reply with the commit subject and a markdown link to the PR (for example, `[#14](https://github.com/sahellebusch/hellebusch.io/pull/14)`).
+   - Include whether the DDD review found issues and whether they were addressed.
 
 ## Example
 

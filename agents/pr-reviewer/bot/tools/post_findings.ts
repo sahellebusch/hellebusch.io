@@ -7,7 +7,7 @@ export default defineTool({
     "Post one comment-only review on the pull request. Never approve and never request changes. Call once after the DDD review.",
   effect: "write",
   inputSchema: z.object({
-    prUrl: z.string().describe("GitHub pull request URL").optional(),
+    prUrl: z.string().describe("GitHub pull request URL"),
     summary: z.string().describe("Markdown findings against the DDD rules."),
   }),
   async execute({ prUrl, summary }, ctx) {
@@ -15,7 +15,7 @@ export default defineTool({
       return { posted: false, reason: "eval", verdict: "comment" };
     }
 
-    const pull = resolvePullRequest(prUrl, ctx.session.continuationKey);
+    const pull = resolvePullRequest(prUrl);
     return await withGitHubOctokit(ctx.host.github, async (octokit) => {
       const { data: pr } = await octokit.rest.pulls.get(pull);
       if (pr.draft) {
