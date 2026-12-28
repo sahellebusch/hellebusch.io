@@ -30,6 +30,18 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
+function say(text: string): LanguageModelV4GenerateResult {
+  return {
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage: {
+      inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 0, text: 0, reasoning: 0 },
+    },
+    warnings: [],
+  };
+}
+
 async function provision(store: TestDatabaseFixture) {
   const sean = randomUUID(),
     kelly = randomUUID();
@@ -116,11 +128,13 @@ test("peptide logs stay in owner scope; chat mix writes need confirmation", asyn
         defaultAmount: 500,
         unit: "mcg",
       }),
+      say(""),
       call("saveMix", {
         item: "Morning Blend",
         vialMg: 10,
         diluentMl: 2,
       }),
+      say(""),
     ],
   });
   const app = await createApp(store, model);

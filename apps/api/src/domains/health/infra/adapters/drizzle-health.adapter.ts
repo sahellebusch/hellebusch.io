@@ -42,11 +42,13 @@ import type {
   ReconciliationPlan,
   SkipDosePlan,
 } from "../../domain/services/regimen.service";
-import type {
-  HealthDoseLogRecord,
-  HealthHistoryEventRecord,
-  HealthHistoryPageRecord,
-  HealthOccurrenceRecord,
+import {
+  domainAmountToMg,
+  type DomainDoseUnit,
+  type HealthDoseLogRecord,
+  type HealthHistoryEventRecord,
+  type HealthHistoryPageRecord,
+  type HealthOccurrenceRecord,
 } from "../../domain/types/health.types";
 
 type ItemRow = InferSelectModel<typeof healthItems>;
@@ -259,10 +261,88 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     isNew: boolean;
     expectedRevision: number;
     history: HealthHistoryRecord;
+    newItem?: {
+      entity: HealthItemEntity;
+      history: HealthHistoryRecord;
+    };
+    newMix?: {
+      entity: HealthMixEntity;
+      history: HealthHistoryRecord;
+    };
+    mixDependency?: {
+      mixId: string;
+      vialMg: number;
+      diluentMl: number;
+      today: string;
+    };
   }): Promise<void> {
     const record = this.toCycleRecord(params.entity);
     await this.database.db.transaction(async (tx) => {
-      if (record.itemId) {
+      const historyRows: Array<ReturnType<typeof this.toHistoryRecord>> = [];
+
+      if (params.mixDependency) {
+        const dep = params.mixDependency;
+        const [mix] = await tx
+          .select()
+          .from(healthMixes)
+          .where(
+            and(
+              eq(healthMixes.id, dep.mixId),
+              eq(healthMixes.seat, record.seat),
+            ),
+          )
+          .limit(1);
+        if (
+          !mix ||
+          mix.depletedAt !== null ||
+          mix.vialMg !== dep.vialMg ||
+          mix.diluentMl !== dep.diluentMl ||
+          (mix.beyondUseOn !== null && mix.beyondUseOn < dep.today)
+        ) {
+          throw new StaleHealthRevisionError();
+        }
+        const logs = await tx
+          .select({
+            amount: healthDoseLogs.amount,
+            unit: healthDoseLogs.unit,
+          })
+          .from(healthDoseLogs)
+          .where(
+            and(
+              eq(healthDoseLogs.seat, record.seat),
+              eq(healthDoseLogs.mixId, dep.mixId),
+              eq(healthDoseLogs.status, "taken"),
+              sql`${healthDoseLogs.voidedAt} is null`,
+            ),
+          );
+        const usedMg = logs.reduce((sum, log) => {
+          if (log.amount && (log.unit === "mg" || log.unit === "mcg")) {
+            return (
+              sum + domainAmountToMg(log.amount, log.unit as DomainDoseUnit)
+            );
+          }
+          return sum;
+        }, 0);
+        if (mix.vialMg - usedMg <= 0) {
+          throw new StaleHealthRevisionError();
+        }
+      }
+
+      if (params.newItem) {
+        const itemRecord = this.toItemRecord(params.newItem.entity);
+        const insertedItem = await tx
+          .insert(healthItems)
+          .values({
+            ...itemRecord,
+            revision: 1,
+          })
+          .onConflictDoNothing()
+          .returning({ id: healthItems.id });
+        if (insertedItem.length !== 1) {
+          throw new StaleHealthRevisionError();
+        }
+        historyRows.push(this.toHistoryRecord(params.newItem.history));
+      } else if (record.itemId) {
         const [item] = await tx
           .select({ id: healthItems.id })
           .from(healthItems)
@@ -276,6 +356,15 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         if (!item) {
           throw new StaleHealthRevisionError();
         }
+      }
+
+      if (params.newMix) {
+        const mixRecord = this.toMixRecord(params.newMix.entity);
+        await tx.insert(healthMixes).values({
+          ...mixRecord,
+          revision: 1,
+        });
+        historyRows.push(this.toHistoryRecord(params.newMix.history));
       }
 
       if (params.isNew) {
@@ -318,9 +407,8 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         }
       }
 
-      await tx
-        .insert(healthHistory)
-        .values(this.toHistoryRecord(params.history));
+      historyRows.push(this.toHistoryRecord(params.history));
+      await tx.insert(healthHistory).values(historyRows);
     });
   }
 

@@ -5,6 +5,8 @@ import { createDatabase, createPool } from "./db/index";
 import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
 import { createHouseholdSetupService } from "./domains/identity/identity.module";
 import { hasGrokKey } from "./domains/chat/infra/adapters/xai-chat-model.adapter";
+import { CheckinSchedulerService } from "./domains/settings/application/services/checkin-scheduler.service";
+import { hasVapidKeys } from "./domains/settings/infra/adapters/web-push-sender.adapter";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();
@@ -44,11 +46,15 @@ const host = hosted
   ? process.env.HOST || "::"
   : process.env.HOST || "127.0.0.1";
 await app.listen(port, host);
+app.get(CheckinSchedulerService).start();
 const grokStatus = hasGrokKey()
   ? "Grok chat: enabled"
   : "Grok chat: disabled (set XAI_API_KEY in apps/api/.env)";
+const pushStatus = hasVapidKeys()
+  ? "Push check-ins: enabled"
+  : "Push check-ins: disabled (set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in apps/api/.env)";
 console.log(
   hosted
-    ? `Household API ready on ${host}:${port} (${grokStatus})`
-    : `Household API ready on ${process.env.PORTLESS_URL || `http://${host}:${port}`} (${grokStatus})`,
+    ? `Household API ready on ${host}:${port} (${grokStatus}; ${pushStatus})`
+    : `Household API ready on ${process.env.PORTLESS_URL || `http://${host}:${port}`} (${grokStatus}; ${pushStatus})`,
 );

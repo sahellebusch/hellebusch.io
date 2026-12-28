@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
   ArrowUpRight,
-  Bell,
   Calculator,
   CalendarDays,
   Check,
@@ -25,11 +24,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import {
-  reminderLabels,
-  type RegimenKind,
-  type Settings,
-} from "@house/contract";
+import type { RegimenKind, Settings } from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Button } from "@house/ui/components/button";
 import {
@@ -50,6 +45,14 @@ import {
   TabsTrigger,
 } from "@house/ui/components/tabs";
 import { cn } from "@house/ui/lib/utils";
+import { repository } from "./model";
+import {
+  currentPushEndpoint,
+  disablePushNotifications,
+  enablePushNotifications,
+  notificationsSupported,
+  registerPushWorker,
+} from "./notifications";
 import { CalculatorView } from "./domains/health/peptides/calculator";
 import { CyclesView } from "./domains/health/view/cycles";
 import { HistoryView } from "./domains/health/view/history";
@@ -69,7 +72,6 @@ import {
 
 const icons: Record<PromptTopic, typeof CalendarDays> = {
   schedules: CalendarDays,
-  reminders: Bell,
   preferences: SlidersHorizontal,
 };
 
@@ -160,6 +162,15 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           open={vm.healthOpen}
           onOpenChange={vm.setHealthOpen}
         >
+          <Link
+            to="/today"
+            data-active={vm.todayBoard || undefined}
+            onClick={() => vm.setMenu(false)}
+          >
+            <Sun />
+            Today
+            <ChevronRight />
+          </Link>
           {healthGroups.map((group) => {
             const ObjectIcon = healthObjectIcons[group.kind];
             const isActive = vm.regimen?.kind === group.kind;
@@ -332,19 +343,137 @@ function Welcome({ vm, data }: { vm: HouseholdVm; data: Settings }) {
   );
 }
 
+function NotificationSettings({ sessionKey }: { sessionKey: string }) {
+  const [status, setStatus] = useState("Checking notifications…");
+  const [enabled, setEnabled] = useState(false);
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      if (!notificationsSupported()) {
+        if (!cancelled) setStatus("This browser cannot receive notifications.");
+        return;
+      }
+      await registerPushWorker();
+      const endpoint = await currentPushEndpoint();
+      const { publicKey, subscribed } = await repository(
+        sessionKey,
+      ).getPushPublicKey({ endpoint: endpoint ?? undefined });
+      if (cancelled) return;
+      setAvailable(Boolean(publicKey) || subscribed);
+      setEnabled(subscribed);
+      setStatus(
+        !publicKey
+          ? "Push check-ins are not configured on the server."
+          : subscribed
+            ? "Daily check-ins are on for this device."
+            : "Get daily check-ins at 9:00 AM and 7:00 PM in your time zone.",
+      );
+    }
+    void load().catch(() => {
+      if (!cancelled)
+        setStatus("Couldn’t check notifications. Reload to try again.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionKey]);
+
+  async function sendTest() {
+    setTesting(true);
+    setStatus("Sending a test notification…");
+    try {
+      if (Notification.permission !== "granted") {
+        setStatus(
+          "Allow notifications for this site in your browser settings, then try again.",
+        );
+        return;
+      }
+      const endpoint = await currentPushEndpoint();
+      const result = endpoint
+        ? await repository(sessionKey).sendTestNotification({ endpoint })
+        : null;
+      const outcome = result?.status ?? "expired";
+      if (outcome === "expired") setEnabled(false);
+      setStatus(
+        {
+          accepted:
+            "The push service accepted the test. If nothing appears, check system notifications for your browser and Focus settings.",
+          expired:
+            "This device’s subscription expired. Enable notifications again.",
+          unavailable: "Push check-ins are not configured on the server.",
+          failed:
+            "Push delivery failed. Try turning notifications off and back on for this device.",
+        }[outcome],
+      );
+    } catch {
+      setStatus("Couldn’t send the test. Check your connection and try again.");
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      if (enabled) {
+        await disablePushNotifications(sessionKey);
+        setEnabled(false);
+        setStatus("Daily check-ins are off for this device.");
+      } else {
+        await enablePushNotifications(sessionKey);
+        setEnabled(true);
+        setStatus("Daily check-ins are on for this device.");
+      }
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Couldn’t update notifications.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="details flex flex-col items-start gap-3">
+      <h2>Notifications</h2>
+      <p role="status">{status}</p>
+      {available && (
+        <div className="flex flex-wrap gap-2">
+          {enabled && (
+            <Button disabled={busy || testing} onClick={sendTest}>
+              {testing ? "Sending…" : "Send test notification"}
+            </Button>
+          )}
+          <Button
+            variant={enabled ? "outline" : "default"}
+            disabled={busy || testing}
+            onClick={() => void toggle()}
+          >
+            {enabled ? "Turn off notifications" : "Enable notifications"}
+          </Button>
+        </div>
+      )}
+      <small>
+        On iPhone, add this app to the Home Screen before enabling
+        notifications.
+      </small>
+    </div>
+  );
+}
+
 function Details({ data, section }: { data: Settings; section: Section }) {
   const prefs = data.preferences;
-  const rows =
-    section === "preferences"
-      ? [
-          ["Display name", prefs.displayName],
-          ["Time zone", prefs.timeZone],
-          ["Clock", prefs.clock],
-        ]
-      : Object.entries(reminderLabels).map(([key, label]) => [
-          label,
-          data.reminders[key as keyof typeof data.reminders] ? "On" : "Off",
-        ]);
+  const rows = [
+    ["Display name", prefs.displayName],
+    ["Time zone", prefs.timeZone],
+    ["Clock", prefs.clock],
+  ];
   return (
     <div className="details">
       <h2>{headings[section]}</h2>
@@ -356,9 +485,6 @@ function Details({ data, section }: { data: Settings; section: Section }) {
           </div>
         ))}
       </dl>
-      {section === "reminders" && (
-        <small>Rules only · Push delivery isn’t connected.</small>
-      )}
     </div>
   );
 }
@@ -433,19 +559,22 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
                     {preview.changes.map((change) => (
                       <div key={change.label} className="diff">
                         <strong>{change.label}</strong>
-                        <span>
-                          <small>From</small>
-                          {change.before}
-                        </span>
-                        <span>
-                          <small>To</small>
-                          {change.after}
-                        </span>
+                        {change.before ? (
+                          <>
+                            <span>
+                              <small>From</small>
+                              {change.before}
+                            </span>
+                            <span>
+                              <small>To</small>
+                              {change.after}
+                            </span>
+                          </>
+                        ) : (
+                          <span>{change.after}</span>
+                        )}
                       </div>
                     ))}
-                    {preview.title === "Reminder settings" && (
-                      <small>Rules only · Push delivery isn’t connected.</small>
-                    )}
                     {!outcome && vm.latestPreview === preview.id && (
                       <footer>
                         <Button
@@ -477,7 +606,9 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
       {vm.pending && (
         <>
           <p className="question">{vm.pending}</p>
-          <p>Thinking…</p>
+          <p className="thinking" role="status">
+            Thinking…
+          </p>
         </>
       )}
       <div ref={vm.bottom} />
@@ -587,7 +718,18 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           </span>
         </header>
         {vm.error && <p role="alert">{vm.error}</p>}
-        {vm.regimen ? (
+        {vm.todayBoard ? (
+          <div className="scroll">
+            <section className="peptide">
+              <h1>Today</h1>
+              <p className="lede">
+                Log today’s peptide and supplement actions.
+              </p>
+              <TodayView sessionKey={sessionKey} kind="peptide" />
+              <TodayView sessionKey={sessionKey} kind="supplement" />
+            </section>
+          </div>
+        ) : vm.regimen ? (
           <div className="scroll">
             <HealthWorkspace vm={vm} sessionKey={sessionKey} />
           </div>
@@ -595,6 +737,7 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           <div className="scroll">
             <section className="manage">
               <Details data={data} section={vm.section} />
+              <NotificationSettings sessionKey={sessionKey} />
               <Ideas vm={vm} section={vm.section} />
               <Link to="/">Back to chat</Link>
             </section>

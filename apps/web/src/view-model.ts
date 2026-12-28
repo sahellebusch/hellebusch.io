@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   createUlid,
-  reminderLabels,
   type Cycle,
   type Login,
   type RegimenKind,
@@ -14,15 +13,14 @@ import {
 import { healthKeys } from "./domains/health/model";
 import { identity, repository } from "./model";
 
-export const sections = ["reminders", "preferences"] as const;
+export const sections = ["preferences"] as const;
 export type Section = (typeof sections)[number];
 
-export const promptTopics = ["schedules", "reminders", "preferences"] as const;
+export const promptTopics = ["schedules", "preferences"] as const;
 export type PromptTopic = (typeof promptTopics)[number];
 
 export const headings: Record<PromptTopic, string> = {
   schedules: "Schedules & cycles",
-  reminders: "Reminders",
   preferences: "Preferences",
 };
 
@@ -45,7 +43,7 @@ export const healthGroups: ReadonlyArray<{
       { view: "today", label: "Today", to: "/peptides/today" },
       { view: "calculator", label: "Calculator", to: "/peptides/calculator" },
       { view: "history", label: "History", to: "/peptides/history" },
-      { view: "cycles", label: "Cycles", to: "/peptides/cycles" },
+      { view: "cycles", label: "Manage", to: "/peptides/cycles" },
       { view: "streaks", label: "Streaks", to: "/peptides/streaks" },
     ],
   },
@@ -57,16 +55,19 @@ export const healthGroups: ReadonlyArray<{
     views: [
       { view: "today", label: "Today", to: "/supplements/today" },
       { view: "history", label: "History", to: "/supplements/history" },
-      { view: "cycles", label: "Cycles", to: "/supplements/cycles" },
+      { view: "cycles", label: "Manage", to: "/supplements/cycles" },
       { view: "streaks", label: "Streaks", to: "/supplements/streaks" },
     ],
   },
 ];
 
-export const healthPaths = healthGroups.flatMap((group) => [
-  group.basePath,
-  ...group.views.map((entry) => entry.to),
-]);
+export const healthPaths = [
+  "/today",
+  ...healthGroups.flatMap((group) => [
+    group.basePath,
+    ...group.views.map((entry) => entry.to),
+  ]),
+];
 
 export function useIdentity() {
   const setup = useQuery({
@@ -88,7 +89,7 @@ export function useIdentity() {
     setError("");
     try {
       await identity.login(input);
-      location.replace("/");
+      location.replace(location.pathname === "/today" ? "/today" : "/");
     } catch (e) {
       if (e instanceof ORPCError && e.status === 429)
         setError("Too many attempts. Try again in a minute.");
@@ -141,7 +142,6 @@ function suggestions(data: Settings, cycles: readonly Cycle[]) {
   const first = cycles[0];
   const name = first?.name ?? "Morning";
   const time = first?.times[0] === "07:30" ? "8 am" : "7:30 am";
-  const rules = data.reminders;
   const prefs = data.preferences;
   return {
     schedules: [
@@ -153,12 +153,6 @@ function suggestions(data: Settings, cycles: readonly Cycle[]) {
       ...(first ? [`Set ${name} to continuous`] : []),
       ...(first ? [`End schedule ${name}`] : []),
     ],
-    reminders: (
-      ["doseMissed", "doseDue", "cycleEnding", "cycleOff"] as const
-    ).map(
-      (key) =>
-        `Turn ${rules[key] ? "off" : "on"} ${reminderLabels[key].toLowerCase()} reminders`,
-    ),
     preferences: [
       `Use a ${prefs.clock === "12h" ? "24" : "12"}-hour clock`,
       `Set my time zone to ${prefs.timeZone === "America/Boise" ? "America/Chicago" : "America/Boise"}`,
@@ -188,6 +182,7 @@ export function useHousehold(sessionKey: string) {
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === `/${name}`);
+  const todayBoard = path === "/today";
   const regimen = useMemo(() => {
     for (const group of healthGroups) {
       if (path === group.basePath) {
@@ -319,6 +314,7 @@ export function useHousehold(sessionKey: string) {
     busy,
     settings,
     section,
+    todayBoard,
     regimen,
     healthOpen,
     setHealthOpen,

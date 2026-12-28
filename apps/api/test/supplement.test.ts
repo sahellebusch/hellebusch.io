@@ -136,7 +136,7 @@ test("supplements save, isolate Today/History/Cycles from peptides, reject mixes
     auth,
   );
   assert.equal(wrongKindCycle.status, 400);
-  assert.match(wrongKindCycle.body.message, /Save that supplement item first/);
+  assert.match(wrongKindCycle.body.message, /amount and unit/);
 
   // Create both a peptide "Morning" cycle and a supplement "Morning" cycle + "Evening" cycle.
   const peptideMix = await post(

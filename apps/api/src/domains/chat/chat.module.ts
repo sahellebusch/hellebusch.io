@@ -9,8 +9,10 @@ import { ChatToolRegistryService } from "./application/services/chat-tool-regist
 import { HouseholdChatService } from "./application/services/household-chat.service";
 import { PreviewDecisionService } from "./application/services/preview-decision.service";
 import { HealthTool } from "./application/tools/health.tool";
+import { RegimenTool } from "./application/tools/regimen.tool";
 import { SettingsTool } from "./application/tools/settings.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
+import { ChatCycleIntentDomainService } from "./domain/services/chat-cycle-intent.service";
 import { ChatGuardrailsDomainService } from "./domain/services/chat-guardrails.service";
 import { XaiChatModelAdapter } from "./infra/adapters/xai-chat-model.adapter";
 
@@ -24,12 +26,14 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
     controllers: [ChatOrpcController],
     providers: [
       ChatGuardrailsDomainService,
+      ChatCycleIntentDomainService,
       {
         provide: ChatModelPort,
         useFactory: () => new XaiChatModelAdapter(model),
       },
       SettingsTool,
       HealthTool,
+      RegimenTool,
       ChatToolRegistryService,
       PreviewDecisionService,
       HouseholdChatService,

@@ -11,6 +11,7 @@ import {
   type Item,
   type Mix,
   type Preview,
+  type RegimenFacts,
   type RegimenKind,
   type Streak,
   type Today,
@@ -112,12 +113,14 @@ export class HealthService {
     scope: HealthSessionScope,
     input: Input<"saveCycle">,
   ): Promise<Preview> {
-    const [settings, items, cycles] = await Promise.all([
+    const [settings, items, cycles, mixes, logs] = await Promise.all([
       this.getMemberSettings.execute(
         new GetMemberSettingsQuery({ seat: scope.seat }),
       ),
       this.repository.findManyItems({ where: { seat: scope.seat } }),
       this.repository.findManyCycles({ where: { seat: scope.seat } }),
+      this.repository.findManyMixes({ where: { seat: scope.seat } }),
+      this.repository.findManyLogs({ where: { seat: scope.seat } }),
     ]);
     const change = this.configuration.previewSaveCycle(
       scope.seat,
@@ -125,6 +128,7 @@ export class HealthService {
       cycles,
       input,
       settings.preferences,
+      { mixes, logs },
     );
     return this.stageChange(scope, change);
   }
@@ -173,6 +177,7 @@ export class HealthService {
     const settings = await this.getMemberSettings.execute(
       new GetMemberSettingsQuery({ seat }),
     );
+    const today = this.calendar.localDate(settings.preferences.timeZone);
     const stamp = this.calendar.localStamp(settings.preferences.timeZone);
 
     switch (payload.type) {
@@ -226,6 +231,42 @@ export class HealthService {
           revision: expectedRevision,
           cycle: payload.cycle,
         });
+        const newItem = payload.newItem
+          ? {
+              entity: HealthItemEntity.create({
+                seat,
+                revision: 0,
+                item: payload.newItem.item,
+              }),
+              history: {
+                id: createUlid(),
+                seat,
+                regimen: payload.newItem.item.kind,
+                kind: "item" as const,
+                at: stamp,
+                summary: payload.newItem.historySummary,
+                itemId: payload.newItem.item.id,
+              },
+            }
+          : undefined;
+        const newMix = payload.newMix
+          ? {
+              entity: HealthMixEntity.create({
+                seat,
+                revision: 0,
+                mix: payload.newMix.mix,
+              }),
+              history: {
+                id: createUlid(),
+                seat,
+                regimen: "peptide" as const,
+                kind: "mix" as const,
+                at: stamp,
+                summary: payload.newMix.historySummary,
+                itemId: payload.newMix.mix.itemId,
+              },
+            }
+          : undefined;
         await this.repository.saveCycle({
           entity,
           isNew: payload.isNew,
@@ -239,6 +280,11 @@ export class HealthService {
             summary: payload.historySummary,
             itemId: entity.itemId,
           },
+          ...(newItem ? { newItem } : {}),
+          ...(newMix ? { newMix } : {}),
+          ...(payload.mixDependency
+            ? { mixDependency: { ...payload.mixDependency, today } }
+            : {}),
         });
         return;
       }
@@ -276,6 +322,74 @@ export class HealthService {
         occurrences,
       }),
     );
+  }
+
+  async getRegimenFacts(
+    seat: number,
+    kind: RegimenKind,
+    section: RegimenFacts["section"],
+  ): Promise<RegimenFacts> {
+    if (section === "items") {
+      const { items } = await this.listItems(seat, kind);
+      return {
+        kind,
+        section,
+        items: items.map(({ name, defaultAmount, unit }) => ({
+          name,
+          defaultAmount,
+          unit,
+        })),
+      };
+    }
+    if (section === "mixes") {
+      if (kind === "supplement") return { kind, section, mixes: [] };
+      const [{ items }, mixes] = await Promise.all([
+        this.listItems(seat, kind),
+        this.listMixes(seat),
+      ]);
+      const names = new Map(items.map((item) => [item.id, item.name]));
+      return {
+        kind,
+        section,
+        mixes: mixes.items.flatMap((mix) => {
+          const itemName = names.get(mix.itemId);
+          return itemName
+            ? [
+                {
+                  itemName,
+                  vialMg: mix.vialMg,
+                  diluentMl: mix.diluentMl,
+                  mixedAt: mix.mixedAt,
+                  beyondUseOn: mix.beyondUseOn,
+                  depleted: mix.depletedAt !== null,
+                },
+              ]
+            : [];
+        }),
+      };
+    }
+    if (section === "schedules") {
+      const { items } = await this.listCycles(seat, kind);
+      return {
+        kind,
+        section,
+        schedules: items.map(({ kind: _kind, ...schedule }) => schedule),
+      };
+    }
+    const today = await this.getToday(seat, kind);
+    return {
+      kind,
+      section,
+      date: today.date,
+      doses: today.doses.map((dose) => ({
+        cycleName: dose.occurrence.cycleName,
+        time: dose.occurrence.time,
+        amount: dose.occurrence.amount,
+        unit: dose.occurrence.unit,
+        status: dose.occurrence.status,
+        itemName: dose.itemName || null,
+      })),
+    };
   }
 
   async listItems(seat: number, kind: RegimenKind): Promise<{ items: Item[] }> {

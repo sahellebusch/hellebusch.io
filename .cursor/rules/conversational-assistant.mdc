@@ -1,0 +1,18 @@
+---
+description: Keep household chat conversational while preserving authorization and confirmation
+globs: apps/api/src/domains/chat/**,apps/web/src/view-model.ts,README.md
+alwaysApply: false
+---
+
+# Conversational household assistant
+
+This is a personal assistant, not a command parser or a form-validation interface.
+- Let the assistant look up the signed-in member's relevant saved facts through scoped read tools. Never expose another member's data or accept a seat from chat input.
+- Return read results and safe validation feedback to the model. Let it resolve prerequisites, correct a call, or ask a natural follow-up. Never show raw tool errors as the assistant's reply.
+- Preserve the person's stated details across follow-ups. Ask only for missing information; do not invent times, doses, concentrations, dates, or peptide periodicity.
+- Treat a stated daypart as a time: morning is 09:00 and evening is 19:00. A schedule name such as Morning is not a time.
+- Every new peptide schedule needs a confirmed repeat pattern or on/off cycle. Ask when it is missing, and never assume daily.
+- Allow bounded read/clarification steps. Permit only one staged change per turn; the model never receives confirmation handles or commit tools.
+- Preserve the assistant's conversational reply alongside validated preview cards. A preview is not a completed save.
+- Keep session authorization, deterministic calculations, and explicit confirmation. These safeguards do not require blinding the assistant or muting its voice.
+- Test complete conversations: reads followed by answers, missing details followed by clarification, and proposals followed by confirmation. Do not encode raw implementation errors as the desired user experience.

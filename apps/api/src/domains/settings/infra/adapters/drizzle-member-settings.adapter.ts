@@ -64,10 +64,6 @@ export class DrizzleMemberSettingsAdapter extends MemberSettingsRepositoryPort {
             displayName: record.displayName,
             timeZone: record.timeZone,
             clock: record.clock,
-            doseDue: record.doseDue,
-            doseMissed: record.doseMissed,
-            cycleEnding: record.cycleEnding,
-            cycleOff: record.cycleOff,
             revision: sql`${memberSettings.revision} + 1`,
           },
           setWhere: eq(memberSettings.revision, 0),
@@ -86,10 +82,6 @@ export class DrizzleMemberSettingsAdapter extends MemberSettingsRepositoryPort {
         displayName: record.displayName,
         timeZone: record.timeZone,
         clock: record.clock,
-        doseDue: record.doseDue,
-        doseMissed: record.doseMissed,
-        cycleEnding: record.cycleEnding,
-        cycleOff: record.cycleOff,
         revision: sql`${memberSettings.revision} + 1`,
       })
       .where(
@@ -116,27 +108,17 @@ export class DrizzleMemberSettingsAdapter extends MemberSettingsRepositoryPort {
           timeZone: record.timeZone,
           clock: record.clock,
         },
-        reminders: {
-          doseDue: record.doseDue,
-          doseMissed: record.doseMissed,
-          cycleEnding: record.cycleEnding,
-          cycleOff: record.cycleOff,
-        },
       },
     });
   }
 
   private toRecord(aggregate: MemberSettingsAggregate) {
-    const { preferences, reminders } = aggregate.data;
+    const { preferences } = aggregate.data;
     return {
       seat: aggregate.seat,
       displayName: preferences.displayName,
       timeZone: preferences.timeZone,
       clock: preferences.clock,
-      doseDue: reminders.doseDue,
-      doseMissed: reminders.doseMissed,
-      cycleEnding: reminders.cycleEnding,
-      cycleOff: reminders.cycleOff,
     };
   }
 }

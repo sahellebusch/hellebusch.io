@@ -70,7 +70,7 @@ export function TodayView({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link to={cyclesPath}>Open cycles</Link>
+            <Link to={cyclesPath}>Open Manage</Link>
           </CardContent>
         </Card>
       )}

@@ -2,12 +2,17 @@ import { applyDecorators, Injectable } from "@nestjs/common";
 import { DiscoveryService } from "@nestjs/core";
 import type { ToolSet } from "ai";
 import type { Session } from "../../../identity/domain/entities/session.entity";
+import type { ChatConversationTurn } from "../../domain/services/chat-cycle-intent.service";
 
 export type ChatToolScope =
   Session | { readonly seat: number; readonly key: string };
 
 export interface ChatToolProvider {
-  buildToolSet(scope: ChatToolScope, message: string): ToolSet;
+  buildToolSet(
+    scope: ChatToolScope,
+    message: string,
+    history?: readonly ChatConversationTurn[],
+  ): ToolSet;
 }
 
 export const ChatToolMarker = DiscoveryService.createDecorator();

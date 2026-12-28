@@ -156,12 +156,15 @@ test("Grok chat reads settings and previews HH:mm cycle times", async (t) => {
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("getSettings", {}),
+      say(""),
       call("saveCycle", {
         name: "Morning",
         pattern: { days: ["Mon", "Wed", "Fri"] },
         times: ["08:00", "17:00"],
       }),
+      say(""),
       call("saveCycle", { name: "Morning", times: ["8 am"] }),
+      say(""),
     ],
   });
   const { post, session } = await signedIn(t, model);
@@ -179,7 +182,7 @@ test("Grok chat reads settings and previews HH:mm cycle times", async (t) => {
     session,
   );
   assert.equal(preview.status, 200);
-  assert.equal(preview.body.text, "Review this change before I save it.");
+  assert.match(preview.body.text, /check the change below/i);
   assert.ok(preview.body.preview);
   assert.deepEqual(
     (await post("health.listCycles", { kind: "peptide" }, session)).body.items,
@@ -214,7 +217,9 @@ test("hosted chat previews writes and saves only after confirmation", async (t) 
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("updatePreferences", { clock: "24h" }),
+      say(""),
       call("getSettings", {}),
+      say(""),
     ],
   });
   const { post, session } = await signedIn(t, model);
@@ -224,7 +229,7 @@ test("hosted chat previews writes and saves only after confirmation", async (t) 
     session,
   );
   assert.equal(preview.status, 200);
-  assert.equal(preview.body.text, "Review this change before I save it.");
+  assert.match(preview.body.text, /check the change below/i);
   assert.ok(preview.body.preview);
   assert.equal(
     (await post("settings.get", {}, session)).body.preferences.clock,
@@ -301,7 +306,8 @@ test("ordinary questions with should still reach the model", async (t) => {
   const model = new MockLanguageModelV4({
     doGenerate: [
       say("Soup is a good weeknight dinner."),
-      call("updateReminders", { doseMissed: true }),
+      call("updatePreferences", { clock: "24h" }),
+      say(""),
     ],
   });
   const { post, session } = await signedIn(t, model);
@@ -312,14 +318,14 @@ test("ordinary questions with should still reach the model", async (t) => {
   );
   assert.equal(reply.body.text, "Soup is a good weeknight dinner.");
   assert.equal(reply.body.preview, undefined);
-  const reminder = await post(
+  const clock = await post(
     "chat.send",
-    { message: "Turn on missed dose reminders" },
+    { message: "Use a 24-hour clock" },
     session,
   );
-  assert.equal(reminder.body.text, "Review this change before I save it.");
-  assert.ok(reminder.body.preview);
-  assert.equal(model.doGenerateCalls.length, 2);
+  assert.match(clock.body.text, /check the change below/i);
+  assert.ok(clock.body.preview);
+  assert.equal(model.doGenerateCalls.length, 3);
 });
 
 test("missing Grok key returns a clear chat error and saves nothing", async (t) => {

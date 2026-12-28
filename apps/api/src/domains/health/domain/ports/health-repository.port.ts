@@ -107,6 +107,20 @@ export abstract class HealthRepositoryPort {
     isNew: boolean;
     expectedRevision: number;
     history: HealthHistoryRecord;
+    newItem?: {
+      entity: HealthItemEntity;
+      history: HealthHistoryRecord;
+    };
+    newMix?: {
+      entity: HealthMixEntity;
+      history: HealthHistoryRecord;
+    };
+    mixDependency?: {
+      mixId: string;
+      vialMg: number;
+      diluentMl: number;
+      today: string;
+    };
   }): Promise<void>;
 
   abstract deleteCycle(params: {

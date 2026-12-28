@@ -24,6 +24,7 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run db:check-migrations",
     "db:up": "docker compose up -d postgres --wait",
     "db:down": "docker compose down",
+    "reset": "pnpm run proxy:stop && docker compose down -v && pnpm run db:up && pnpm run db:migrate && pnpm run setup && pnpm run dev",
     "db:generate": "pnpm --filter @house/api exec tsx src/db/generate.ts",
     "db:check-migrations": "tsx apps/api/src/db/check-migrations.ts",
     "db:migrate": "tsx --env-file-if-exists=apps/api/.env apps/api/src/db/migrate.ts",
