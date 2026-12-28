@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { parseGitHubPrContinuationKey } from "@grok/agent-sdk/channels/github";
 import { Octokit } from "@octokit/rest";
 
 export type PullRequestRef = {
@@ -17,18 +16,11 @@ export function parsePrUrl(prUrl: string): PullRequestRef {
   return { owner, repo, pull_number };
 }
 
-export function resolvePullRequest(
-  prUrl: string | undefined,
-  continuationKey: string | null | undefined,
-): PullRequestRef {
-  if (prUrl !== undefined && prUrl.length > 0) {
-    return parsePrUrl(prUrl);
+export function resolvePullRequest(prUrl: string | undefined): PullRequestRef {
+  if (prUrl === undefined || prUrl.length === 0) {
+    throw new Error("Pass prUrl.");
   }
-  const ref = parseGitHubPrContinuationKey(continuationKey ?? "");
-  if (ref === undefined) {
-    throw new Error("Pass prUrl, or run this tool in a GitHub pull request session.");
-  }
-  return { owner: ref.owner, repo: ref.repo, pull_number: ref.number };
+  return parsePrUrl(prUrl);
 }
 
 export const DDD_RULE_PATHS = [

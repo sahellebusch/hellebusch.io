@@ -4,12 +4,14 @@ Agent SDK project (`@grok/agent-sdk`). This file is
 for coding agents editing the project. The served agent's prompt is
 `bot/instructions.md`.
 
+This reviewer runs locally. Do not deploy it.
+
 ## Loop
 
 ```bash
 agent-sdk validate --dir .
 agent-sdk info --dir . --json
-agent-sdk run --dir . --message "..."
+agent-sdk run --dir . --message "Review <pr-url> against the repository DDD rules."
 agent-sdk eval --dir .
 npm run check
 ```
@@ -31,11 +33,13 @@ Run the CLI under Node, never Bun.
   evidence seeding, and side-effect gates.
 - Add npm deps on a first cut. Stick to what `@grok/agent-sdk` already ships.
 - Point `serve` at a parent folder during bring-up. It mounts every sibling.
+- Deploy this project or add a hosted GitHub channel.
 
 ## Pointers
 
 - Package loop: `node_modules/@grok/agent-sdk/AGENTS.md`
 - Skills: `node_modules/@grok/agent-sdk/skills/<name>/SKILL.md`. Read the one that fits the task first:
-  `audit`, `cli`, `create-agent`, `debug`, `deploy`, `evals`, `framework-map`, `github`, `hillclimb`, `mcp-auth`, `migrate-v2`, `otel`, `setup-slack`, `setup-teams`
+  `audit`, `cli`, `create-agent`, `debug`, `evals`, `framework-map`, `github`, `hillclimb`, `mcp-auth`, `migrate-v2`, `otel`, `setup-slack`, `setup-teams`
 - Docs: `npx @grok/agent-sdk docs`
 - LLM docs index: `node_modules/@grok/agent-sdk/dist/docs/llms.txt`
+- Local review skill: `.cursor/skills/ddd-pr-review/SKILL.md`

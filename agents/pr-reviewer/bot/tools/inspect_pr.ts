@@ -9,10 +9,10 @@ export default defineTool({
     "Fetch a pull request's title, draft flag, head SHA, changed files, and capped patches. Call this before judging a review.",
   effect: "read",
   inputSchema: z.object({
-    prUrl: z.string().describe("GitHub pull request URL").optional(),
+    prUrl: z.string().describe("GitHub pull request URL"),
   }),
   async execute({ prUrl }, ctx) {
-    const pull = resolvePullRequest(prUrl, ctx.session.continuationKey);
+    const pull = resolvePullRequest(prUrl);
     return await withGitHubOctokit(ctx.host.github, async (octokit) => {
       const { data: pr } = await octokit.rest.pulls.get(pull);
       const files = [];
