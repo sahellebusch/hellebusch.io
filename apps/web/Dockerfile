@@ -1,4 +1,4 @@
-FROM node:24.24.0-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 WORKDIR /app
 ENV CI=true
 RUN npm install -g pnpm@10.34.10

@@ -4,7 +4,7 @@ A private household app for two people. Signed-in members can track peptide and 
 
 ## Toolchain
 
-`mise.toml` pins Node `24.24.0` and pnpm `10.34.10`. Run `mise install` and `pnpm install` from the repository root (`prepare` installs the Lefthook `pre-commit` hook locally and skips it in Docker/CI). Biome handles JS/TS linting, Prettier handles formatting, Turborepo runs the local dev tasks with its terminal UI, and `portless` (`portless.json`) routes those servers to named `.localhost` URLs without hardcoded port collisions.
+`mise.toml` pins Node `26.15.1` and pnpm `10.34.10`. Run `mise install` and `pnpm install` from the repository root (`prepare` installs the Lefthook `pre-commit` hook locally and skips it in Docker/CI). Biome handles JS/TS linting, Prettier handles formatting, Turborepo runs the local dev tasks with its terminal UI, and `portless` (`portless.json`) routes those servers to named `.localhost` URLs without hardcoded port collisions.
 
 ## Run locally
 
