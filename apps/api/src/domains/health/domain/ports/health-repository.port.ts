@@ -117,9 +117,7 @@ export abstract class HealthRepositoryPort {
     };
     mixDependency?: {
       mixId: string;
-      vialMg: number;
-      diluentMl: number;
-      today: string;
+      revision: number;
     };
   }): Promise<void>;
 

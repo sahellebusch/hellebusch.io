@@ -5,8 +5,10 @@ import { createDatabase, createPool } from "./db/index";
 import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
 import { createHouseholdSetupService } from "./domains/identity/identity.module";
 import { hasGrokKey } from "./domains/chat/infra/adapters/xai-chat-model.adapter";
-import { CheckinSchedulerService } from "./domains/settings/application/services/checkin-scheduler.service";
-import { hasVapidKeys } from "./domains/settings/infra/adapters/web-push-sender.adapter";
+import {
+  StartCheckinSchedulerCommand,
+  StartCheckinSchedulerCommandHandler,
+} from "./domains/settings/application/cqrs/commands/start-checkin-scheduler.command";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();
@@ -46,11 +48,16 @@ const host = hosted
   ? process.env.HOST || "::"
   : process.env.HOST || "127.0.0.1";
 await app.listen(port, host);
-app.get(CheckinSchedulerService).start();
+app
+  .get(StartCheckinSchedulerCommandHandler)
+  .execute(new StartCheckinSchedulerCommand());
 const grokStatus = hasGrokKey()
   ? "Grok chat: enabled"
   : "Grok chat: disabled (set XAI_API_KEY in apps/api/.env)";
-const pushStatus = hasVapidKeys()
+const pushConfigured = Boolean(
+  process.env.VAPID_PUBLIC_KEY?.trim() && process.env.VAPID_PRIVATE_KEY?.trim(),
+);
+const pushStatus = pushConfigured
   ? "Push check-ins: enabled"
   : "Push check-ins: disabled (set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in apps/api/.env)";
 console.log(

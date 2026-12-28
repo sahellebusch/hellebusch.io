@@ -32,6 +32,7 @@ export type ResolvedPeptideMix =
   | {
       readonly mode: "existing";
       readonly mixId: string;
+      readonly revision: number;
       readonly vialMg: number;
       readonly diluentMl: number;
       readonly beyondUseOn: string | null;
@@ -237,6 +238,7 @@ export class DilutionConversionDomainService {
           return {
             mode: "existing",
             mixId: matchingExisting.id,
+            revision: matchingExisting.revision,
             vialMg: matchingExisting.vialMg,
             diluentMl: matchingExisting.diluentMl,
             beyondUseOn: matchingExisting.beyondUseOn,
@@ -260,6 +262,7 @@ export class DilutionConversionDomainService {
       return {
         mode: "existing",
         mixId: selected.id,
+        revision: selected.revision,
         vialMg: selected.vialMg,
         diluentMl: selected.diluentMl,
         beyondUseOn: selected.beyondUseOn,

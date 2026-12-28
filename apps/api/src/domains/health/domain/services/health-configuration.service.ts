@@ -73,6 +73,7 @@ export interface HealthMemberPreferences {
 
 export interface StagedMixDependency {
   readonly mixId: string;
+  readonly revision: number;
   readonly vialMg: number;
   readonly diluentMl: number;
 }
@@ -703,6 +704,7 @@ export class HealthConfigurationDomainService {
       resolvedMix?.mode === "existing"
         ? {
             mixId: resolvedMix.mixId,
+            revision: resolvedMix.revision,
             vialMg: resolvedMix.vialMg,
             diluentMl: resolvedMix.diluentMl,
           }

@@ -36,7 +36,6 @@ import {
   type HealthCycleWhereUnique,
   HealthRepositoryPort,
 } from "../../domain/ports/health-repository.port";
-import { DilutionConversionDomainService } from "../../domain/services/dilution-conversion.service";
 import type {
   CorrectLogPlan,
   LogDosePlan,
@@ -61,8 +60,6 @@ type HistoryRow = InferSelectModel<typeof healthHistory>;
 export class DrizzleHealthAdapter extends HealthRepositoryPort {
   constructor(
     @Inject(DrizzleDatabase) private readonly database: DrizzleDatabase,
-    @Inject(DilutionConversionDomainService)
-    private readonly dilution: DilutionConversionDomainService,
   ) {
     super();
   }
@@ -272,9 +269,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     };
     mixDependency?: {
       mixId: string;
-      vialMg: number;
-      diluentMl: number;
-      today: string;
+      revision: number;
     };
   }): Promise<void> {
     const record = this.toCycleRecord(params.entity);
@@ -293,24 +288,7 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
             ),
           )
           .limit(1);
-        const logs = await tx
-          .select()
-          .from(healthDoseLogs)
-          .where(
-            and(
-              eq(healthDoseLogs.seat, record.seat),
-              eq(healthDoseLogs.mixId, dep.mixId),
-            ),
-          );
-        if (
-          !this.dilution.isMixStillUsableForCycle({
-            mix: mix ? this.toMixDomain(mix) : null,
-            logs: logs.map((log) => this.toLogDomain(log)),
-            vialMg: dep.vialMg,
-            diluentMl: dep.diluentMl,
-            today: dep.today,
-          })
-        ) {
+        if (!mix || mix.revision !== dep.revision) {
           throw new StaleHealthRevisionError();
         }
       }

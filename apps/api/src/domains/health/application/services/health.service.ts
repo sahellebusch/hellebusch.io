@@ -29,8 +29,10 @@ import {
 import { HealthCycleEntity } from "../../domain/entities/health-cycle.entity";
 import { HealthItemEntity } from "../../domain/entities/health-item.entity";
 import { HealthMixEntity } from "../../domain/entities/health-mix.entity";
+import { StaleHealthRevisionError } from "../../domain/errors/health.error";
 import { HealthRepositoryPort } from "../../domain/ports/health-repository.port";
 import { CalendarDomainService } from "../../domain/services/calendar.service";
+import { DilutionConversionDomainService } from "../../domain/services/dilution-conversion.service";
 import {
   HealthConfigurationDomainService,
   type StagedHealthPayload,
@@ -73,6 +75,8 @@ export class HealthService {
     private readonly calendar: CalendarDomainService,
     @Inject(StreakDomainService)
     private readonly streaks: StreakDomainService,
+    @Inject(DilutionConversionDomainService)
+    private readonly dilution: DilutionConversionDomainService,
   ) {}
 
   calculateDilution(input: DilutionInput): DilutionResult {
@@ -267,6 +271,26 @@ export class HealthService {
               },
             }
           : undefined;
+        if (payload.mixDependency) {
+          const [mixes, logs] = await Promise.all([
+            this.repository.findManyMixes({ where: { seat } }),
+            this.repository.findManyLogs({ where: { seat } }),
+          ]);
+          const mix =
+            mixes.find((row) => row.id === payload.mixDependency?.mixId) ??
+            null;
+          if (
+            !this.dilution.isMixStillUsableForCycle({
+              mix,
+              logs,
+              vialMg: payload.mixDependency.vialMg,
+              diluentMl: payload.mixDependency.diluentMl,
+              today,
+            })
+          ) {
+            throw new StaleHealthRevisionError();
+          }
+        }
         await this.repository.saveCycle({
           entity,
           isNew: payload.isNew,
@@ -283,7 +307,12 @@ export class HealthService {
           ...(newItem ? { newItem } : {}),
           ...(newMix ? { newMix } : {}),
           ...(payload.mixDependency
-            ? { mixDependency: { ...payload.mixDependency, today } }
+            ? {
+                mixDependency: {
+                  mixId: payload.mixDependency.mixId,
+                  revision: payload.mixDependency.revision,
+                },
+              }
             : {}),
         });
         return;

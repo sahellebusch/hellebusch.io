@@ -4,7 +4,6 @@ import { createDatabase, type DatabaseConnection } from "../../src/db/index";
 import { HealthCycleEntity } from "../../src/domains/health/domain/entities/health-cycle.entity";
 import { HealthItemEntity } from "../../src/domains/health/domain/entities/health-item.entity";
 import type { HealthOccurrenceRecord } from "../../src/domains/health/domain/types/health.types";
-import { DilutionConversionDomainService } from "../../src/domains/health/domain/services/dilution-conversion.service";
 import { DrizzleHealthAdapter } from "../../src/domains/health/infra/adapters/drizzle-health.adapter";
 import type { Username } from "../../src/domains/identity/domain/contracts/household-roster";
 import { createHouseholdSetupService } from "../../src/domains/identity/identity.module";
@@ -25,10 +24,7 @@ export class TestDatabaseFixture {
     this.connection = "db" in source ? source : createDatabase(source);
     const drizzleDb = new DrizzleDatabase(this.connection.db);
     this.settingsRepo = new DrizzleMemberSettingsAdapter(drizzleDb);
-    this.healthRepo = new DrizzleHealthAdapter(
-      drizzleDb,
-      new DilutionConversionDomainService(),
-    );
+    this.healthRepo = new DrizzleHealthAdapter(drizzleDb);
   }
 
   ready(): Promise<boolean> {
