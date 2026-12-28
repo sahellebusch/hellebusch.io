@@ -37,5 +37,6 @@ Run from the repository root:
 - `pnpm run check` — Prettier format check, Biome lint, and TypeScript typecheck
 - `pnpm test` — PostgreSQL integration and HTTP e2e suite (`tsx --test apps/api/test/*.test.ts`)
 - `pnpm run build` — Full workspace typecheck and Vite production build
-- `pnpm run db:generate` — Generate SQL migrations in `apps/api/drizzle` from `apps/api/src/db/schema.ts`
+- `pnpm run db:generate -- --name <snake_case_name>` — Generate a named SQL migration in `apps/api/drizzle` from `apps/api/src/db/schema.ts`
+- `pnpm run db:check-migrations` — Fail if any migration is unnamed, unnumbered, or uses a Drizzle default name
 - `pnpm run db:migrate` — Apply pending Drizzle migrations

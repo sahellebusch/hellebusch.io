@@ -15,7 +15,7 @@ Preserve these runtime entrypoints referenced by `package.json`, `Dockerfile`, a
 - `apps/api/src/main.ts` — HTTP server bootstrap, hosted env validation (`DATABASE_URL`, `APP_ORIGIN`), database readiness check, local setup gate, and graceful shutdown hooks.
 - `apps/api/src/app.ts` — `createApp(...)` Nest composition root wiring `ORPCModule`, `DatabaseModule`, `HealthProbeModule`, `IdentityModule`, `PreviewsModule`, `SettingsModule`, `HealthModule`, and `ChatModule`.
 - `apps/api/src/setup.ts` — interactive TTY CLI setup delegating to `identity` provisioning so CLI and hosted `identity.setup` share one atomic code path.
-- `apps/api/src/db/{config,index,migrate,schema}.ts` — Drizzle config, connection pool/migration helpers, migration runner, and domain-owned relational tables.
+- `apps/api/src/db/{config,index,migrate,schema,generate,check-migrations,migration-name}.ts` — Drizzle config, connection pool/migration helpers, named migration generator/checker, migration runner, and domain-owned relational tables.
 
 ## oRPC endpoints and error translation
 
@@ -38,3 +38,4 @@ Preserve these runtime entrypoints referenced by `package.json`, `Dockerfile`, a
 3. `DrizzleCredentialAdapter` (`domains/identity/`) acquires `pg_advisory_xact_lock(7_812_001)` to provision seats `1` (`sean`) and `2` (`kelly`) atomically and raises `PartialHouseholdStateError` if only 1 row exists.
 4. `DrizzleMemberSettingsAdapter` (`domains/settings/`) lazily initializes default settings for provisioned seats and commits updates with `WHERE seat = $1 AND revision = $2`, raising `StaleSettingsRevisionError` (`CONFLICT`) on mismatch.
 5. `DrizzleHealthAdapter` (`domains/health/`) persists relational items, mixes, cycles, occurrences, dose logs, and cursor-paginated history (`seq` identity), raising `StaleHealthRevisionError` (`CONFLICT`) on stale item/cycle revisions.
+6. Generate migrations only through `pnpm run db:generate -- --name <snake_case_name>`. `pnpm run db:check-migrations` rejects unnamed files and Drizzle default `adjective_hero` names.

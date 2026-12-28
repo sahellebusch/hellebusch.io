@@ -95,4 +95,5 @@ export class DrizzleMemberSettingsAdapter implements MemberSettingsRepositoryPor
 - Importing `DrizzleMemberSettingsAdapter` directly in application services or controllers (always inject `MemberSettingsRepositoryPort`).
 - Returning raw `InferSelectModel<typeof memberSettings>` rows outside the adapter.
 - Updating versioned tables without checking `revision` on the `WHERE` clause.
-- Editing SQL files under `apps/api/drizzle/` by hand instead of updating `apps/api/src/db/schema.ts` and running `pnpm run db:generate`.
+- Editing SQL files under `apps/api/drizzle/` by hand instead of updating `apps/api/src/db/schema.ts` and running `pnpm run db:generate -- --name <snake_case_name>`.
+- Generating a migration without `--name`, or accepting a Drizzle default `adjective_hero` filename.

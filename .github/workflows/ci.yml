@@ -56,6 +56,9 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      - name: Check named migrations
+        run: pnpm run db:check-migrations
+
       - name: Typecheck and build
         run: pnpm run build
 
