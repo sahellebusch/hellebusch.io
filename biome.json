@@ -15,7 +15,8 @@
       "!**/dist",
       "!**/.turbo",
       "!**/node_modules",
-      "!apps/api/drizzle/meta"
+      "!apps/api/drizzle/meta",
+      "!agents"
     ]
   },
   "formatter": {

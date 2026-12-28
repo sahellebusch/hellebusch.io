@@ -1,0 +1,82 @@
+name: PR reviewer
+
+on:
+  pull_request:
+    paths:
+      - agents/pr-reviewer/**
+      - .cursor/rules/ddd/**
+      - .cursor/rules/api/ddd-bindings.mdc
+      - documentation/Architecture/Domain Driven Architecture.md
+      - .github/workflows/pr-reviewer.yml
+  push:
+    branches:
+      - main
+    paths:
+      - agents/pr-reviewer/**
+      - .cursor/rules/ddd/**
+      - .cursor/rules/api/ddd-bindings.mdc
+      - documentation/Architecture/Domain Driven Architecture.md
+      - .github/workflows/pr-reviewer.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agents/pr-reviewer
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+          cache-dependency-path: agents/pr-reviewer/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate agent
+        run: npx agent-sdk validate --dir .
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+  deploy:
+    name: Deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agents/pr-reviewer
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+          cache-dependency-path: agents/pr-reviewer/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Deploy reviewer
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: npx agent-sdk deploy --dir . --cursor-events-repo sahellebusch/hellebusch.io

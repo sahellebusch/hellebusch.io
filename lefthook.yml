@@ -3,8 +3,10 @@ pre-commit:
   commands:
     biome:
       glob: "*.{js,mjs,cjs,ts,tsx}"
+      exclude: "agents/**"
       stage_fixed: true
       run: pnpm exec biome lint --no-errors-on-unmatched {staged_files}
     prettier:
+      exclude: "agents/**"
       stage_fixed: true
       run: pnpm exec prettier --check --ignore-unknown {staged_files}
