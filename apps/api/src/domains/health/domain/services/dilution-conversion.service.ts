@@ -110,6 +110,21 @@ export class DilutionConversionDomainService {
     return { usable, hadDepleted, hadExpired };
   }
 
+  isMixStillUsableForCycle(params: {
+    readonly mix: HealthMixEntity | null;
+    readonly logs: readonly HealthDoseLogRecord[];
+    readonly vialMg: number;
+    readonly diluentMl: number;
+    readonly today: string;
+  }): boolean {
+    const { mix, logs, vialMg, diluentMl, today } = params;
+    if (!mix) return false;
+    if (mix.depletedAt !== null) return false;
+    if (mix.vialMg !== vialMg || mix.diluentMl !== diluentMl) return false;
+    if (mix.beyondUseOn !== null && mix.beyondUseOn < today) return false;
+    return this.remainingMg(mix, logs) > 0;
+  }
+
   convertSyringeUnitsToMass(params: {
     readonly syringeUnits: number;
     readonly vialMg: number;

@@ -26,7 +26,12 @@ export class DrizzlePushSubscriptionAdapter extends PushSubscriptionRepositoryPo
     const [record] = await this.database.db
       .select()
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.endpoint, where.endpoint))
+      .where(
+        and(
+          eq(pushSubscriptions.seat, where.seatEndpoint.seat),
+          eq(pushSubscriptions.endpoint, where.seatEndpoint.endpoint),
+        ),
+      )
       .limit(1);
     return record ? this.toDomain(record) : null;
   }

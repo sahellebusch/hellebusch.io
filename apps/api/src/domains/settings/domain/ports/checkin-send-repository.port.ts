@@ -1,5 +1,6 @@
 import type { WhereUnique } from "../../../../shared/ddd/repository-query.types";
-import type { CheckinSendRecord, CheckinSlot } from "../types/checkin.types";
+import type { CheckinSendEntity } from "../entities/checkin-send.entity";
+import type { CheckinSlot } from "../types/checkin.types";
 
 export type CheckinSendWhereUnique = WhereUnique<{
   seatDateSlot: {
@@ -16,6 +17,6 @@ export type FindOneCheckinSendOptions = {
 export abstract class CheckinSendRepositoryPort {
   abstract findOne(
     options: FindOneCheckinSendOptions,
-  ): Promise<CheckinSendRecord | null>;
-  abstract save(record: CheckinSendRecord): Promise<boolean>;
+  ): Promise<CheckinSendEntity | null>;
+  abstract save(entity: CheckinSendEntity): Promise<boolean>;
 }

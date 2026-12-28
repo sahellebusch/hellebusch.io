@@ -97,7 +97,7 @@ flowchart TD
 
 | Tier       | Key          | Domain     | Responsibility                                                                                                                                               |
 | ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool`), isolated preview staging, and `chat.decide` routing across domains                  |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, and `chat.decide` routing across domains  |
 | Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)    |
 | Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures |
 | System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard               |
@@ -190,7 +190,7 @@ apps/api/src/
 | Application or domain service | `*.service.ts`                   | `HealthService` / `CalendarDomainService`                 |
 | Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageHealthPreviewCommand` / `GetMemberSettingsQuery`    |
 | oRPC controller               | `*.orpc.controller.ts`           | `HealthOrpcController` / `SettingsOrpcController`         |
-| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool`                             |
+| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool` / `RegimenTool`             |
 
 ---
 

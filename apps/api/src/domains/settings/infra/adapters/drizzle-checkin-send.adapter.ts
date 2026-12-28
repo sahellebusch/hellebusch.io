@@ -2,12 +2,11 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, type InferSelectModel } from "drizzle-orm";
 import { checkinSends } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
-import type { CheckinSendRecord } from "../../domain/types/checkin.types";
+import { CheckinSendEntity } from "../../domain/entities/checkin-send.entity";
 import {
   CheckinSendRepositoryPort,
   type FindOneCheckinSendOptions,
 } from "../../domain/ports/checkin-send-repository.port";
-
 type CheckinSendRow = InferSelectModel<typeof checkinSends>;
 
 @Injectable()
@@ -20,7 +19,7 @@ export class DrizzleCheckinSendAdapter extends CheckinSendRepositoryPort {
 
   async findOne({
     where,
-  }: FindOneCheckinSendOptions): Promise<CheckinSendRecord | null> {
+  }: FindOneCheckinSendOptions): Promise<CheckinSendEntity | null> {
     const [record] = await this.database.db
       .select()
       .from(checkinSends)
@@ -35,30 +34,30 @@ export class DrizzleCheckinSendAdapter extends CheckinSendRepositoryPort {
     return record ? this.toDomain(record) : null;
   }
 
-  async save(record: CheckinSendRecord): Promise<boolean> {
+  async save(entity: CheckinSendEntity): Promise<boolean> {
     const inserted = await this.database.db
       .insert(checkinSends)
-      .values(this.toRecord(record))
+      .values(this.toRecord(entity))
       .onConflictDoNothing()
       .returning({ seat: checkinSends.seat });
     return inserted.length === 1;
   }
 
-  private toDomain(record: CheckinSendRow): CheckinSendRecord {
-    return {
+  private toDomain(record: CheckinSendRow): CheckinSendEntity {
+    return CheckinSendEntity.create({
       seat: record.seat,
       localDate: record.localDate,
       slot: record.slot,
       sentAt: record.sentAt,
-    };
+    });
   }
 
-  private toRecord(record: CheckinSendRecord) {
+  private toRecord(entity: CheckinSendEntity) {
     return {
-      seat: record.seat,
-      localDate: record.localDate,
-      slot: record.slot,
-      sentAt: record.sentAt,
+      seat: entity.seat,
+      localDate: entity.localDate,
+      slot: entity.slot,
+      sentAt: entity.sentAt,
     };
   }
 }

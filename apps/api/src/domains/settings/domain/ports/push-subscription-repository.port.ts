@@ -5,7 +5,10 @@ import type {
 import type { PushSubscriptionEntity } from "../entities/push-subscription.entity";
 
 export type PushSubscriptionWhereUnique = WhereUnique<{
-  endpoint: string;
+  seatEndpoint: {
+    seat: number;
+    endpoint: string;
+  };
 }>;
 
 export type PushSubscriptionWhere = Where<{

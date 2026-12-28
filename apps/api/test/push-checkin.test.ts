@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { createApp } from "../src/app";
 import { CheckinScheduleDomainService } from "../src/domains/settings/domain/services/checkin-schedule.service";
+import { CheckinSendEntity } from "../src/domains/settings/domain/entities/checkin-send.entity";
 import { PushSubscriptionEntity } from "../src/domains/settings/domain/entities/push-subscription.entity";
 import { DrizzleCheckinSendAdapter } from "../src/domains/settings/infra/adapters/drizzle-checkin-send.adapter";
 import { DrizzlePushSubscriptionAdapter } from "../src/domains/settings/infra/adapters/drizzle-push-subscription.adapter";
@@ -85,18 +86,22 @@ test("push subscriptions persist per seat and check-in sends are unique per slot
   assert.equal(listed.length, 1);
   assert.equal(listed[0]?.endpoint, entity.endpoint);
 
-  const first = await sends.save({
-    seat: 1,
-    localDate: "2026-12-28",
-    slot: "morning",
-    sentAt: "2026-12-28T16:00:00.000Z",
-  });
-  const second = await sends.save({
-    seat: 1,
-    localDate: "2026-12-28",
-    slot: "morning",
-    sentAt: "2026-12-28T16:01:00.000Z",
-  });
+  const first = await sends.save(
+    CheckinSendEntity.create({
+      seat: 1,
+      localDate: "2026-12-28",
+      slot: "morning",
+      sentAt: "2026-12-28T16:00:00.000Z",
+    }),
+  );
+  const second = await sends.save(
+    CheckinSendEntity.create({
+      seat: 1,
+      localDate: "2026-12-28",
+      slot: "morning",
+      sentAt: "2026-12-28T16:01:00.000Z",
+    }),
+  );
   assert.equal(first, true);
   assert.equal(second, false);
   let now = new Date("2026-12-29T16:00Z");

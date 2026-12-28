@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { PushSubscriptionInput } from "@house/contract";
 import { createUlid } from "../../../../shared/ddd/ulid";
 import { household } from "../../../identity/domain/contracts/household-roster";
+import { CheckinSendEntity } from "../../domain/entities/checkin-send.entity";
 import { PushSubscriptionEntity } from "../../domain/entities/push-subscription.entity";
 import { CheckinSendRepositoryPort } from "../../domain/ports/checkin-send-repository.port";
 import { ClockPort } from "../../domain/ports/clock.port";
@@ -36,11 +37,13 @@ export class PushCheckinService {
 
   async getPushPublicKey(seat: number, endpoint?: string) {
     const current = endpoint
-      ? await this.subscriptions.findOne({ where: { endpoint } })
+      ? await this.subscriptions.findOne({
+          where: { seatEndpoint: { seat, endpoint } },
+        })
       : null;
     return {
       publicKey: this.sender.isConfigured() ? this.sender.publicKey() : null,
-      subscribed: current?.seat === seat,
+      subscribed: current !== null,
     };
   }
 
@@ -49,7 +52,7 @@ export class PushCheckinService {
     input: PushSubscriptionInput,
   ): Promise<Record<string, never>> {
     const existing = await this.subscriptions.findOne({
-      where: { endpoint: input.endpoint },
+      where: { seatEndpoint: { seat, endpoint: input.endpoint } },
     });
     const entity = PushSubscriptionEntity.create({
       id: existing?.id ?? createUlid(),
@@ -73,8 +76,10 @@ export class PushCheckinService {
 
   async sendTestNotification(seat: number, endpoint: string) {
     if (!this.sender.isConfigured()) return { status: "unavailable" } as const;
-    const device = await this.subscriptions.findOne({ where: { endpoint } });
-    if (device?.seat !== seat) return { status: "expired" } as const;
+    const device = await this.subscriptions.findOne({
+      where: { seatEndpoint: { seat, endpoint } },
+    });
+    if (!device) return { status: "expired" } as const;
     try {
       const result = await this.sender.send(device, {
         ...CHECKIN_PAYLOAD,
@@ -108,12 +113,14 @@ export class PushCheckinService {
         });
         if (!subscriptions.length) continue;
         // Reserve the slot atomically before contacting external providers.
-        const claimed = await this.sends.save({
-          seat: member.seat,
-          localDate,
-          slot,
-          sentAt: now.toISOString(),
-        });
+        const claimed = await this.sends.save(
+          CheckinSendEntity.create({
+            seat: member.seat,
+            localDate,
+            slot,
+            sentAt: now.toISOString(),
+          }),
+        );
         if (!claimed) continue;
         for (const subscription of subscriptions) {
           try {

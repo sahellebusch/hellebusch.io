@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { sendNotification, setVapidDetails } from "web-push";
 import type { PushSubscriptionEntity } from "../../domain/entities/push-subscription.entity";
+import { PushDeliveryError } from "../../domain/errors/settings.error";
 import {
   PushSenderPort,
   type PushSendResult,
@@ -60,7 +61,7 @@ export class WebPushSenderAdapter extends PushSenderPort {
           ? Number(error.statusCode)
           : 0;
       if (status === 404 || status === 410) return "gone";
-      throw error;
+      throw new PushDeliveryError(error);
     }
   }
 }

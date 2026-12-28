@@ -36,19 +36,18 @@ import {
   type HealthCycleWhereUnique,
   HealthRepositoryPort,
 } from "../../domain/ports/health-repository.port";
+import { DilutionConversionDomainService } from "../../domain/services/dilution-conversion.service";
 import type {
   CorrectLogPlan,
   LogDosePlan,
   ReconciliationPlan,
   SkipDosePlan,
 } from "../../domain/services/regimen.service";
-import {
-  domainAmountToMg,
-  type DomainDoseUnit,
-  type HealthDoseLogRecord,
-  type HealthHistoryEventRecord,
-  type HealthHistoryPageRecord,
-  type HealthOccurrenceRecord,
+import type {
+  HealthDoseLogRecord,
+  HealthHistoryEventRecord,
+  HealthHistoryPageRecord,
+  HealthOccurrenceRecord,
 } from "../../domain/types/health.types";
 
 type ItemRow = InferSelectModel<typeof healthItems>;
@@ -62,6 +61,8 @@ type HistoryRow = InferSelectModel<typeof healthHistory>;
 export class DrizzleHealthAdapter extends HealthRepositoryPort {
   constructor(
     @Inject(DrizzleDatabase) private readonly database: DrizzleDatabase,
+    @Inject(DilutionConversionDomainService)
+    private readonly dilution: DilutionConversionDomainService,
   ) {
     super();
   }
@@ -292,38 +293,24 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
             ),
           )
           .limit(1);
-        if (
-          !mix ||
-          mix.depletedAt !== null ||
-          mix.vialMg !== dep.vialMg ||
-          mix.diluentMl !== dep.diluentMl ||
-          (mix.beyondUseOn !== null && mix.beyondUseOn < dep.today)
-        ) {
-          throw new StaleHealthRevisionError();
-        }
         const logs = await tx
-          .select({
-            amount: healthDoseLogs.amount,
-            unit: healthDoseLogs.unit,
-          })
+          .select()
           .from(healthDoseLogs)
           .where(
             and(
               eq(healthDoseLogs.seat, record.seat),
               eq(healthDoseLogs.mixId, dep.mixId),
-              eq(healthDoseLogs.status, "taken"),
-              sql`${healthDoseLogs.voidedAt} is null`,
             ),
           );
-        const usedMg = logs.reduce((sum, log) => {
-          if (log.amount && (log.unit === "mg" || log.unit === "mcg")) {
-            return (
-              sum + domainAmountToMg(log.amount, log.unit as DomainDoseUnit)
-            );
-          }
-          return sum;
-        }, 0);
-        if (mix.vialMg - usedMg <= 0) {
+        if (
+          !this.dilution.isMixStillUsableForCycle({
+            mix: mix ? this.toMixDomain(mix) : null,
+            logs: logs.map((log) => this.toLogDomain(log)),
+            vialMg: dep.vialMg,
+            diluentMl: dep.diluentMl,
+            today: dep.today,
+          })
+        ) {
           throw new StaleHealthRevisionError();
         }
       }
