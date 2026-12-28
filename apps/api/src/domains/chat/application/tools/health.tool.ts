@@ -7,16 +7,11 @@ import {
   type HealthOperation,
   type Input,
 } from "@house/contract";
-import {
-  StageHealthPreviewCommand,
-  StageHealthPreviewCommandHandler,
-} from "../../../health/application/cqrs/commands/stage-health-preview.command";
-import {
-  ChatCycleIntentDomainService,
-  type ChatConversationTurn,
-  type CycleToolPatch,
-  type ExtractedCycleIntent,
+import type {
+  ChatConversationTurn,
+  ExtractedCycleIntent,
 } from "../../domain/services/chat-cycle-intent.service";
+import { HealthChatToolService } from "../services/health-chat-tool.service";
 import { chatInputSchema } from "./chat-input-schema";
 import {
   ChatTool,
@@ -37,10 +32,8 @@ const HEALTH_TOOL_DESCRIPTIONS: Record<HealthOperation, string> = {
 @ChatTool()
 export class HealthTool implements ChatToolProvider {
   constructor(
-    @Inject(StageHealthPreviewCommandHandler)
-    private readonly stageHealthPreview: StageHealthPreviewCommandHandler,
-    @Inject(ChatCycleIntentDomainService)
-    private readonly cycleIntent: ChatCycleIntentDomainService,
+    @Inject(HealthChatToolService)
+    private readonly healthChat: HealthChatToolService,
   ) {}
 
   buildToolSet(
@@ -48,7 +41,7 @@ export class HealthTool implements ChatToolProvider {
     message: string,
     history?: readonly ChatConversationTurn[],
   ): ToolSet {
-    const intent = this.cycleIntent.extractIntent(message, history);
+    const intent = this.healthChat.extractIntent(message, history);
     const tools: ToolSet = Object.create(null);
     for (const operation of Object.keys(
       healthOperations,
@@ -63,23 +56,12 @@ export class HealthTool implements ChatToolProvider {
         inputSchema: chatInputSchema(inputSchema),
         execute: async (input) => {
           const parsed = schema.inputSchema!.parse(input);
-          const args =
-            operation === "saveCycle"
-              ? schema.inputSchema!.parse(
-                  this.cycleIntent.reconcileSaveCyclePatch(
-                    parsed as CycleToolPatch,
-                    intent,
-                  ),
-                )
-              : parsed;
-          const result = await this.stageHealthPreview.execute(
-            new StageHealthPreviewCommand({
-              seat: scope.seat,
-              sessionKey: scope.key,
-              operation,
-              input: args as Input<HealthOperation>,
-            }),
-          );
+          const result = await this.healthChat.stagePreview({
+            scope,
+            operation,
+            input: parsed as Input<HealthOperation>,
+            intent,
+          });
           return schema.outputSchema!.parse(result);
         },
       });
@@ -90,7 +72,6 @@ export class HealthTool implements ChatToolProvider {
   // Don't let a model invent calendar dates. The original contract still
   // validates the whole patch before the application service sees it.
   private cycleToolInput(intent: ExtractedCycleIntent) {
-    const baseMix = healthOperations.saveCycle["~orpc"].inputSchema!.shape.mix;
     const dates = intent.explicitDates;
     const mixSchema = dates
       ? z
@@ -106,7 +87,6 @@ export class HealthTool implements ChatToolProvider {
             diluentMl: z.number().positive().max(1_000_000),
           })
           .optional();
-    void baseMix;
 
     const schema = healthOperations.saveCycle["~orpc"].inputSchema!.extend({
       unit: regimenUnit.optional(),

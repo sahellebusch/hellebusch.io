@@ -319,16 +319,16 @@ export class HealthConfigurationDomainService {
     existingCycles: readonly HealthCycleEntity[],
     input: SaveCycleInputParams,
     preferences: HealthMemberPreferences,
-    options?: {
+    options: {
       readonly mixes?: readonly HealthMixEntity[];
       readonly logs?: readonly HealthDoseLogRecord[];
-      readonly at?: Date;
+      readonly at: Date;
     },
   ): StagedHealthChange {
     const kind: DomainRegimenKind = input.kind ?? "peptide";
-    const mixes = options?.mixes ?? [];
-    const logs = options?.logs ?? [];
-    const at = options?.at ?? new Date();
+    const mixes = options.mixes ?? [];
+    const logs = options.logs ?? [];
+    const at = options.at;
 
     if (
       kind !== "peptide" &&

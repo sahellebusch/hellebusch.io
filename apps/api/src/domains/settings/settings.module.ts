@@ -3,7 +3,6 @@ import { PreviewsModule } from "../previews/previews.module";
 import { SettingsOrpcController } from "./application/controllers/settings.orpc.controller";
 import { ApplySettingsPreviewCommandHandler } from "./application/cqrs/commands/apply-settings-preview.command";
 import { StageSettingsPreviewCommandHandler } from "./application/cqrs/commands/stage-settings-preview.command";
-import { StartCheckinSchedulerCommandHandler } from "./application/cqrs/commands/start-checkin-scheduler.command";
 import { GetMemberSettingsQueryHandler } from "./application/cqrs/queries/get-member-settings.query";
 import { CheckinSchedulerService } from "./application/services/checkin-scheduler.service";
 import { MemberSettingsService } from "./application/services/member-settings.service";
@@ -53,13 +52,11 @@ import { WebPushSenderAdapter } from "./infra/adapters/web-push-sender.adapter";
     GetMemberSettingsQueryHandler,
     StageSettingsPreviewCommandHandler,
     ApplySettingsPreviewCommandHandler,
-    StartCheckinSchedulerCommandHandler,
   ],
   exports: [
     GetMemberSettingsQueryHandler,
     StageSettingsPreviewCommandHandler,
     ApplySettingsPreviewCommandHandler,
-    StartCheckinSchedulerCommandHandler,
   ],
 })
 export class SettingsModule {}

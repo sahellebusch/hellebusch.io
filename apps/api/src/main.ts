@@ -5,10 +5,6 @@ import { createDatabase, createPool } from "./db/index";
 import { allowedOrigins } from "./domains/identity/application/services/household-access.guard";
 import { createHouseholdSetupService } from "./domains/identity/identity.module";
 import { hasGrokKey } from "./domains/chat/infra/adapters/xai-chat-model.adapter";
-import {
-  StartCheckinSchedulerCommand,
-  StartCheckinSchedulerCommandHandler,
-} from "./domains/settings/application/cqrs/commands/start-checkin-scheduler.command";
 
 const hosted = isHostedRuntime();
 const url = databaseUrl();
@@ -48,9 +44,6 @@ const host = hosted
   ? process.env.HOST || "::"
   : process.env.HOST || "127.0.0.1";
 await app.listen(port, host);
-app
-  .get(StartCheckinSchedulerCommandHandler)
-  .execute(new StartCheckinSchedulerCommand());
 const grokStatus = hasGrokKey()
   ? "Grok chat: enabled"
   : "Grok chat: disabled (set XAI_API_KEY in apps/api/.env)";

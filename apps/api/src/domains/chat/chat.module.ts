@@ -6,6 +6,7 @@ import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
 import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
+import { HealthChatToolService } from "./application/services/health-chat-tool.service";
 import { HouseholdChatService } from "./application/services/household-chat.service";
 import { PreviewDecisionService } from "./application/services/preview-decision.service";
 import { HealthTool } from "./application/tools/health.tool";
@@ -31,6 +32,7 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
         provide: ChatModelPort,
         useFactory: () => new XaiChatModelAdapter(model),
       },
+      HealthChatToolService,
       SettingsTool,
       HealthTool,
       RegimenTool,

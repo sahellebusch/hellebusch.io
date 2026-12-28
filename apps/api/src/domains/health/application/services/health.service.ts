@@ -132,7 +132,11 @@ export class HealthService {
       cycles,
       input,
       settings.preferences,
-      { mixes, logs },
+      {
+        mixes,
+        logs,
+        at: new Date(),
+      },
     );
     return this.stageChange(scope, change);
   }
@@ -291,7 +295,7 @@ export class HealthService {
             throw new StaleHealthRevisionError();
           }
         }
-        await this.repository.saveCycle({
+        const cycleWrite = {
           entity,
           isNew: payload.isNew,
           expectedRevision,
@@ -299,13 +303,11 @@ export class HealthService {
             id: createUlid(),
             seat,
             regimen: entity.kind,
-            kind: "cycle",
+            kind: "cycle" as const,
             at: stamp,
             summary: payload.historySummary,
             itemId: entity.itemId,
           },
-          ...(newItem ? { newItem } : {}),
-          ...(newMix ? { newMix } : {}),
           ...(payload.mixDependency
             ? {
                 mixDependency: {
@@ -314,7 +316,16 @@ export class HealthService {
                 },
               }
             : {}),
-        });
+        };
+        if (newItem || newMix) {
+          await this.repository.commitConfirmedCycle({
+            ...cycleWrite,
+            ...(newItem ? { newItem } : {}),
+            ...(newMix ? { newMix } : {}),
+          });
+        } else {
+          await this.repository.saveCycle(cycleWrite);
+        }
         return;
       }
       case "endCycle": {

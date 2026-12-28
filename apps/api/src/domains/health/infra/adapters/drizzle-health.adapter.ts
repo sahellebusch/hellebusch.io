@@ -259,6 +259,19 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     isNew: boolean;
     expectedRevision: number;
     history: HealthHistoryRecord;
+    mixDependency?: {
+      mixId: string;
+      revision: number;
+    };
+  }): Promise<void> {
+    await this.commitConfirmedCycle(params);
+  }
+
+  async commitConfirmedCycle(params: {
+    entity: HealthCycleEntity;
+    isNew: boolean;
+    expectedRevision: number;
+    history: HealthHistoryRecord;
     newItem?: {
       entity: HealthItemEntity;
       history: HealthHistoryRecord;
