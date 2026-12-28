@@ -22,7 +22,7 @@ Detail: [guide § Authorization and session scope](../../../documentation/Archit
 ## Agent tools
 
 1. Tools in `domains/chat/application/tools/` are adapters over `operations` in `@house/contract`.
-2. Tools read settings or stage previews through `member-state` CQRS contracts; they never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
+2. Tools read settings or stage previews through `settings` and `health` CQRS contracts; they never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
 3. Stage chat previews under an ephemeral staging key and promote to the live `session.key` only after a single valid tool call succeeds.
 
 ## Mappers
@@ -35,4 +35,4 @@ Detail: [guide § Authorization and session scope](../../../documentation/Archit
 Detail: [guide § Transactions and optimistic concurrency](../../../documentation/Architecture/Domain%20Driven%20Architecture.md#transactions-and-optimistic-concurrency).
 
 1. Multi-row household provisioning runs inside a Drizzle transaction guarded by PostgreSQL advisory lock `7_812_001`.
-2. Per-seat document updates enforce optimistic concurrency via `expectedRevision` on `MemberStateRepositoryPort.save`, failing closed with `StaleMemberRevisionError` when concurrent changes occur.
+2. Optimistic concurrency enforces `expectedRevision` on domain repository saves (`MemberSettingsRepositoryPort.save`, `HealthRepositoryPort.upsertItem`, `HealthRepositoryPort.upsertCycle`), failing closed with `StaleSettingsRevisionError` or `StaleHealthRevisionError` when concurrent changes occur.

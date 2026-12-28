@@ -13,18 +13,19 @@ import type { Session } from "../../../identity/domain/entities/session.entity";
 import {
   PromoteStagedPreviewCommand,
   PromoteStagedPreviewCommandHandler,
-} from "../../../member-state/application/cqrs/commands/promote-staged-preview.command";
+} from "../../../previews/application/cqrs/commands/promote-staged-preview.command";
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
-import { MemberSettingsTool } from "../tools/member-settings.tool";
+import { HealthTool } from "../tools/health.tool";
+import { SettingsTool } from "../tools/settings.tool";
 
 const FALLBACK_REPLY =
   "I couldn’t match that request. Try asking a question, or “Show my settings” and “Use a 24-hour clock”.";
 
 const SYSTEM_INSTRUCTIONS = `You are the signed-in person's household assistant.
 Answer ordinary questions in plain prose. Keep replies concise.
-When the person wants to read or change their own settings, invoke exactly one provided tool and do not print a tool name or JSON.
-Send a minimal settings patch. Never include a field the user did not specify. No guessed dates or times.
+When the person wants to read or change their own settings or schedules, invoke exactly one provided tool and do not print a tool name or JSON.
+Send a minimal patch. Never include a field the user did not specify. No guessed dates or times.
 Use booleans for reminders, local HH:mm times, and YYYY-MM-DD dates.
 On and off counts never imply weekdays. For changes to an on/off cycle send only name and window.
 Record only amounts the member typed. Never invent a dose.
@@ -35,8 +36,10 @@ export type ChatTurn = { role: "user" | "assistant"; text: string };
 @Injectable()
 export class HouseholdChatService {
   constructor(
-    @Inject(MemberSettingsTool)
-    private readonly settingsTools: MemberSettingsTool,
+    @Inject(SettingsTool)
+    private readonly settingsTools: SettingsTool,
+    @Inject(HealthTool)
+    private readonly healthTools: HealthTool,
     @Inject(PromoteStagedPreviewCommandHandler)
     private readonly promotePreview: PromoteStagedPreviewCommandHandler,
     @Inject(ChatGuardrailsDomainService)
@@ -49,7 +52,13 @@ export class HouseholdChatService {
     scope: Session | { readonly seat: number; readonly key: string },
     message: string,
   ): ToolSet {
-    return this.settingsTools.buildToolSet(scope, message);
+    const tools: ToolSet = Object.create(null);
+    Object.assign(
+      tools,
+      this.settingsTools.buildToolSet(scope),
+      this.healthTools.buildToolSet(scope, message),
+    );
+    return tools;
   }
 
   async send(

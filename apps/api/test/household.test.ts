@@ -170,7 +170,7 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   const store = await withTestStore(t);
   await store.initialize({ sean: "disabled", kelly: "disabled" });
   const harness = store.createSettingsHarness();
-  const service = harness.settingsService;
+  const { settingsService, decisionService } = harness;
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("updatePreferences", { timeZone: "Nowhere" }),
@@ -202,15 +202,17 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   assert.equal(model.doGenerateCalls[1].prompt.at(-1)?.role, "tool");
   const first = await chat.send(session, "Use a 24-hour clock");
   assert.ok(first.preview);
-  await assert.rejects(() => service.decide(otherTab, first.preview!.id, true));
+  await assert.rejects(() =>
+    decisionService.decide(otherTab, first.preview!.id, true),
+  );
   const second = await chat.send(otherTab, "Turn on missed dose reminders");
   assert.ok(second.preview);
-  await service.decide(session, first.preview.id, true);
+  await decisionService.decide(session, first.preview.id, true);
   await assert.rejects(() =>
-    service.decide(otherTab, second.preview!.id, true),
+    decisionService.decide(otherTab, second.preview!.id, true),
   );
   assert.equal(
-    (await service.getSettings(session)).reminders.doseMissed,
+    (await settingsService.getSettings(session.seat)).reminders.doseMissed,
     false,
   );
 });
@@ -345,7 +347,7 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
     400,
   );
   assert.equal(
-    (await post("regimen.saveCycle", { name: "Morning", times: ["25:00"] }, a))
+    (await post("health.saveCycle", { name: "Morning", times: ["25:00"] }, a))
       .status,
     400,
   );
@@ -363,7 +365,10 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
     Object.keys(operations).sort(),
   );
   const decision = { id: turn.body.preview.id, confirm: true };
-  assert.deepEqual((await post("settings.get", {}, a)).body.cycles, []);
+  assert.deepEqual(
+    (await post("health.listCycles", { kind: "peptide" }, a)).body.items,
+    [],
+  );
   assert.equal((await post("chat.decide", decision, b)).status, 409);
   assert.equal(
     (await post("chat.decide", { ...decision, times: ["10:00"] }, a)).status,
@@ -373,14 +378,22 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
   assert.equal((await post("chat.decide", decision, a)).status, 409);
   const result = await post("chat.send", { message: "Show my settings" }, a);
   assert.equal(model.doGenerateCalls.length, 2);
-  const cycle = result.body.settings.cycles[0];
+  assert.ok(result.body.settings);
+  const cycle = (await post("health.listCycles", { kind: "peptide" }, a)).body
+    .items[0];
   assert.deepEqual(cycle.times, ["08:00", "17:00"]);
   assert.deepEqual(cycle.window, { on: 5, off: 2 });
   assert.deepEqual(cycle.pattern.days, ["Mon", "Wed", "Fri"]);
-  assert.deepEqual((await post("settings.get", {}, b)).body.cycles, []);
-  const end = await post("regimen.endCycle", { name: "Morning" }, a);
+  assert.deepEqual(
+    (await post("health.listCycles", { kind: "peptide" }, b)).body.items,
+    [],
+  );
+  const end = await post("health.endCycle", { name: "Morning" }, a);
   await post("chat.decide", { id: end.body.id, confirm: false }, a);
-  assert.equal((await post("settings.get", {}, a)).body.cycles.length, 1);
+  assert.equal(
+    (await post("health.listCycles", { kind: "peptide" }, a)).body.items.length,
+    1,
+  );
   await post("identity.logout", {}, a);
   assert.equal((await post("settings.get", {}, a)).status, 401);
 });

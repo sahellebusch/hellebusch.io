@@ -36,20 +36,20 @@ import type {
   Where,
   WhereUnique,
 } from "../../../../shared/ddd/repository-query.types";
-import type { MemberStateAggregate } from "../aggregates/member-state.aggregate";
+import type { MemberSettingsAggregate } from "../aggregates/member-settings.aggregate";
 
-export type MemberStateWhereUnique = WhereUnique<{ seat: number }>;
-export type MemberStateWhere = Where<{ seats: readonly number[] }>;
+export type MemberSettingsWhereUnique = WhereUnique<{ seat: number }>;
+export type MemberSettingsWhere = Where<{ seats: readonly number[] }>;
 
-export type FindOneMemberStateOptions = { where: MemberStateWhereUnique };
-export type FindManyMemberStatesOptions = { where?: MemberStateWhere };
+export type FindOneMemberSettingsOptions = { where: MemberSettingsWhereUnique };
+export type FindManyMemberSettingsOptions = { where?: MemberSettingsWhere };
 
-export abstract class MemberStateRepositoryPort {
+export abstract class MemberSettingsRepositoryPort {
   abstract findOne(
-    options: FindOneMemberStateOptions,
-  ): Promise<MemberStateAggregate | null>;
+    options: FindOneMemberSettingsOptions,
+  ): Promise<MemberSettingsAggregate | null>;
   abstract save(
-    aggregate: MemberStateAggregate,
+    aggregate: MemberSettingsAggregate,
     expectedRevision: number,
   ): Promise<number>;
 }

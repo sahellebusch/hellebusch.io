@@ -1,0 +1,73 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type { DecideResult } from "@house/contract";
+import {
+  ApplyHealthPreviewCommand,
+  ApplyHealthPreviewCommandHandler,
+} from "../../../health/application/cqrs/commands/apply-health-preview.command";
+import {
+  ConsumePreviewCommand,
+  ConsumePreviewCommandHandler,
+} from "../../../previews/application/cqrs/commands/consume-preview.command";
+import {
+  ApplySettingsPreviewCommand,
+  ApplySettingsPreviewCommandHandler,
+} from "../../../settings/application/cqrs/commands/apply-settings-preview.command";
+
+export interface DecisionSessionScope {
+  readonly seat: number;
+  readonly key: string;
+}
+
+@Injectable()
+export class PreviewDecisionService {
+  constructor(
+    @Inject(ConsumePreviewCommandHandler)
+    private readonly consumePreview: ConsumePreviewCommandHandler,
+    @Inject(ApplySettingsPreviewCommandHandler)
+    private readonly applySettings: ApplySettingsPreviewCommandHandler,
+    @Inject(ApplyHealthPreviewCommandHandler)
+    private readonly applyHealth: ApplyHealthPreviewCommandHandler,
+  ) {}
+
+  // Deliberately not exposed as a chat tool. Only explicit user confirmation calls this.
+  async decide(
+    scope: DecisionSessionScope,
+    id: string,
+    confirm: boolean,
+  ): Promise<DecideResult> {
+    const draft = this.consumePreview.execute(
+      new ConsumePreviewCommand({
+        seat: scope.seat,
+        sessionKey: scope.key,
+        previewId: id,
+      }),
+    );
+
+    if (!confirm) {
+      return { committed: false };
+    }
+
+    switch (draft.domain) {
+      case "settings":
+        await this.applySettings.execute(
+          new ApplySettingsPreviewCommand({
+            seat: scope.seat,
+            expectedRevision: draft.expectedRevision,
+            payload: draft.payload,
+          }),
+        );
+        break;
+      case "health":
+        await this.applyHealth.execute(
+          new ApplyHealthPreviewCommand({
+            seat: scope.seat,
+            expectedRevision: draft.expectedRevision,
+            payload: draft.payload,
+          }),
+        );
+        break;
+    }
+
+    return { committed: true };
+  }
+}

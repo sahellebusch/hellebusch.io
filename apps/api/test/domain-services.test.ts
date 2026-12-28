@@ -4,10 +4,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ChatGuardrailsDomainService } from "../src/domains/chat/domain/services/chat-guardrails.service";
+import { HealthItemEntity } from "../src/domains/health/domain/entities/health-records.entity";
+import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
+import { StreakDomainService } from "../src/domains/health/domain/services/streak.service";
 import { initialSettings } from "../src/domains/identity/domain/contracts/household-roster";
-import { MemberStateAggregate } from "../src/domains/member-state/domain/aggregates/member-state.aggregate";
-import { CalendarDomainService } from "../src/domains/member-state/domain/services/calendar.service";
-import { StreakDomainService } from "../src/domains/member-state/domain/services/streak.service";
+import { MemberSettingsAggregate } from "../src/domains/settings/domain/aggregates/member-settings.aggregate";
 
 const srcDir = fileURLToPath(new URL("../src", import.meta.url));
 const domainsDir = path.join(srcDir, "domains");
@@ -36,8 +37,8 @@ function runtimeImports(source: string): string[] {
   return specs;
 }
 
-test("MemberStateAggregate enforces immutability and validates invariants on creation", () => {
-  const aggregate = MemberStateAggregate.create({
+test("MemberSettingsAggregate and HealthItemEntity enforce immutability and validate invariants", () => {
+  const aggregate = MemberSettingsAggregate.create({
     seat: 1,
     revision: 3,
     data: initialSettings("Sean Hellebusch"),
@@ -57,11 +58,26 @@ test("MemberStateAggregate enforces immutability and validates invariants on cre
   assert.equal(next.revision, 3);
 
   assert.throws(() =>
-    MemberStateAggregate.create({
+    MemberSettingsAggregate.create({
       seat: 1,
       revision: 0,
       data: {
         preferences: { displayName: "", timeZone: "Bad/Zone", clock: "12h" },
+      },
+    }),
+  );
+
+  assert.throws(() =>
+    HealthItemEntity.create({
+      seat: 1,
+      revision: 0,
+      item: {
+        id: "00000000-0000-4000-8000-000000000001",
+        kind: "peptide",
+        name: "BPC-157",
+        defaultAmount: 2,
+        unit: "capsule",
+        notes: "",
       },
     }),
   );
@@ -86,43 +102,44 @@ test("CalendarDomainService and StreakDomainService compute phases and consecuti
   assert.equal(calendar.daysRemaining(cycle, "2027-01-01"), 2);
   assert.equal(calendar.daysRemaining(cycle, "2027-01-03"), null);
 
-  const data = initialSettings("Sean Hellebusch");
-  data.occurrences.push(
-    {
-      id: "00000000-0000-4000-8000-000000000001",
-      cycleName: "Morning",
-      itemId: null,
-      dueOn: "2027-01-01",
-      time: "08:00",
-      amount: 250,
-      unit: "mcg",
-      status: "done",
-    },
-    {
-      id: "00000000-0000-4000-8000-000000000002",
-      cycleName: "Morning",
-      itemId: null,
-      dueOn: "2027-01-02",
-      time: "08:00",
-      amount: 250,
-      unit: "mcg",
-      status: "done",
-    },
-    {
-      id: "00000000-0000-4000-8000-000000000003",
-      cycleName: "Morning",
-      itemId: null,
-      dueOn: "2027-01-03",
-      time: "08:00",
-      amount: 250,
-      unit: "mcg",
-      status: "due",
-    },
-  );
   // Incomplete today ("due") does not break yesterday's completed streak.
-  const streak = streaks.calculatePeptideStreak(
-    data,
-    new Date("2027-01-03T18:00:00Z"),
+  const streak = streaks.calculateStreak(
+    [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        kind: "peptide",
+        cycleName: "Morning",
+        itemId: null,
+        dueOn: "2027-01-01",
+        time: "08:00",
+        amount: 250,
+        unit: "mcg",
+        status: "done",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000002",
+        kind: "peptide",
+        cycleName: "Morning",
+        itemId: null,
+        dueOn: "2027-01-02",
+        time: "08:00",
+        amount: 250,
+        unit: "mcg",
+        status: "done",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000003",
+        kind: "peptide",
+        cycleName: "Morning",
+        itemId: null,
+        dueOn: "2027-01-03",
+        time: "08:00",
+        amount: 250,
+        unit: "mcg",
+        status: "due",
+      },
+    ],
+    "2027-01-03",
   );
   assert.deepEqual(streak, { current: 2, longest: 2 });
 });
@@ -154,9 +171,10 @@ test("ChatGuardrailsDomainService blocks secrets and dose advice while preservin
 test("DDD structural fitness: module per domain, pure domain layer, encapsulated adapters, and downward tier DAG", () => {
   const tierRank: Record<string, number> = {
     chat: 4,
-    platform: 3,
-    "member-state": 2,
+    health: 3,
+    settings: 2,
     identity: 1,
+    previews: 1,
   };
 
   const domainNames = readdirSync(domainsDir).filter((name) =>
@@ -164,9 +182,10 @@ test("DDD structural fitness: module per domain, pure domain layer, encapsulated
   );
   assert.deepEqual(domainNames.slice().sort(), [
     "chat",
+    "health",
     "identity",
-    "member-state",
-    "platform",
+    "previews",
+    "settings",
   ]);
 
   for (const domain of domainNames) {

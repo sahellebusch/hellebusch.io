@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
+import { asSchema } from "ai";
 import { operations } from "@house/contract";
 import { createApp } from "../src/app";
 import {
@@ -11,7 +12,6 @@ import {
   hasGrokKey,
   householdModel,
 } from "../src/domains/chat/infra/adapters/xai-chat-model.adapter";
-import { asSchema } from "ai";
 import { withTestStore, type TestContext } from "./helpers/postgres";
 
 function call(toolName: string, args: object): LanguageModelV4GenerateResult {
@@ -176,14 +176,21 @@ test("Grok chat reads settings and previews HH:mm cycle times", async (t) => {
   assert.equal(preview.status, 200);
   assert.equal(preview.body.text, "Review this change before I save it.");
   assert.ok(preview.body.preview);
-  assert.deepEqual((await post("settings.get", {}, session)).body.cycles, []);
+  assert.deepEqual(
+    (await post("health.listCycles", { kind: "peptide" }, session)).body.items,
+    [],
+  );
   const saved = await post(
     "chat.decide",
     { id: preview.body.preview.id, confirm: true },
     session,
   );
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.body.cycles[0].times, ["08:00", "17:00"]);
+  assert.deepEqual(saved.body, { committed: true });
+  const cyclesAfter = (
+    await post("health.listCycles", { kind: "peptide" }, session)
+  ).body.items;
+  assert.deepEqual(cyclesAfter[0].times, ["08:00", "17:00"]);
   const spoken = await post(
     "chat.send",
     { message: "Move Morning to 7:30 am" },
@@ -192,7 +199,8 @@ test("Grok chat reads settings and previews HH:mm cycle times", async (t) => {
   assert.equal(spoken.status, 200);
   assert.equal(spoken.body.preview, undefined);
   assert.deepEqual(
-    (await post("settings.get", {}, session)).body.cycles[0].times,
+    (await post("health.listCycles", { kind: "peptide" }, session)).body
+      .items[0].times,
     ["08:00", "17:00"],
   );
 });
@@ -223,7 +231,7 @@ test("hosted chat previews writes and saves only after confirmation", async (t) 
     session,
   );
   assert.equal(saved.status, 200);
-  assert.equal(saved.body.preferences.clock, "24h");
+  assert.deepEqual(saved.body, { committed: true });
   const settings = await post(
     "chat.send",
     { message: "Show my settings" },

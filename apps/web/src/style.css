@@ -118,18 +118,50 @@ aside {
 }
 aside nav,
 .recent {
-  margin-top: 38px;
+  margin-top: 28px;
 }
-aside h2 {
+aside h2,
+.nav-toggle {
   font: 600 11px/1.5 var(--font-sans);
   text-transform: uppercase;
   letter-spacing: 0.13em;
   color: var(--olive);
-  margin: 0 10px 12px;
+}
+aside h2 {
+  margin: 0 10px 10px;
+}
+.nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  transition:
+    background 0.18s ease-out,
+    color 0.18s ease-out;
+}
+.nav-toggle:hover {
+  background: color-mix(in srgb, var(--sage) 16%, transparent);
+  color: var(--charcoal);
+}
+.nav-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.18s ease-out;
+}
+.nav-toggle:not([data-panel-open]) svg {
+  transform: rotate(-90deg);
+}
+.nav-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 aside nav a,
 .recent button {
-  padding: 12px 10px;
+  padding: 10px 10px;
   font-weight: 500;
   font-size: 14px;
   border-radius: 8px;
@@ -145,7 +177,7 @@ header svg,
   flex-shrink: 0;
   color: var(--olive);
 }
-aside nav a svg:last-child {
+aside nav a svg + svg {
   margin-left: auto;
   width: 14px;
 }
@@ -162,6 +194,7 @@ aside nav a svg:last-child {
 aside nav a:hover,
 .recent button:hover,
 aside [aria-current="page"],
+aside nav a[data-active],
 .recent button[aria-current="true"],
 .profile button:hover,
 .ideas button:hover {
@@ -405,13 +438,16 @@ header span svg {
   justify-content: space-between;
   border-radius: 8px;
 }
+.peptide,
+.health-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .peptide {
   width: min(100%, 740px);
   margin: 0 auto;
   padding: 36px 0 48px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 .peptide h1 {
   font-size: 32px;

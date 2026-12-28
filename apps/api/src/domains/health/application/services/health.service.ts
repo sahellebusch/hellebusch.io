@@ -1,0 +1,484 @@
+import { randomUUID } from "node:crypto";
+import { Inject, Injectable } from "@nestjs/common";
+import {
+  calculateDilution,
+  type Cycle,
+  type DilutionInput,
+  type DilutionResult,
+  type DoseLog,
+  type HealthOperation,
+  type HistoryPage,
+  type Input,
+  type Item,
+  type Mix,
+  type Preview,
+  type RegimenKind,
+  type Streak,
+  type Today,
+} from "@house/contract";
+import { household } from "../../../identity/domain/contracts/household-roster";
+import {
+  StagePreviewCommand,
+  StagePreviewCommandHandler,
+} from "../../../previews/application/cqrs/commands/stage-preview.command";
+import {
+  GetMemberSettingsQuery,
+  GetMemberSettingsQueryHandler,
+} from "../../../settings/application/cqrs/queries/get-member-settings.query";
+import {
+  HealthCycleEntity,
+  HealthItemEntity,
+  HealthMixEntity,
+} from "../../domain/entities/health-records.entity";
+import { HealthRepositoryPort } from "../../domain/ports/health-repository.port";
+import { CalendarDomainService } from "../../domain/services/calendar.service";
+import {
+  HealthConfigurationDomainService,
+  type StagedHealthPayload,
+} from "../../domain/services/health-configuration.service";
+import {
+  type CorrectLogParams,
+  type LogDoseParams,
+  RegimenDomainService,
+  type SkipDoseParams,
+} from "../../domain/services/regimen.service";
+import { StreakDomainService } from "../../domain/services/streak.service";
+
+export interface HealthSessionScope {
+  readonly seat: number;
+  readonly key: string;
+}
+
+@Injectable()
+export class HealthService {
+  constructor(
+    @Inject(HealthRepositoryPort)
+    private readonly repository: HealthRepositoryPort,
+    @Inject(GetMemberSettingsQueryHandler)
+    private readonly getMemberSettings: GetMemberSettingsQueryHandler,
+    @Inject(StagePreviewCommandHandler)
+    private readonly stagePreview: StagePreviewCommandHandler,
+    @Inject(HealthConfigurationDomainService)
+    private readonly configuration: HealthConfigurationDomainService,
+    @Inject(RegimenDomainService)
+    private readonly regimen: RegimenDomainService,
+    @Inject(CalendarDomainService)
+    private readonly calendar: CalendarDomainService,
+    @Inject(StreakDomainService)
+    private readonly streaks: StreakDomainService,
+  ) {}
+
+  calculateDilution(input: DilutionInput): DilutionResult {
+    return calculateDilution(input);
+  }
+
+  async saveItem(
+    scope: HealthSessionScope,
+    input: Input<"saveItem">,
+  ): Promise<Preview> {
+    const items = await this.repository.findManyItems({
+      where: { seat: scope.seat },
+    });
+    const change = this.configuration.previewSaveItem(scope.seat, items, input);
+    return this.stageChange(scope, change);
+  }
+
+  async saveMix(
+    scope: HealthSessionScope,
+    input: Input<"saveMix">,
+  ): Promise<Preview> {
+    const [settings, items] = await Promise.all([
+      this.getMemberSettings.execute(
+        new GetMemberSettingsQuery({ seat: scope.seat }),
+      ),
+      this.repository.findManyItems({ where: { seat: scope.seat } }),
+    ]);
+    const change = this.configuration.previewSaveMix(
+      scope.seat,
+      items,
+      input,
+      settings.preferences.timeZone,
+    );
+    return this.stageChange(scope, change);
+  }
+
+  async saveCycle(
+    scope: HealthSessionScope,
+    input: Input<"saveCycle">,
+  ): Promise<Preview> {
+    const [settings, items, cycles] = await Promise.all([
+      this.getMemberSettings.execute(
+        new GetMemberSettingsQuery({ seat: scope.seat }),
+      ),
+      this.repository.findManyItems({ where: { seat: scope.seat } }),
+      this.repository.findManyCycles({ where: { seat: scope.seat } }),
+    ]);
+    const change = this.configuration.previewSaveCycle(
+      scope.seat,
+      items,
+      cycles,
+      input,
+      settings.preferences,
+    );
+    return this.stageChange(scope, change);
+  }
+
+  async endCycle(
+    scope: HealthSessionScope,
+    input: Input<"endCycle">,
+  ): Promise<Preview> {
+    const [settings, cycles] = await Promise.all([
+      this.getMemberSettings.execute(
+        new GetMemberSettingsQuery({ seat: scope.seat }),
+      ),
+      this.repository.findManyCycles({ where: { seat: scope.seat } }),
+    ]);
+    const change = this.configuration.previewEndCycle(
+      cycles,
+      input,
+      settings.preferences.clock,
+    );
+    return this.stageChange(scope, change);
+  }
+
+  stageOperation<K extends HealthOperation>(
+    scope: HealthSessionScope,
+    operation: K,
+    input: Input<K>,
+  ): Promise<Preview> {
+    switch (operation) {
+      case "saveItem":
+        return this.saveItem(scope, input as Input<"saveItem">);
+      case "saveMix":
+        return this.saveMix(scope, input as Input<"saveMix">);
+      case "saveCycle":
+        return this.saveCycle(scope, input as Input<"saveCycle">);
+      case "endCycle":
+        return this.endCycle(scope, input as Input<"endCycle">);
+    }
+  }
+
+  async applyStagedPreview(
+    seat: number,
+    expectedRevision: number,
+    rawPayload: unknown,
+  ): Promise<void> {
+    const payload = rawPayload as StagedHealthPayload;
+    const settings = await this.getMemberSettings.execute(
+      new GetMemberSettingsQuery({ seat }),
+    );
+    const stamp = this.calendar.localStamp(settings.preferences.timeZone);
+
+    switch (payload.type) {
+      case "saveItem": {
+        const entity = HealthItemEntity.create({
+          seat,
+          revision: expectedRevision,
+          item: payload.item,
+        });
+        await this.repository.saveItem({
+          entity,
+          isNew: payload.isNew,
+          expectedRevision,
+          history: {
+            id: randomUUID(),
+            seat,
+            regimen: entity.kind,
+            kind: "item",
+            at: stamp,
+            summary: payload.historySummary,
+            itemId: entity.id,
+          },
+        });
+        return;
+      }
+      case "saveMix": {
+        const entity = HealthMixEntity.create({
+          seat,
+          revision: 0,
+          mix: payload.mix,
+        });
+        await this.repository.saveMix({
+          entity,
+          history: {
+            id: randomUUID(),
+            seat,
+            regimen: "peptide",
+            kind: "mix",
+            at: stamp,
+            summary: payload.historySummary,
+            itemId: entity.itemId,
+          },
+        });
+        return;
+      }
+      case "saveCycle": {
+        const entity = HealthCycleEntity.create({
+          id: payload.id,
+          seat,
+          itemId: payload.itemId,
+          revision: expectedRevision,
+          cycle: payload.cycle,
+        });
+        await this.repository.saveCycle({
+          entity,
+          isNew: payload.isNew,
+          expectedRevision,
+          history: {
+            id: randomUUID(),
+            seat,
+            regimen: entity.kind,
+            kind: "cycle",
+            at: stamp,
+            summary: payload.historySummary,
+            itemId: entity.itemId,
+          },
+        });
+        return;
+      }
+      case "endCycle": {
+        await this.repository.deleteCycle({
+          seat,
+          cycleId: payload.cycleId,
+          expectedRevision,
+          history: {
+            id: randomUUID(),
+            seat,
+            regimen: payload.kind,
+            kind: "cycleOff",
+            at: stamp,
+            summary: payload.historySummary,
+            itemId: payload.itemId,
+          },
+        });
+        return;
+      }
+    }
+  }
+
+  async getToday(seat: number, kind: RegimenKind): Promise<Today> {
+    const { today, cycles, items, mixes, logs, occurrences } =
+      await this.syncAndLoadSeat(seat);
+    return this.regimen.buildTodayView({
+      kind,
+      date: today,
+      cycles,
+      items,
+      mixes,
+      logs,
+      occurrences,
+    });
+  }
+
+  async listItems(seat: number, kind: RegimenKind): Promise<{ items: Item[] }> {
+    const entities = await this.repository.findManyItems({
+      where: { seat, kind },
+    });
+    return { items: entities.map((row) => row.toContract()) };
+  }
+
+  async listMixes(seat: number): Promise<{ items: Mix[] }> {
+    const entities = await this.repository.findManyMixes({ where: { seat } });
+    return { items: entities.map((row) => row.toContract()) };
+  }
+
+  async listCycles(
+    seat: number,
+    kind: RegimenKind,
+  ): Promise<{ items: Cycle[] }> {
+    const entities = await this.repository.findManyCycles({
+      where: { seat, kind },
+    });
+    return { items: entities.map((row) => row.toContract()) };
+  }
+
+  async listLogs(
+    seat: number,
+    kind: RegimenKind,
+  ): Promise<{ items: DoseLog[] }> {
+    const items = await this.repository.findManyLogs({
+      where: { seat, kind },
+    });
+    return { items };
+  }
+
+  async listHistory(
+    seat: number,
+    filter: {
+      kind: RegimenKind;
+      itemId?: string;
+      from?: string;
+      to?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<HistoryPage> {
+    await this.syncSeat(seat);
+    return this.repository.findHistoryPage({
+      seat,
+      ...filter,
+    });
+  }
+
+  async logDose(seat: number, input: LogDoseParams): Promise<Today> {
+    const state = await this.syncAndLoadSeat(seat);
+    const plan = this.regimen.planLogDose({
+      seat,
+      items: state.items,
+      mixes: state.mixes,
+      logs: state.logs,
+      occurrences: state.occurrences,
+      input,
+      today: state.today,
+      stamp: state.stamp,
+    });
+    await this.repository.commitDoseLog(seat, plan);
+    return this.getToday(seat, plan.kind);
+  }
+
+  async skipDose(seat: number, input: SkipDoseParams): Promise<Today> {
+    const state = await this.syncAndLoadSeat(seat);
+    const plan = this.regimen.planSkipDose({
+      seat,
+      items: state.items,
+      occurrences: state.occurrences,
+      input,
+      stamp: state.stamp,
+    });
+    await this.repository.commitSkipDose(seat, plan);
+    return this.getToday(seat, plan.kind);
+  }
+
+  async correctLog(
+    seat: number,
+    input: CorrectLogParams,
+  ): Promise<HistoryPage> {
+    const state = await this.syncAndLoadSeat(seat);
+    const plan = this.regimen.planCorrectLog({
+      seat,
+      items: state.items,
+      mixes: state.mixes,
+      logs: state.logs,
+      occurrences: state.occurrences,
+      input,
+      stamp: state.stamp,
+    });
+    await this.repository.commitLogCorrection(seat, plan);
+    return this.repository.findHistoryPage({
+      seat,
+      kind: plan.kind,
+    });
+  }
+
+  async listMyStreaks(seat: number): Promise<{ items: Streak[] }> {
+    const { today, occurrences } = await this.syncAndLoadSeat(seat);
+    const peptide = this.streaks.calculateStreak(
+      occurrences.filter((row) => row.kind === "peptide"),
+      today,
+    );
+    const supplement = this.streaks.calculateStreak(
+      occurrences.filter((row) => row.kind === "supplement"),
+      today,
+    );
+    return {
+      items: [
+        {
+          track: "health.peptide",
+          current: peptide.current,
+          longest: peptide.longest,
+        },
+        {
+          track: "health.supplement",
+          current: supplement.current,
+          longest: supplement.longest,
+        },
+      ],
+    };
+  }
+
+  async listHouseholdStreaks(kind: RegimenKind = "peptide") {
+    const items = await Promise.all(
+      household.map(async ({ seat }) => {
+        const { displayName, today, occurrences } =
+          await this.syncAndLoadSeat(seat);
+        const streak = this.streaks.calculateStreak(
+          occurrences.filter((row) => row.kind === kind),
+          today,
+        );
+        return {
+          displayName,
+          current: streak.current,
+          longest: streak.longest,
+        };
+      }),
+    );
+    return { items };
+  }
+
+  private stageChange(
+    scope: HealthSessionScope,
+    change: ReturnType<HealthConfigurationDomainService["previewSaveItem"]>,
+  ): Preview {
+    return this.stagePreview.execute(
+      new StagePreviewCommand({
+        seat: scope.seat,
+        sessionKey: scope.key,
+        domain: "health",
+        action: change.action,
+        payload: change.payload,
+        expectedRevision: change.expectedRevision,
+        title: change.title,
+        changes: change.changes,
+      }),
+    );
+  }
+
+  private async syncSeat(seat: number): Promise<{
+    displayName: string;
+    timeZone: string;
+    today: string;
+    stamp: string;
+  }> {
+    const settings = await this.getMemberSettings.execute(
+      new GetMemberSettingsQuery({ seat }),
+    );
+    const { timeZone, displayName } = settings.preferences;
+    const today = this.calendar.localDate(timeZone);
+    const stamp = this.calendar.localStamp(timeZone);
+    const [cycleEntities, itemEntities, existingOccurrences] =
+      await Promise.all([
+        this.repository.findManyCycles({ where: { seat } }),
+        this.repository.findManyItems({ where: { seat } }),
+        this.repository.findManyOccurrences({ where: { seat } }),
+      ]);
+    const plan = this.regimen.planReconciliation({
+      cycles: cycleEntities.map((row) => row.toContract()),
+      items: itemEntities.map((row) => row.toContract()),
+      existingOccurrences,
+      today,
+      stamp,
+    });
+    await this.repository.applyReconciliation(seat, plan);
+    return { displayName, timeZone, today, stamp };
+  }
+
+  private async syncAndLoadSeat(seat: number) {
+    const meta = await this.syncSeat(seat);
+    const [cycleEntities, itemEntities, mixEntities, logs, occurrences] =
+      await Promise.all([
+        this.repository.findManyCycles({ where: { seat } }),
+        this.repository.findManyItems({ where: { seat } }),
+        this.repository.findManyMixes({ where: { seat } }),
+        this.repository.findManyLogs({ where: { seat } }),
+        this.repository.findManyOccurrences({ where: { seat } }),
+      ]);
+    return {
+      ...meta,
+      cycles: cycleEntities.map((row) => row.toContract()),
+      items: itemEntities.map((row) => row.toContract()),
+      mixes: mixEntities.map((row) => row.toContract()),
+      logs,
+      occurrences,
+    };
+  }
+}

@@ -59,12 +59,12 @@ apps/api/src/
 
 | Kind | Suffix | Class name |
 | --- | --- | --- |
-| Entity / aggregate | `*.entity.ts` / `*.aggregate.ts` | `SessionEntity` / `MemberStateAggregate` |
+| Entity / aggregate | `*.entity.ts` / `*.aggregate.ts` | `HealthItemEntity` / `MemberSettingsAggregate` |
 | Value object | `*.value-object.ts` | `CycleWindowValueObject` |
-| Domain error | `*.error.ts` | `StaleMemberRevisionError` |
-| Driven port / adapter | `*.port.ts` / `*.adapter.ts` | `MemberStateRepositoryPort` / `DrizzleMemberStateAdapter` |
-| Application or domain service | `*.service.ts` | `MemberRegimenService` / `CalendarDomainService` |
-| Command or query with handler | `*.command.ts` / `*.query.ts` | `StageMemberPreviewCommand` and `StageMemberPreviewCommandHandler` |
-| oRPC controller | `*.orpc.controller.ts` | `MemberStateOrpcController` |
-| Tool | `*.tool.ts` | `MemberSettingsTool` |
+| Domain error | `*.error.ts` | `StaleSettingsRevisionError` / `StaleHealthRevisionError` |
+| Driven port / adapter | `*.port.ts` / `*.adapter.ts` | `HealthRepositoryPort` / `DrizzleHealthAdapter` |
+| Application or domain service | `*.service.ts` | `HealthService` / `CalendarDomainService` |
+| Command or query with handler | `*.command.ts` / `*.query.ts` | `StageHealthPreviewCommand` and `StageHealthPreviewCommandHandler` |
+| oRPC controller | `*.orpc.controller.ts` | `HealthOrpcController` |
+| Tool | `*.tool.ts` | `SettingsTool` / `HealthTool` |
 | Mapper | `*.mapper.ts` | `TodayViewMapper` |

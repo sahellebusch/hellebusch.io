@@ -158,7 +158,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(noOp.body.message, /matches your current settings/);
 
   const missingTimes = await post(
-    "regimen.saveCycle",
+    "health.saveCycle",
     { name: "Morning" },
     auth,
   );
@@ -166,7 +166,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingTimes.body.message, /need a time for a new schedule/);
 
   const missingCycleItem = await post(
-    "regimen.saveCycle",
+    "health.saveCycle",
     { name: "Morning", times: ["08:00"], item: "Unsaved Peptide" },
     auth,
   );
@@ -174,7 +174,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingCycleItem.body.message, /Save that peptide item first/);
 
   const missingEndCycle = await post(
-    "regimen.endCycle",
+    "health.endCycle",
     { name: "Unknown" },
     auth,
   );
@@ -182,7 +182,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingEndCycle.body.message, /couldn’t find that schedule/);
 
   const missingMixItem = await post(
-    "regimen.saveMix",
+    "health.saveMix",
     { item: "Unsaved Peptide", vialMg: 10, diluentMl: 2 },
     auth,
   );
@@ -190,7 +190,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingMixItem.body.message, /Save that peptide item first/);
 
   const missingDoseItem = await post(
-    "regimen.logDose",
+    "health.logDose",
     { itemId: randomUUID(), amount: 250, unit: "mcg" },
     auth,
   );
@@ -198,7 +198,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingDoseItem.body.message, /peptide item was not found/);
 
   const missingSkip = await post(
-    "regimen.skipDose",
+    "health.skipDose",
     { occurrenceId: randomUUID() },
     auth,
   );
@@ -206,7 +206,7 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingSkip.body.message, /scheduled dose was not found/);
 
   const missingLog = await post(
-    "regimen.correctLog",
+    "health.correctLog",
     { logId: randomUUID(), void: true },
     auth,
   );
@@ -214,9 +214,15 @@ test("domain validation errors preserve status codes and user-facing messages", 
   assert.match(missingLog.body.message, /log was not found/);
 });
 
-test("a dose logged after staging a preview survives a rejected stale confirmation", async (t) => {
+test("domain-scoped concurrency: dose logs do not clobber open settings previews, while concurrent same-domain writes reject stale confirmations", async (t) => {
   const { credentials, post } = await bootHarness(t);
-  const auth = (
+  const tab1 = (
+    await post("identity.login", {
+      username: "sean",
+      password: credentials.sean,
+    })
+  ).headers;
+  const tab2 = (
     await post("identity.login", {
       username: "sean",
       password: credentials.sean,
@@ -224,44 +230,44 @@ test("a dose logged after staging a preview survives a rejected stale confirmati
   ).headers;
 
   const itemPreview = await post(
-    "regimen.saveItem",
+    "health.saveItem",
     { name: "BPC-157", defaultAmount: 500, unit: "mcg" },
-    auth,
+    tab1,
   );
   assert.equal(itemPreview.status, 200);
-  const afterItem = await post(
-    "chat.decide",
-    { id: itemPreview.body.id, confirm: true },
-    auth,
+  assert.equal(
+    (
+      await post(
+        "chat.decide",
+        { id: itemPreview.body.id, confirm: true },
+        tab1,
+      )
+    ).status,
+    200,
   );
-  assert.equal(afterItem.status, 200);
-  const savedItem = afterItem.body.items[0];
+  const savedItem = (await post("health.listItems", { kind: "peptide" }, tab1))
+    .body.items[0];
 
   const mixPreview = await post(
-    "regimen.saveMix",
+    "health.saveMix",
     { item: "BPC-157", vialMg: 5, diluentMl: 2 },
-    auth,
+    tab1,
   );
   assert.equal(mixPreview.status, 200);
-  const afterMix = await post(
-    "chat.decide",
-    { id: mixPreview.body.id, confirm: true },
-    auth,
-  );
-  assert.equal(afterMix.status, 200);
-  const savedMix = afterMix.body.mixes[0];
+  await post("chat.decide", { id: mixPreview.body.id, confirm: true }, tab1);
+  const savedMix = (await post("health.listMixes", { kind: "peptide" }, tab1))
+    .body.items[0];
 
-  // Stage a preferences edit while at the current revision.
-  const stalePreview = await post(
+  // Stage a preferences edit on tab1, then log a dose in health: settings preview stays valid!
+  const prefsDraft = await post(
     "settings.updatePreferences",
-    { displayName: "Stale Draft Name", clock: "24h" },
-    auth,
+    { clock: "24h" },
+    tab1,
   );
-  assert.equal(stalePreview.status, 200);
+  assert.equal(prefsDraft.status, 200);
 
-  // Immediately log a dose, advancing the member's revision in Postgres.
   const logged = await post(
-    "regimen.logDose",
+    "health.logDose",
     {
       itemId: savedItem.id,
       mixId: savedMix.id,
@@ -269,27 +275,52 @@ test("a dose logged after staging a preview survives a rejected stale confirmati
       unit: "mcg",
       note: "Morning ad-hoc dose",
     },
-    auth,
+    tab1,
   );
   assert.equal(logged.status, 200);
   assert.equal(logged.body.mixes[0].remainingMg, 4.5);
 
-  // Confirming the stale preview must fail with 409 CONFLICT and leave the dose intact.
-  const rejected = await post(
+  const confirmedPrefs = await post(
     "chat.decide",
-    { id: stalePreview.body.id, confirm: true },
-    auth,
+    { id: prefsDraft.body.id, confirm: true },
+    tab1,
   );
-  assert.equal(rejected.status, 409);
-  assert.match(rejected.body.message, /settings changed/i);
+  assert.equal(confirmedPrefs.status, 200);
+  assert.equal(
+    (await post("settings.get", {}, tab1)).body.preferences.clock,
+    "24h",
+  );
 
-  const current = await post("settings.get", {}, auth);
-  assert.equal(current.status, 200);
-  assert.equal(current.body.preferences.displayName, "Sean Hellebusch");
-  assert.equal(current.body.preferences.clock, "12h");
-  assert.equal(current.body.logs.length, 1);
-  assert.equal(current.body.logs[0].note, "Morning ad-hoc dose");
-  assert.equal(current.body.logs[0].amount, 500);
+  // Now stage competing settings previews on tab1 and tab2: second commit fails with 409 CONFLICT.
+  const draftA = await post(
+    "settings.updatePreferences",
+    { displayName: "Sean Tab 1" },
+    tab1,
+  );
+  const draftB = await post(
+    "settings.updatePreferences",
+    { displayName: "Sean Tab 2" },
+    tab2,
+  );
+  assert.equal(
+    (await post("chat.decide", { id: draftA.body.id, confirm: true }, tab1))
+      .status,
+    200,
+  );
+  const staleRejected = await post(
+    "chat.decide",
+    { id: draftB.body.id, confirm: true },
+    tab2,
+  );
+  assert.equal(staleRejected.status, 409);
+  assert.match(staleRejected.body.message, /settings changed/i);
+
+  // Logged dose remains intact.
+  const logs = (await post("health.listLogs", { kind: "peptide" }, tab1)).body
+    .items;
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].note, "Morning ad-hoc dose");
+  assert.equal(logs[0].amount, 500);
 });
 
 test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry, and per-session isolation", async (t) => {
@@ -317,7 +348,7 @@ test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry
     tab1,
   );
   const replacement = await post(
-    "notify.updateReminders",
+    "settings.updateReminders",
     { doseMissed: true },
     tab1,
   );
@@ -360,7 +391,11 @@ test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry
     tab1,
   );
   assert.equal(cancelled.status, 200);
-  assert.equal(cancelled.body.preferences.displayName, "Sean Hellebusch");
+  assert.deepEqual(cancelled.body, { committed: false });
+  assert.equal(
+    (await post("settings.get", {}, tab1)).body.preferences.displayName,
+    "Sean Hellebusch",
+  );
   assert.equal(
     (
       await post(
@@ -385,7 +420,7 @@ test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry
     tab1,
   );
   assert.equal(expired.status, 409);
-  assert.match(expired.body.message, /expired or replaced/i);
+  assert.match(expired.body.message, /expired or was replaced/i);
   assert.equal(
     (await post("settings.get", {}, tab1)).body.preferences.clock,
     "12h",
@@ -402,7 +437,7 @@ test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry
   assert.equal((await post("settings.get", {}, tab2)).status, 200);
 });
 
-test("skipDose, correctLog void/replace, mix depletion, and history cursor pagination work end to end", async (t) => {
+test("skipDose, correctLog void/replace, mix depletion, and SQL history cursor pagination work end to end", async (t) => {
   const { credentials, post } = await bootHarness(t);
   const auth = (
     await post("identity.login", {
@@ -412,22 +447,22 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
   ).headers;
 
   const itemRes = await post(
-    "regimen.saveItem",
+    "health.saveItem",
     { name: "Evening Peptide", defaultAmount: 500, unit: "mcg" },
     auth,
   );
   await post("chat.decide", { id: itemRes.body.id, confirm: true }, auth);
 
-  // 1 mg vial with two 500 mcg doses -> depletes on the second 500 mcg dose.
+  // 1 mg vial with two 500 mcg doses -> depletes when 1.0 mg is consumed.
   const mixRes = await post(
-    "regimen.saveMix",
+    "health.saveMix",
     { item: "Evening Peptide", vialMg: 1, diluentMl: 1 },
     auth,
   );
   await post("chat.decide", { id: mixRes.body.id, confirm: true }, auth);
 
   const cycleRes = await post(
-    "regimen.saveCycle",
+    "health.saveCycle",
     {
       name: "Evening",
       times: ["19:00"],
@@ -440,11 +475,7 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
   );
   await post("chat.decide", { id: cycleRes.body.id, confirm: true }, auth);
 
-  const todayInitial = await post(
-    "regimen.getToday",
-    { kind: "peptide" },
-    auth,
-  );
+  const todayInitial = await post("health.getToday", { kind: "peptide" }, auth);
   assert.equal(todayInitial.status, 200);
   assert.equal(todayInitial.body.doses.length, 1);
   const dueOccurrence = todayInitial.body.doses[0].occurrence;
@@ -452,29 +483,31 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
 
   // Skip the scheduled dose, then void that skip log so the occurrence returns to "due".
   const afterSkip = await post(
-    "regimen.skipDose",
+    "health.skipDose",
     { occurrenceId: dueOccurrence.id, reason: "Traveling" },
     auth,
   );
   assert.equal(afterSkip.status, 200);
   assert.equal(afterSkip.body.doses[0].occurrence.status, "skipped");
 
-  const settingsAfterSkip = (await post("settings.get", {}, auth)).body;
-  const skipLog = settingsAfterSkip.logs.at(-1);
+  const logsAfterSkip = (
+    await post("health.listLogs", { kind: "peptide" }, auth)
+  ).body.items;
+  const skipLog = logsAfterSkip.at(-1);
   const voidedHistory = await post(
-    "regimen.correctLog",
+    "health.correctLog",
     { logId: skipLog.id, void: true },
     auth,
   );
   assert.equal(voidedHistory.status, 200);
   assert.equal(voidedHistory.body.items[0].kind, "voided");
 
-  const reopened = await post("regimen.getToday", { kind: "peptide" }, auth);
+  const reopened = await post("health.getToday", { kind: "peptide" }, auth);
   assert.equal(reopened.body.doses[0].occurrence.status, "due");
 
-  // Log the scheduled 500 mcg dose, then correct it to 1000 mcg (1 mg), depleting the 1 mg vial.
+  // Log the scheduled 500 mcg dose, then correct it to 250 mcg.
   const logged = await post(
-    "regimen.logDose",
+    "health.logDose",
     {
       itemId: dueOccurrence.itemId,
       occurrenceId: dueOccurrence.id,
@@ -487,12 +520,14 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
   assert.equal(logged.body.mixes.length, 1);
   assert.equal(logged.body.mixes[0].remainingMg, 0.5);
 
-  const takenLog = (await post("settings.get", {}, auth)).body.logs.find(
+  const takenLog = (
+    await post("health.listLogs", { kind: "peptide" }, auth)
+  ).body.items.find(
     (row: { voidedAt: string | null; status: string }) =>
       row.status === "taken" && !row.voidedAt,
   );
   const corrected = await post(
-    "regimen.correctLog",
+    "health.correctLog",
     { logId: takenLog.id, amount: 250, unit: "mcg" },
     auth,
   );
@@ -501,7 +536,7 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
 
   // Log a second ad-hoc 750 mcg dose to reach 1.0 mg used and deplete the active vial.
   const depleted = await post(
-    "regimen.logDose",
+    "health.logDose",
     {
       itemId: dueOccurrence.itemId,
       mixId: reopened.body.doses[0].mixId,
@@ -513,18 +548,18 @@ test("skipDose, correctLog void/replace, mix depletion, and history cursor pagin
   assert.equal(depleted.status, 200);
   assert.equal(depleted.body.mixes.length, 0);
 
-  // Verify cursor pagination over history returns non-overlapping pages in reverse chronological order.
+  // Verify SQL cursor pagination over history returns non-overlapping pages in reverse chronological order.
   const page1 = await post(
-    "regimen.listHistory",
+    "health.listHistory",
     { kind: "peptide", limit: 2 },
     auth,
   );
   assert.equal(page1.status, 200);
   assert.equal(page1.body.items.length, 2);
-  assert.equal(page1.body.nextCursor, "2");
+  assert.ok(page1.body.nextCursor);
 
   const page2 = await post(
-    "regimen.listHistory",
+    "health.listHistory",
     { kind: "peptide", limit: 2, cursor: page1.body.nextCursor },
     auth,
   );
@@ -572,7 +607,7 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
 
   // 1. saveItem parity
   const directItem = await post(
-    "regimen.saveItem",
+    "health.saveItem",
     {
       name: "Recovery Peptide",
       defaultAmount: 250,
@@ -601,7 +636,7 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
 
   // 2. saveCycle parity
   const directCycle = await post(
-    "regimen.saveCycle",
+    "health.saveCycle",
     {
       name: "Recovery",
       times: ["07:30"],
@@ -646,7 +681,7 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
 
   // 4. endCycle parity and recorded history kinds
   const directEnd = await post(
-    "regimen.endCycle",
+    "health.endCycle",
     { name: "Recovery" },
     directSeat,
   );
@@ -658,24 +693,45 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
   assert.equal(directEnd.body.title, chatEnd.body.preview.title);
   assert.deepEqual(directEnd.body.changes, chatEnd.body.preview.changes);
 
-  const directFinal = await post(
+  await post(
     "chat.decide",
     { id: directEnd.body.id, confirm: true },
     directSeat,
   );
-  const chatFinal = await post(
+  await post(
     "chat.decide",
     { id: chatEnd.body.preview.id, confirm: true },
     chatSeat,
   );
 
-  assert.deepEqual(directFinal.body.cycles, chatFinal.body.cycles);
+  const directCycles = await post(
+    "health.listCycles",
+    { kind: "peptide" },
+    directSeat,
+  );
+  const chatCycles = await post(
+    "health.listCycles",
+    { kind: "peptide" },
+    chatSeat,
+  );
+  assert.deepEqual(directCycles.body.items, chatCycles.body.items);
+
+  const directHistory = await post(
+    "health.listHistory",
+    { kind: "peptide" },
+    directSeat,
+  );
+  const chatHistory = await post(
+    "health.listHistory",
+    { kind: "peptide" },
+    chatSeat,
+  );
   assert.deepEqual(
-    directFinal.body.history.map((h: { kind: string; summary: string }) => ({
+    directHistory.body.items.map((h: { kind: string; summary: string }) => ({
       kind: h.kind,
       summary: h.summary,
     })),
-    chatFinal.body.history.map((h: { kind: string; summary: string }) => ({
+    chatHistory.body.items.map((h: { kind: string; summary: string }) => ({
       kind: h.kind,
       summary: h.summary,
     })),

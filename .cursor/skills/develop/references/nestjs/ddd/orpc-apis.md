@@ -5,7 +5,7 @@ The rules live in [`.cursor/rules/ddd/orpc-apis.mdc`](../../../../../rules/ddd/o
 
 ## Workflow
 
-1. **Name the Domain operation.** Choose `<domain>.<operation>` (`regimen.logDose`, `settings.updatePreferences`, `platform.listMyStreaks`) describing the domain intent rather than a UI component.
+1. **Name the Domain operation.** Choose `<domain>.<operation>` (`health.logDose`, `settings.updatePreferences`, `health.listMyStreaks`) describing the domain intent rather than a UI component.
 2. **Define the contract first** in `packages/contract/src/index.ts`:
    - Route: `post("<domain>.<operation>")` (`POST /api/v1/<domain>.<operation>`)
    - Strict Zod schemas (`z.strictObject(...)`) for input and output so unknown fields fail validation with `400`
@@ -23,7 +23,7 @@ The rules live in [`.cursor/rules/ddd/orpc-apis.mdc`](../../../../../rules/ddd/o
    @Implement(contract.logDose)
    logDose(@MemberSession() session: Session) {
      return implement(contract.logDose).handler(({ input }) =>
-       this.regimen.logDose(session, input),
+       this.health.logDose(session, input),
      );
    }
    ```

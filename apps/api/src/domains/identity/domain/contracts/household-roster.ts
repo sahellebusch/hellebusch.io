@@ -22,11 +22,10 @@ export function initialSettings(displayName: string): Settings {
       cycleEnding: true,
       cycleOff: true,
     },
-    cycles: [],
-    items: [],
-    mixes: [],
-    logs: [],
-    occurrences: [],
-    history: [],
   };
+}
+
+export function defaultSettingsForSeat(seat: number): Settings {
+  const member = household.find((row) => row.seat === seat);
+  return initialSettings(member?.name ?? `Member ${seat}`);
 }

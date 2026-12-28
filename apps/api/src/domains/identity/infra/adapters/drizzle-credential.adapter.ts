@@ -4,7 +4,6 @@ import { members } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import {
   household,
-  initialSettings,
   type Username,
 } from "../../domain/contracts/household-roster";
 import {
@@ -57,11 +56,9 @@ export class DrizzleCredentialAdapter extends CredentialRepositoryPort {
         throw new PartialHouseholdStateError(existing.length);
       }
       await tx.insert(members).values(
-        household.map(({ seat, username, name }) => ({
+        household.map(({ seat, username }) => ({
           seat,
           password: hashes[username],
-          data: initialSettings(name),
-          revision: 0,
         })),
       );
     });

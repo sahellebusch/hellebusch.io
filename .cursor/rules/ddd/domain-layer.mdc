@@ -17,10 +17,10 @@ Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, `@
 - Constructors are `private`. Expose `static create(props)` that validates inputs (using Zod `safeParse` when backed by a schema) and throws `ValidationError` on failure.
 - Every property is `readonly`. Return cloned snapshots when exposing nested arrays or objects so callers cannot mutate aggregate state in place.
 - State transitions return a **new** entity or aggregate instance through `create` and leave the previous instance unchanged.
-- Model one aggregate per atomic write boundary. In `member-state`, preferences, reminders, cycles, peptide items, mixes, occurrences, dose logs, and history share one per-seat `revision`, so `MemberStateAggregate` governs them together.
+- Model one aggregate or entity per atomic write boundary. In `settings`, preferences and reminders share one per-seat `revision` in `MemberSettingsAggregate`; in `health`, items, mixes, and cycles are independent relational entities (`HealthItemEntity`, `HealthMixEntity`, `HealthCycleEntity`).
 
 ```typescript
-export class MemberStateAggregate {
+export class MemberSettingsAggregate {
   readonly seat: number;
   readonly revision: number;
   private readonly snapshot: Settings;
@@ -31,14 +31,14 @@ export class MemberStateAggregate {
     this.snapshot = snapshot;
   }
 
-  static create(props: { seat: number; revision: number; data: unknown }): MemberStateAggregate {
+  static create(props: { seat: number; revision: number; data: unknown }): MemberSettingsAggregate {
     const parsed = settings.safeParse(structuredClone(props.data));
     if (!parsed.success) {
-      throw new ValidationError("Check the dates, times and schedule limit (32). Nothing changed.", {
+      throw new ValidationError("Check the preferences and reminder settings. Nothing changed.", {
         metadata: { issues: parsed.error.issues },
       });
     }
-    return new MemberStateAggregate(props.seat, props.revision, parsed.data);
+    return new MemberSettingsAggregate(props.seat, props.revision, parsed.data);
   }
 
   get data(): Settings {

@@ -19,16 +19,16 @@ Detail: [guide § Application layer](../../../documentation/Architecture/Domain%
 
 1. Ports are `abstract class` declarations in `domain/ports/`. The abstract class itself is the NestJS DI token—do not introduce `Symbol` tokens for Domain ports.
 2. Ports exchange domain aggregates, entities, and typed options, never Drizzle table rows or vendor SDK request/response types.
-3. Bind ports in the owning Nest module (`{ provide: MemberStateRepositoryPort, useClass: DrizzleMemberStateAdapter }`). Application and domain files never import concrete adapter classes.
+3. Bind ports in the owning Nest module (`{ provide: MemberSettingsRepositoryPort, useClass: DrizzleMemberSettingsAdapter }`). Application and domain files never import concrete adapter classes.
 4. Repository reads use typed `WhereUnique` / `Where` option wrappers (`findOne({ where })`, `findMany({ where })`) from `src/shared/ddd/repository-query.types.ts` rather than ad-hoc use-case query names. See `Develop#RepositoryQueryTypes`.
 
 ```typescript
-export type MemberStateWhereUnique = WhereUnique<{ seat: number }>;
-export type FindOneMemberStateOptions = { where: MemberStateWhereUnique };
+export type MemberSettingsWhereUnique = WhereUnique<{ seat: number }>;
+export type FindOneMemberSettingsOptions = { where: MemberSettingsWhereUnique };
 
-export abstract class MemberStateRepositoryPort {
-  abstract findOne(options: FindOneMemberStateOptions): Promise<MemberStateAggregate | null>;
-  abstract save(aggregate: MemberStateAggregate, expectedRevision: number): Promise<number>;
+export abstract class MemberSettingsRepositoryPort {
+  abstract findOne(options: FindOneMemberSettingsOptions): Promise<MemberSettingsAggregate | null>;
+  abstract save(aggregate: MemberSettingsAggregate, expectedRevision: number): Promise<number>;
 }
 ```
 

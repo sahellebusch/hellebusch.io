@@ -4,7 +4,7 @@ Audit the structure, boundaries, and layer isolation of a Domain in `apps/api/sr
 
 ## Inputs
 
-- **domain** (required): e.g. `identity`, `member-state`, `platform`, or `chat`
+- **domain** (required): e.g. `identity`, `previews`, `settings`, `health`, or `chat`
 
 ## Steps
 
@@ -27,7 +27,7 @@ Audit the structure, boundaries, and layer isolation of a Domain in `apps/api/sr
    - `domain/` has zero imports from `application/`, `infra/`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or vendor SDKs.
    - `application/` injects abstract ports and never imports concrete `*.adapter.ts` files.
    - Adapters map database rows exclusively via `private toDomain` / `private toRecord`.
-   - Runtime cross-domain imports point strictly downward in the tier DAG (`chat` -> `member-state`, `platform` -> `member-state` / `identity`) and use only exported Nest modules, `application/cqrs/` handlers, `domain/contracts/`, or domain errors.
+   - Runtime cross-domain imports point strictly downward in the tier DAG (`chat` -> `health` / `settings` / `previews`, `health` -> `settings` / `previews` / `identity`, `settings` -> `previews` / `identity`) and use only exported Nest modules, `application/cqrs/` handlers, `domain/contracts/`, or domain errors.
    - Code inside the Domain calls its own services and ports directly rather than its own `application/cqrs/` handlers.
    - Controllers contain no business logic, database queries, or `try`/`catch` blocks.
 5. Run the PostgreSQL integration and e2e suite:

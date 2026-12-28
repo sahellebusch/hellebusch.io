@@ -19,24 +19,28 @@ Detail: [guide § Infrastructure layer](../../../documentation/Architecture/Doma
 
 1. Inject `DrizzleDatabase` from `src/modules/database/` (backed by `src/db/schema.ts`).
 2. Implement the port's typed `WhereUnique` / `Where` options (`findOne({ where })`).
-3. Enforce optimistic concurrency in `save` using `and(eq(members.seat, aggregate.seat), eq(members.revision, expectedRevision))` and throw `StaleMemberRevisionError` when zero rows match.
+3. Enforce optimistic concurrency in `save` using `and(eq(memberSettings.seat, aggregate.seat), eq(memberSettings.revision, expectedRevision))` and throw `StaleSettingsRevisionError` when zero rows match.
 
 ```typescript
 @Injectable()
-export class DrizzleMemberStateAdapter implements MemberStateRepositoryPort {
+export class DrizzleMemberSettingsAdapter implements MemberSettingsRepositoryPort {
   constructor(@Inject(DrizzleDatabase) private readonly database: DrizzleDatabase) {}
 
-  async findOne({ where }: FindOneMemberStateOptions): Promise<MemberStateAggregate | null> {
+  async findOne({ where }: FindOneMemberSettingsOptions): Promise<MemberSettingsAggregate | null> {
     const [record] = await this.database.db
-      .select({ seat: members.seat, data: members.data, revision: members.revision })
-      .from(members)
-      .where(eq(members.seat, where.seat))
+      .select()
+      .from(memberSettings)
+      .where(eq(memberSettings.seat, where.seat))
       .limit(1);
     return record ? this.toDomain(record) : null;
   }
 
-  private toDomain(record: Pick<MemberRecord, "seat" | "data" | "revision">): MemberStateAggregate {
-    return MemberStateAggregate.create(record);
+  private toDomain(record: MemberSettingsRecord): MemberSettingsAggregate {
+    return MemberSettingsAggregate.create({
+      seat: record.seat,
+      revision: record.revision,
+      data: { preferences: record.preferences, reminders: record.reminders },
+    });
   }
 }
 ```

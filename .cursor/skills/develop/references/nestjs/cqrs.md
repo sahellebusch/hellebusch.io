@@ -22,17 +22,11 @@ Location: `apps/api/src/domains/<domain>/application/cqrs/queries/<name>.query.t
 
 ```typescript
 import { Inject, Injectable } from "@nestjs/common";
+import type { Settings } from "@house/contract";
 import { Query } from "../../../../../shared/ddd/cqrs";
-import { MemberOccurrenceSyncService } from "../../services/member-occurrence-sync.service";
-import { StreakDomainService } from "../../../domain/services/streak.service";
+import { MemberSettingsService } from "../../services/member-settings.service";
 
-export interface PeptideStreakSummary {
-  readonly displayName: string;
-  readonly current: number;
-  readonly longest: number;
-}
-
-export class GetPeptideStreakQuery extends Query<PeptideStreakSummary> {
+export class GetMemberSettingsQuery extends Query<Settings> {
   readonly seat: number;
 
   constructor({ seat }: { seat: number }) {
@@ -42,38 +36,29 @@ export class GetPeptideStreakQuery extends Query<PeptideStreakSummary> {
 }
 
 @Injectable()
-export class GetPeptideStreakQueryHandler {
+export class GetMemberSettingsQueryHandler {
   constructor(
-    @Inject(MemberOccurrenceSyncService)
-    private readonly sync: MemberOccurrenceSyncService,
-    @Inject(StreakDomainService)
-    private readonly streaks: StreakDomainService,
+    @Inject(MemberSettingsService)
+    private readonly settings: MemberSettingsService,
   ) {}
 
-  async execute(query: GetPeptideStreakQuery): Promise<PeptideStreakSummary> {
-    const aggregate = await this.sync.syncSeat(query.seat);
-    const data = aggregate.data;
-    const streak = this.streaks.calculatePeptideStreak(data);
-    return {
-      displayName: data.preferences.displayName,
-      current: streak.current,
-      longest: streak.longest,
-    };
+  execute(query: GetMemberSettingsQuery): Promise<Settings> {
+    return this.settings.getForSeat(query.seat);
   }
 }
 ```
 
 ### Step 2: Register and export the handler
 
-Add `GetPeptideStreakQueryHandler` to both `providers` and `exports` of the owning Domain module (`MemberStateModule`), and keep internal services (`MemberOccurrenceSyncService`, `MemberStateRepositoryPort`) unexported.
+Add `GetMemberSettingsQueryHandler` to both `providers` and `exports` of the owning Domain module (`SettingsModule`), and keep internal services and ports (`MemberSettingsRepositoryPort`) unexported.
 
 ### Step 3: Call from a higher-tier Domain
 
-Import `MemberStateModule` in the higher-tier Domain module (`PlatformModule`) and inject `GetPeptideStreakQueryHandler`:
+Import `SettingsModule` in the higher-tier Domain module (`HealthModule` or `ChatModule`) and inject `GetMemberSettingsQueryHandler`:
 
 ```typescript
-const summary = await this.getPeptideStreak.execute(
-  new GetPeptideStreakQuery({ seat }),
+const settings = await this.getSettings.execute(
+  new GetMemberSettingsQuery({ seat }),
 );
 ```
 
@@ -85,12 +70,17 @@ Location: `apps/api/src/domains/<domain>/application/cqrs/commands/<name>.comman
 
 ```typescript
 import { Inject, Injectable } from "@nestjs/common";
-import type { Input, Operation, Preview } from "@house/contract";
+import type { Input, Preview, SettingsOperation } from "@house/contract";
 import { Command } from "../../../../../shared/ddd/cqrs";
 import { MemberSettingsService } from "../../services/member-settings.service";
 
-export class StageMemberPreviewCommand<
-  K extends Exclude<Operation, "getSettings">,
+export type SettingsMutationOperation = Exclude<
+  SettingsOperation,
+  "getSettings"
+>;
+
+export class StageSettingsPreviewCommand<
+  K extends SettingsMutationOperation,
 > extends Command<Preview> {
   readonly seat: number;
   readonly sessionKey: string;
@@ -112,14 +102,14 @@ export class StageMemberPreviewCommand<
 }
 
 @Injectable()
-export class StageMemberPreviewCommandHandler {
+export class StageSettingsPreviewCommandHandler {
   constructor(
     @Inject(MemberSettingsService)
     private readonly settings: MemberSettingsService,
   ) {}
 
-  execute<K extends Exclude<Operation, "getSettings">>(
-    command: StageMemberPreviewCommand<K>,
+  execute<K extends SettingsMutationOperation>(
+    command: StageSettingsPreviewCommand<K>,
   ): Promise<Preview> {
     return this.settings.stageOperation(
       { seat: command.seat, key: command.sessionKey },

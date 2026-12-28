@@ -17,78 +17,74 @@ The rules live in [`infrastructure-layer.mdc`](../../../../rules/ddd/infrastruct
 ```typescript
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, sql, type InferSelectModel } from "drizzle-orm";
-import { members } from "../../../../db/schema";
+import { memberSettings } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
-import { MemberStateAggregate } from "../../domain/aggregates/member-state.aggregate";
-import { StaleMemberRevisionError } from "../../domain/errors/member-state.error";
+import { MemberSettingsAggregate } from "../../domain/aggregates/member-settings.aggregate";
+import { StaleSettingsRevisionError } from "../../domain/errors/settings.error";
 import {
-  type FindOneMemberStateOptions,
-  MemberStateRepositoryPort,
-} from "../../domain/ports/member-state-repository.port";
+  type FindOneMemberSettingsOptions,
+  MemberSettingsRepositoryPort,
+} from "../../domain/ports/member-settings-repository.port";
 
-type MemberRow = Pick<
-  InferSelectModel<typeof members>,
-  "seat" | "data" | "revision"
->;
+type MemberSettingsRow = InferSelectModel<typeof memberSettings>;
 
 @Injectable()
-export class DrizzleMemberStateAdapter implements MemberStateRepositoryPort {
+export class DrizzleMemberSettingsAdapter implements MemberSettingsRepositoryPort {
   constructor(
     @Inject(DrizzleDatabase) private readonly database: DrizzleDatabase,
   ) {}
 
   async findOne({
     where,
-  }: FindOneMemberStateOptions): Promise<MemberStateAggregate | null> {
+  }: FindOneMemberSettingsOptions): Promise<MemberSettingsAggregate | null> {
     const [record] = await this.database.db
-      .select({
-        seat: members.seat,
-        data: members.data,
-        revision: members.revision,
-      })
-      .from(members)
-      .where(eq(members.seat, where.seat))
+      .select()
+      .from(memberSettings)
+      .where(eq(memberSettings.seat, where.seat))
       .limit(1);
     return record ? this.toDomain(record) : null;
   }
 
   async save(
-    aggregate: MemberStateAggregate,
+    aggregate: MemberSettingsAggregate,
     expectedRevision: number,
   ): Promise<number> {
     const record = this.toRecord(aggregate);
     const updated = await this.database.db
-      .update(members)
+      .update(memberSettings)
       .set({
-        data: record.data,
-        revision: sql`${members.revision} + 1`,
+        preferences: record.preferences,
+        reminders: record.reminders,
+        revision: sql`${memberSettings.revision} + 1`,
       })
       .where(
         and(
-          eq(members.seat, record.seat),
-          eq(members.revision, expectedRevision),
+          eq(memberSettings.seat, record.seat),
+          eq(memberSettings.revision, expectedRevision),
         ),
       )
-      .returning({ revision: members.revision });
+      .returning({ revision: memberSettings.revision });
 
     if (updated.length !== 1) {
-      throw new StaleMemberRevisionError();
+      throw new StaleSettingsRevisionError();
     }
     return updated[0].revision;
   }
 
-  private toDomain(record: MemberRow): MemberStateAggregate {
-    return MemberStateAggregate.create({
+  private toDomain(record: MemberSettingsRow): MemberSettingsAggregate {
+    return MemberSettingsAggregate.create({
       seat: record.seat,
       revision: record.revision,
-      data: record.data,
+      data: { preferences: record.preferences, reminders: record.reminders },
     });
   }
 
-  private toRecord(aggregate: MemberStateAggregate) {
+  private toRecord(aggregate: MemberSettingsAggregate) {
+    const data = aggregate.data;
     return {
       seat: aggregate.seat,
-      data: aggregate.data,
+      preferences: data.preferences,
+      reminders: data.reminders,
     };
   }
 }
@@ -96,7 +92,7 @@ export class DrizzleMemberStateAdapter implements MemberStateRepositoryPort {
 
 ## Anti-patterns
 
-- Importing `DrizzleMemberStateAdapter` directly in application services or controllers (always inject `MemberStateRepositoryPort`).
-- Returning raw `InferSelectModel<typeof members>` rows outside the adapter.
-- Updating `members.data` without checking `members.revision` on the `WHERE` clause.
+- Importing `DrizzleMemberSettingsAdapter` directly in application services or controllers (always inject `MemberSettingsRepositoryPort`).
+- Returning raw `InferSelectModel<typeof memberSettings>` rows outside the adapter.
+- Updating versioned tables without checking `revision` on the `WHERE` clause.
 - Editing SQL files under `apps/api/drizzle/` by hand instead of updating `apps/api/src/db/schema.ts` and running `pnpm run db:generate`.

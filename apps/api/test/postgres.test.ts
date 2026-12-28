@@ -2,14 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
-import { initialSettings } from "../src/domains/identity/domain/contracts/household-roster";
-import { PartialHouseholdStateError } from "../src/domains/identity/domain/errors/identity.error";
-import { StaleMemberRevisionError } from "../src/domains/member-state/domain/errors/member-state.error";
-import { CalendarDomainService } from "../src/domains/member-state/domain/services/calendar.service";
 import { createApp } from "../src/app";
 import { databaseUrl } from "../src/db/config";
 import { runMigrations } from "../src/db/index";
+import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
+import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
+import { PartialHouseholdStateError } from "../src/domains/identity/domain/errors/identity.error";
+import { StaleSettingsRevisionError } from "../src/domains/settings/domain/errors/settings.error";
 import {
   TestDatabaseFixture,
   withTestStore,
@@ -133,10 +132,10 @@ test("partial seat state is reported explicitly instead of overwriting or maskin
   const { openPool } = await withUnmigratedTestDb(t);
   const pool = openPool();
   await runMigrations(pool);
-  await pool.query(
-    "INSERT INTO members (seat, password, data, revision) VALUES ($1, $2, $3, 0)",
-    [1, "existing-hash", JSON.stringify(initialSettings("Sean Hellebusch"))],
-  );
+  await pool.query("INSERT INTO members (seat, password) VALUES ($1, $2)", [
+    1,
+    "existing-hash",
+  ]);
   const store = new TestDatabaseFixture(pool);
   t.after(() => store.close());
 
@@ -151,7 +150,7 @@ test("partial seat state is reported explicitly instead of overwriting or maskin
   assert.deepEqual(rows, [{ seat: 1, password: "existing-hash" }]);
 });
 
-test("optimistic revision locking rejects stale commits and concurrent read syncs do not conflict", async (t) => {
+test("optimistic revision locking rejects stale commits and concurrent relational occurrence syncs do not conflict", async (t) => {
   const store = await withTestStore(t);
   const sean = randomUUID();
   const hasher = new PasswordHasher();
@@ -169,32 +168,36 @@ test("optimistic revision locking rejects stale commits and concurrent read sync
   assert.equal(nextRev, 1);
   await assert.rejects(
     () => store.commit(1, snapB.revision, snapB.data),
-    StaleMemberRevisionError,
+    StaleSettingsRevisionError,
   );
 
-  // Seed a cycle starting 3 days ago so sync() must materialize occurrences and write.
-  const latest = await store.read(1);
+  // Seed a cycle starting 3 days ago so sync() materializes occurrences across 4 days * 2 times = 8 slots.
   const start = calendar.addDays(calendar.localDate("America/Boise"), -3);
-  latest.data.items.push({
-    id: randomUUID(),
+  const itemId = randomUUID();
+  await store.seedItem(1, {
+    id: itemId,
     kind: "peptide",
     name: "Morning Blend",
     defaultAmount: 250,
     unit: "mcg",
     notes: "",
   });
-  latest.data.cycles.push({
-    name: "Morning",
-    times: ["08:00", "20:00"],
-    pattern: "daily",
-    start,
-    end: null,
-    window: null,
-    item: "Morning Blend",
-    dose: 250,
-    unit: "mcg",
-  });
-  await store.commit(1, latest.revision, latest.data);
+  await store.seedCycle(
+    1,
+    {
+      kind: "peptide",
+      name: "Morning",
+      times: ["08:00", "20:00"],
+      pattern: "daily",
+      start,
+      end: null,
+      window: null,
+      item: "Morning Blend",
+      dose: 250,
+      unit: "mcg",
+    },
+    itemId,
+  );
 
   const app = await createApp(store);
   await app.listen(0, "127.0.0.1");
@@ -208,20 +211,18 @@ test("optimistic revision locking rejects stale commits and concurrent read sync
   const auth = login.headers;
 
   const responses = await Promise.all([
-    post("regimen.getToday", { kind: "peptide" }, auth),
-    post("regimen.listHistory", { kind: "peptide" }, auth),
-    post("platform.listMyStreaks", {}, auth),
-    post("platform.listHouseholdStreaks", {}, auth),
+    post("health.getToday", { kind: "peptide" }, auth),
+    post("health.listHistory", { kind: "peptide" }, auth),
+    post("health.listMyStreaks", {}, auth),
+    post("health.listHouseholdStreaks", {}, auth),
   ]);
   for (const res of responses) {
     assert.equal(res.status, 200);
   }
-  const afterSync = await store.read(1);
-  const keys = afterSync.data.occurrences.map(
-    (o) => `${o.cycleName}:${o.dueOn}:${o.time}`,
-  );
+  const occurrences = await store.listOccurrences(1, "peptide");
+  const keys = occurrences.map((o) => `${o.cycleName}:${o.dueOn}:${o.time}`);
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(afterSync.data.occurrences.length, 8);
+  assert.equal(occurrences.length, 8);
 });
 
 test("confirmed writes persist across store and server restarts, and hosted config fails closed", async (t) => {

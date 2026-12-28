@@ -26,13 +26,13 @@ Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/D
 
 1. Each Domain sits in one tier of a strict DAG. From top to bottom in `apps/api`:
    - Agent (`chat`)
-   - Functional Tier 1 (`platform`)
-   - Functional Tier 2 (`member-state`)
-   - System (`identity`)
+   - Product (`health`)
+   - Foundation (`settings`)
+   - System (`identity`, `previews`)
 2. Commands and queries go down. A Domain calls, imports the Nest module of, and catches errors from strictly lower-tier Domains only. The graph has no cycles.
 3. Two Domains in the same tier never call each other. Hoist orchestration into a higher tier, push shared abstractions down, or merge Domains that share one write boundary.
 4. `import type` may point in any direction because it is erased at compile time.
-5. Name oRPC procedures for domain capabilities and resources (`regimen.logDose`, `settings.updatePreferences`), not transient UI screens.
+5. Name oRPC procedures for domain capabilities and resources (`health.logDose`, `settings.updatePreferences`), not transient UI screens.
 
 ## What crosses a boundary
 
@@ -46,8 +46,8 @@ Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/D
 
 ## Data ownership
 
-1. Each table or column group has a clear owner. In `apps/api/src/db/schema.ts`, `identity` owns credential provisioning and password verification on `members`, while `member-state` owns reading and optimistic-concurrency commits of the per-seat `data` document and `revision`.
-2. Higher-tier Domains (`chat`, `platform`) never import Drizzle or query `members` directly; they ask `member-state` through `application/cqrs/`.
+1. Each table has a single owning Domain in `apps/api/src/db/schema.ts`: `identity` owns `members` (`seat`, `password`); `settings` owns `member_settings`; `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
+2. Domains never import Drizzle to read or write another Domain's tables directly; cross-domain access flows exclusively through lower-tier `application/cqrs/` handlers.
 
 ## Between workspace apps
 
