@@ -95,13 +95,13 @@ flowchart TD
 
 ### Domains in `@house/api`
 
-| Tier       | Key          | Domain     | Responsibility                                                                                                                                               |
-| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, and `chat.decide` routing across domains  |
-| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)    |
-| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures |
-| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard               |
-| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                         |
+| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                |
+| ---------- | ------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool` + `WebSearchTool`), isolated preview staging, and `chat.decide` routing across domains |
+| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                     |
+| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                  |
+| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard                                |
+| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                          |
 
 Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
 
@@ -180,17 +180,17 @@ apps/api/src/
 
 ### File names
 
-| Kind                          | Suffix                           | Example                                                   |
-| ----------------------------- | -------------------------------- | --------------------------------------------------------- |
-| Aggregate / entity            | `*.aggregate.ts` / `*.entity.ts` | `MemberSettingsAggregate` / `HealthItemEntity`            |
-| Value object                  | `*.value-object.ts`              | `CycleWindowValueObject`                                  |
-| Domain error                  | `*.error.ts`                     | `StaleSettingsRevisionError` / `StaleHealthRevisionError` |
-| Driven port                   | `*.port.ts`                      | `MemberSettingsRepositoryPort` / `HealthRepositoryPort`   |
-| Driven adapter                | `*.adapter.ts`                   | `DrizzleMemberSettingsAdapter` / `DrizzleHealthAdapter`   |
-| Application or domain service | `*.service.ts`                   | `HealthService` / `CalendarDomainService`                 |
-| Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageHealthPreviewCommand` / `GetMemberSettingsQuery`    |
-| oRPC controller               | `*.orpc.controller.ts`           | `HealthOrpcController` / `SettingsOrpcController`         |
-| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool` / `RegimenTool`             |
+| Kind                          | Suffix                           | Example                                                         |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------- |
+| Aggregate / entity            | `*.aggregate.ts` / `*.entity.ts` | `MemberSettingsAggregate` / `HealthItemEntity`                  |
+| Value object                  | `*.value-object.ts`              | `CycleWindowValueObject`                                        |
+| Domain error                  | `*.error.ts`                     | `StaleSettingsRevisionError` / `StaleHealthRevisionError`       |
+| Driven port                   | `*.port.ts`                      | `MemberSettingsRepositoryPort` / `HealthRepositoryPort`         |
+| Driven adapter                | `*.adapter.ts`                   | `DrizzleMemberSettingsAdapter` / `DrizzleHealthAdapter`         |
+| Application or domain service | `*.service.ts`                   | `HealthService` / `CalendarDomainService`                       |
+| Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageHealthPreviewCommand` / `GetMemberSettingsQuery`          |
+| oRPC controller               | `*.orpc.controller.ts`           | `HealthOrpcController` / `SettingsOrpcController`               |
+| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool` / `RegimenTool` / `WebSearchTool` |
 
 ---
 
@@ -236,7 +236,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Chat tools
 
 - Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
-- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings and relevant regimen facts, and staging previews.
+- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings and relevant regimen facts, searching current public facts, and staging previews.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
 - Chat stages previews against an isolated staging key. Bounded read and clarification steps return safe results to the model; at most one validated proposal is promoted to the member's live session key. Only the member's confirmation can commit it.
 

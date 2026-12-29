@@ -24,7 +24,7 @@ Detail: [guide § Authorization and session scope](../../../documentation/Archit
 1. Tools in `domains/chat/application/tools/*.tool.ts` are adapters over `operations` in `@house/contract`.
 2. Each `*.tool.ts` file exports **exactly one** thing: its `@ChatTool()` provider class. Shared schema or helper functions live in non-tool support files (such as `chat-input-schema.ts`, `chat-tool.decorator.ts`, or `chat-tool-registry.service.ts`), never alongside a tool export.
 3. `ChatToolRegistryService` discovers `@ChatTool()` providers automatically via Nest `DiscoveryModule` (`DiscoveryService`) so `HouseholdChatService` builds the merged `ToolSet` without injecting individual tool classes by name.
-4. Tools read settings or stage previews through `settings` and `health` CQRS contracts; they never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
+4. Tools read settings or regimen facts, search current public facts, or stage previews through `settings` and `health` CQRS contracts or the chat model port; they never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
 5. Stage chat previews under an ephemeral ULID staging key. Allow bounded reads and clarification feedback before promoting at most one validated proposal to the live `session.key`. Only `chat.decide` can commit it.
 
 ## Mappers
