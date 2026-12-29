@@ -25,6 +25,7 @@ import {
   PromoteStagedPreviewCommandHandler,
 } from "../../../previews/application/cqrs/commands/promote-staged-preview.command";
 import type { ChatConversationAggregate } from "../../domain/aggregates/chat-conversation.aggregate";
+import { ChatStreamIncompleteError } from "../../domain/errors/chat.error";
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
 import type { ChatTurnActivityRecord } from "../../domain/types/chat-transcript.types";
@@ -173,7 +174,7 @@ export class HouseholdChatService {
       if (event.type === "reply") reply = event.reply;
     }
     if (!reply) {
-      throw new Error("Chat stream ended without a reply.");
+      throw new ChatStreamIncompleteError();
     }
     return reply;
   }

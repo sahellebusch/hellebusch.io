@@ -1,5 +1,6 @@
 import {
   EntityNotFoundError,
+  ExternalServiceError,
   ValidationError,
 } from "../../../../shared/ddd/domain-error";
 
@@ -12,5 +13,13 @@ export class ChatConversationNotFoundError extends EntityNotFoundError {
 
   constructor() {
     super("That chat is unavailable.");
+  }
+}
+
+export class ChatStreamIncompleteError extends ExternalServiceError {
+  readonly code = "chat_stream_incomplete";
+
+  constructor() {
+    super("Chat stream ended without a reply.");
   }
 }
