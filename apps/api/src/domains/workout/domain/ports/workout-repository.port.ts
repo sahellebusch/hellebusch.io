@@ -8,13 +8,10 @@ import type { WorkoutRoutineEntity } from "../entities/workout-routine.entity";
 import type { WorkoutSessionEntity } from "../entities/workout-session.entity";
 import type {
   WorkoutActivityRecord,
-  WorkoutExerciseRecord,
   WorkoutHistoryPage,
   WorkoutHistoryRecord,
   WorkoutPersonalRecord,
   WorkoutPreferencesRecord,
-  WorkoutRoutineRecord,
-  WorkoutSessionRecord,
   WorkoutSetLogRecord,
   WorkoutSuggestionRecord,
 } from "../types/workout.types";
@@ -31,15 +28,16 @@ export type WorkoutCollection =
   | "history"
   | "activityName";
 
-export type WorkoutFindOneWhere =
-  | { preferences: { collection: "preferences"; seat: number } }
-  | { exercise: { collection: "exercise"; seat: number; id: string } }
-  | { exerciseName: { collection: "exercise"; seat: number; nameKey: string } }
-  | { routine: { collection: "routine"; seat: number; id: string } }
-  | { routineName: { collection: "routine"; seat: number; nameKey: string } }
-  | { session: { collection: "session"; seat: number; id: string } }
-  | { suggestion: { collection: "suggestion"; seat: number; id: string } }
-  | { setLog: { collection: "setLog"; seat: number; id: string } };
+export type WorkoutWhereUnique = WhereUnique<{
+  preferences: { collection: "preferences"; seat: number };
+  exercise: { collection: "exercise"; seat: number; id: string };
+  exerciseName: { collection: "exercise"; seat: number; nameKey: string };
+  routine: { collection: "routine"; seat: number; id: string };
+  routineName: { collection: "routine"; seat: number; nameKey: string };
+  session: { collection: "session"; seat: number; id: string };
+  suggestion: { collection: "suggestion"; seat: number; id: string };
+  setLog: { collection: "setLog"; seat: number; id: string };
+}>;
 
 export type WorkoutFindManyWhere = {
   readonly collection: WorkoutCollection;
@@ -58,21 +56,21 @@ export type WorkoutFindManyWhere = {
   sessionId: string;
 }>;
 
-export type FindOneWorkoutOptions = { where: WorkoutFindOneWhere };
+export type FindOneWorkoutOptions = { where: WorkoutWhereUnique };
 export type FindManyWorkoutOptions = { where: WorkoutFindManyWhere };
 
 export type WorkoutLoaded =
   | WorkoutPreferencesRecord
-  | WorkoutExerciseRecord
-  | WorkoutRoutineRecord
-  | WorkoutSessionRecord
+  | WorkoutExerciseEntity
+  | WorkoutRoutineEntity
+  | WorkoutSessionEntity
   | WorkoutSuggestionRecord
   | WorkoutSetLogRecord;
 
 export type WorkoutListed =
-  | WorkoutExerciseRecord[]
-  | WorkoutRoutineRecord[]
-  | WorkoutSessionRecord[]
+  | WorkoutExerciseEntity[]
+  | WorkoutRoutineEntity[]
+  | WorkoutSessionEntity[]
   | WorkoutActivityRecord[]
   | WorkoutPersonalRecord[]
   | WorkoutHistoryPage

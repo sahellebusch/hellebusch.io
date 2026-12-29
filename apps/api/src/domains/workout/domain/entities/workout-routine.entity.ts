@@ -10,6 +10,7 @@ import {
   type DomainEffortKind,
   type DomainGroupKind,
   type DomainLoadUnit,
+  type WorkoutRoutineRecord,
 } from "../types/workout.types";
 
 const routineExerciseSchema = z
@@ -82,7 +83,7 @@ export class WorkoutRoutineEntity {
     this.nameKey = nameKey(props.routine.name);
     this.daysPerWeek = props.routine.daysPerWeek;
     this.revision = props.revision;
-    this.groups = props.routine.groups;
+    this.groups = structuredClone(props.routine.groups);
   }
 
   static create(props: {
@@ -101,6 +102,44 @@ export class WorkoutRoutineEntity {
       revision: props.revision,
       routine: parsed.data,
     });
+  }
+
+  snapshot(): WorkoutRoutineRecord {
+    return {
+      id: this.id,
+      seat: this.seat,
+      name: this.name,
+      nameKey: this.nameKey,
+      daysPerWeek: this.daysPerWeek,
+      revision: this.revision,
+      groups: structuredClone(this.groups).map((group) => ({
+        id: group.id,
+        seat: this.seat,
+        routineId: this.id,
+        sortOrder: group.sortOrder,
+        kind: group.kind,
+        revision: this.revision,
+        exercises: group.exercises.map((exercise) => ({
+          id: exercise.id,
+          seat: this.seat,
+          routineId: this.id,
+          groupId: group.id,
+          exerciseId: exercise.exerciseId,
+          name: exercise.name,
+          sortOrder: exercise.sortOrder,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          plannedLoad: exercise.plannedLoad,
+          loadUnit: exercise.loadUnit,
+          restSeconds: exercise.restSeconds,
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+          revision: this.revision,
+        })),
+      })),
+    };
   }
 }
 

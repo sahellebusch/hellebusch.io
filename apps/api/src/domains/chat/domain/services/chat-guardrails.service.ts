@@ -9,7 +9,6 @@ const DEFAULT_KNOWN_OPERATIONS = [
   "saveMix",
   "getRegimen",
   "getWorkoutFacts",
-  "suggestProgression",
   "saveExercise",
   "saveRoutine",
   "updateWorkoutPreferences",

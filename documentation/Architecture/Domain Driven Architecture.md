@@ -99,6 +99,7 @@ flowchart TD
 | ---------- | ------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
 | Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                 |
+| Product    | `product`    | `workout`  | Exercise library, weekly-goal routines, session logs, hold and until-failure sets, recaps, and volume suggestions (`workout.*`)                                                           |
 | Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                              |
 | System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                     |
 | System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                      |
@@ -258,6 +259,7 @@ Each PostgreSQL table in `apps/api/src/db/schema.ts` has a single owning Domain:
 - `identity` owns `members` (`seat`, `password`) and `sessions` (`token_hash`, `session_key`, `seat`, `expires`), plus one-time two-seat initialization under PostgreSQL transaction advisory lock `7_812_001`.
 - `settings` owns `member_settings` (`seat`, `preferences`, `revision`), `push_subscriptions`, and `checkin_sends`, lazily materializing roster defaults for provisioned seats and committing updates with `WHERE seat = $1 AND revision = $2`.
 - `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
+- `workout` owns `workout_preferences`, `workout_exercises`, `workout_routines`, `workout_routine_groups`, `workout_routine_exercises`, `workout_sessions`, `workout_session_groups`, `workout_session_exercises`, `workout_set_logs`, `workout_progression_suggestions`, `workout_activity_logs`, `workout_personal_records`, and `workout_history`.
 - `chat` owns `chat_conversations` and `chat_turns`, listing, reopening, and renaming only the signed-in seat’s transcripts.
 - `previews` never touches Drizzle directly.
 

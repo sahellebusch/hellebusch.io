@@ -13,10 +13,6 @@ import {
   GetWorkoutFactsQuery,
   GetWorkoutFactsQueryHandler,
 } from "../../../workout/application/cqrs/queries/get-workout-facts.query";
-import {
-  SuggestWorkoutProgressionQuery,
-  SuggestWorkoutProgressionQueryHandler,
-} from "../../../workout/application/cqrs/queries/suggest-workout-progression.query";
 import { chatInputSchema } from "./chat-input-schema";
 import {
   ChatTool,
@@ -33,8 +29,6 @@ const WORKOUT_TOOL_DESCRIPTIONS: Record<WorkoutOperation, string> = {
     "Preview my default rest countdown in seconds between sets.",
   getWorkoutFacts:
     "Read one part of my saved workouts: exercises, routines, today, history, or the weekly recap numbers. This never writes.",
-  suggestProgression:
-    "Generate volume suggestions for a saved routine from numeric history. This does not start the workout. The person reviews and accepts in the Workouts screens.",
 };
 
 @ChatTool()
@@ -44,8 +38,6 @@ export class WorkoutTool implements ChatToolProvider {
     private readonly stageWorkout: StageWorkoutPreviewCommandHandler,
     @Inject(GetWorkoutFactsQueryHandler)
     private readonly getWorkoutFacts: GetWorkoutFactsQueryHandler,
-    @Inject(SuggestWorkoutProgressionQueryHandler)
-    private readonly suggestProgression: SuggestWorkoutProgressionQueryHandler,
   ) {}
 
   buildToolSet(scope: ChatToolScope): ToolSet {
@@ -65,16 +57,6 @@ export class WorkoutTool implements ChatToolProvider {
                 new GetWorkoutFactsQuery({
                   seat: scope.seat,
                   input: parsed as Input<"getWorkoutFacts">,
-                }),
-              ),
-            );
-          }
-          if (operation === "suggestProgression") {
-            return schema.outputSchema!.parse(
-              await this.suggestProgression.execute(
-                new SuggestWorkoutProgressionQuery({
-                  seat: scope.seat,
-                  input: parsed as Input<"suggestProgression">,
                 }),
               ),
             );

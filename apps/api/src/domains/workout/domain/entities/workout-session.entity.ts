@@ -15,6 +15,7 @@ import {
   type DomainSessionStatus,
   type DomainSetKind,
   type DomainSource,
+  type WorkoutSessionRecord,
 } from "../types/workout.types";
 
 const sessionExerciseSchema = z
@@ -160,8 +161,8 @@ export class WorkoutSessionEntity {
     this.finalizedAt = props.session.finalizedAt;
     this.suggestionId = props.session.suggestionId;
     this.revision = props.revision;
-    this.groups = props.session.groups;
-    this.logs = props.session.logs;
+    this.groups = structuredClone(props.session.groups);
+    this.logs = structuredClone(props.session.logs);
   }
 
   static create(props: {
@@ -188,5 +189,66 @@ export class WorkoutSessionEntity {
         "This session is frozen. Start a new workout to log more sets.",
       );
     }
+  }
+
+  snapshot(): WorkoutSessionRecord {
+    return {
+      id: this.id,
+      seat: this.seat,
+      routineId: this.routineId,
+      routineName: this.routineName,
+      performedOn: this.performedOn,
+      status: this.status,
+      startedAt: this.startedAt,
+      finalizedAt: this.finalizedAt,
+      suggestionId: this.suggestionId,
+      revision: this.revision,
+      groups: structuredClone(this.groups).map((group) => ({
+        id: group.id,
+        seat: this.seat,
+        sessionId: this.id,
+        sortOrder: group.sortOrder,
+        kind: group.kind,
+        source: group.source,
+        revision: this.revision,
+        exercises: group.exercises.map((exercise) => ({
+          id: exercise.id,
+          seat: this.seat,
+          sessionId: this.id,
+          groupId: group.id,
+          exerciseId: exercise.exerciseId,
+          name: exercise.name,
+          sortOrder: exercise.sortOrder,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          plannedLoad: exercise.plannedLoad,
+          loadUnit: exercise.loadUnit,
+          restSeconds: exercise.restSeconds,
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+          source: exercise.source,
+          revision: this.revision,
+        })),
+      })),
+      logs: structuredClone(this.logs).map((log) => ({
+        id: log.id,
+        seat: this.seat,
+        sessionId: this.id,
+        groupId: log.groupId,
+        exerciseId: log.exerciseId,
+        setIndex: log.setIndex,
+        setKind: log.setKind,
+        reps: log.reps,
+        holdSeconds: log.holdSeconds,
+        load: log.load,
+        loadUnit: log.loadUnit,
+        note: log.note,
+        loggedAt: log.loggedAt,
+        correctsLogId: null,
+        voidedAt: log.voidedAt,
+      })),
+    };
   }
 }

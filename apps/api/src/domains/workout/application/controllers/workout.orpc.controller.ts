@@ -162,7 +162,7 @@ export class WorkoutOrpcController {
   @Implement(contract.finalizeSession)
   finalizeSession(@MemberSession() session: Session) {
     return implement(contract.finalizeSession).handler(({ input }) =>
-      this.workout.finalizeSession(session.seat, input.id),
+      this.workout.finalizeSession(session, input.id),
     );
   }
 

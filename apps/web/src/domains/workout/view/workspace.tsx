@@ -457,6 +457,7 @@ function LiveSessionView({
     queryFn: () => repo.getSession({ id }),
   });
   const [celebration, setCelebration] = useState<string>();
+  const [preview, setPreview] = useState<Preview>();
   const [restLeft, setRestLeft] = useState<number | null>(null);
   const [restPaused, setRestPaused] = useState(false);
   const data = session.data;
@@ -513,6 +514,18 @@ function LiveSessionView({
       if (result.records[0]) {
         setCelebration(`Session volume ${result.records[0].value}`);
       }
+      if (result.preview) {
+        setPreview(result.preview);
+        return;
+      }
+      void navigate({ to: `/workouts/session/${id}/recap` });
+    },
+  });
+  const decide = useMutation({
+    mutationFn: (confirm: boolean) => repo.decide({ id: preview!.id, confirm }),
+    onSuccess: async () => {
+      setPreview(undefined);
+      await cache.invalidateQueries({ queryKey: ["workout"] });
       void navigate({ to: `/workouts/session/${id}/recap` });
     },
   });
@@ -530,6 +543,14 @@ function LiveSessionView({
       <p className="lede">
         Log warm-up and working sets. Rest timers stay on this screen.
       </p>
+      {preview && (
+        <PreviewCard
+          preview={preview}
+          busy={decide.isPending}
+          onConfirm={() => decide.mutate(true)}
+          onCancel={() => decide.mutate(false)}
+        />
+      )}
       {restLeft !== null && (
         <div className="workout-rest" role="timer">
           <strong>Rest {restLeft}s</strong>

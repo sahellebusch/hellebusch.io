@@ -47,7 +47,6 @@ const TOOL_TITLES: Record<string, string> = {
   saveItem: "Preparing an item change",
   saveMix: "Preparing a mix change",
   getWorkoutFacts: "Looking up your workouts",
-  suggestProgression: "Suggesting workout volume",
   saveExercise: "Preparing an exercise change",
   saveRoutine: "Preparing a routine change",
   updateWorkoutPreferences: "Preparing a rest timer change",
@@ -121,7 +120,6 @@ class ChatTurnResults {
     try {
       const output = await tool.execute(input, options);
       if (name === "getRegimen" || name === "getWorkoutFacts") return output;
-      if (name === "suggestProgression") return output;
       if (name === "getSettings") {
         this.preferences = settings.parse(output);
         return this.preferences;

@@ -878,14 +878,6 @@ export const workoutOperations = {
       }),
     )
     .output(workoutFacts),
-  suggestProgression: post("workout.suggestProgression")
-    .input(
-      z.strictObject({
-        routineId: entityId.optional(),
-        name: workoutName.optional(),
-      }),
-    )
-    .output(workoutSuggestion),
 };
 export type WorkoutOperation = keyof typeof workoutOperations;
 
@@ -1086,6 +1078,14 @@ export const contract = {
   ...settingsOperations,
   ...healthOperations,
   ...workoutOperations,
+  suggestProgression: post("workout.suggestProgression")
+    .input(
+      z.strictObject({
+        routineId: entityId.optional(),
+        name: workoutName.optional(),
+      }),
+    )
+    .output(workoutSuggestion),
   login: post("identity.login").input(login).output(member),
   setupStatus: post("identity.setupStatus")
     .input(empty)
@@ -1312,6 +1312,7 @@ export const contract = {
       z.strictObject({
         recap: sessionRecap,
         records: z.array(personalRecord),
+        preview: preview.optional(),
       }),
     ),
   logActivity: post("workout.logActivity")

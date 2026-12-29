@@ -6,6 +6,7 @@ import {
   domainLoadUnits,
   domainWorkoutName,
   nameKey,
+  type WorkoutExerciseRecord,
 } from "../types/workout.types";
 
 const exerciseSchema = z.strictObject({
@@ -72,5 +73,23 @@ export class WorkoutExerciseEntity {
       revision: props.revision,
       exercise: parsed.data,
     });
+  }
+
+  snapshot(): WorkoutExerciseRecord {
+    return {
+      id: this.id,
+      seat: this.seat,
+      name: this.name,
+      nameKey: this.nameKey,
+      notes: this.notes,
+      effortKind: this.effortKind,
+      defaultSets: this.defaultSets,
+      defaultReps: this.defaultReps,
+      defaultHoldSeconds: this.defaultHoldSeconds,
+      defaultLoad: this.defaultLoad,
+      loadUnit: this.loadUnit,
+      restSeconds: this.restSeconds,
+      revision: this.revision,
+    };
   }
 }
