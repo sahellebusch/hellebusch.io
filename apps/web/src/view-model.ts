@@ -7,6 +7,7 @@ import {
   type Cycle,
   type Login,
   type RegimenKind,
+  type ChatActivity,
   type Reply,
   type Settings,
 } from "@house/contract";
@@ -135,8 +136,19 @@ export function useIdentity() {
   };
 }
 
-type Turn = Reply & { id: string; question: string; outcome?: string };
+export type ToolStep = Extract<ChatActivity, { type: "tool" }>;
+export type TurnActivity = {
+  thinking: string;
+  tools: ToolStep[];
+};
+type Turn = Reply & {
+  id: string;
+  question: string;
+  outcome?: string;
+  activity?: TurnActivity;
+};
 type Chat = { id: string; turns: Turn[] };
+export type LiveTurn = TurnActivity & { question: string; text: string };
 
 function suggestions(data: Settings, cycles: readonly Cycle[]) {
   const first = cycles[0];
@@ -199,35 +211,8 @@ export function useHousehold(sessionKey: string) {
   }, [activeHealthKind]);
   const navigate = useNavigate();
   const turns = chats.find((c) => c.id === active)?.turns ?? [];
-  const send = useMutation({
-    mutationFn: (message: string) =>
-      repo.send({
-        message,
-        history: turns
-          .flatMap((turn) => [
-            { role: "user" as const, text: turn.question },
-            { role: "assistant" as const, text: turn.outcome ?? turn.text },
-          ])
-          .slice(-20),
-      }),
-    onSuccess: (reply, question) => {
-      const id = active || createUlid();
-      const next = {
-        id,
-        turns: [...turns, { id: createUlid(), question, ...reply }],
-      };
-      if (reply.preview) setLatestPreview(reply.preview.id);
-      setChats((prev) =>
-        [next, ...prev.filter((c) => c.id !== id)].slice(0, 10),
-      );
-      setActive(id);
-      if (reply.settings) cache.setQueryData(queryKey, reply.settings);
-    },
-    onError: (_, message) => {
-      setDraft(message);
-      setError("Couldn’t send. Check your connection and try again.");
-    },
-  });
+  const [live, setLive] = useState<LiveTurn | null>(null);
+  const [sending, setSending] = useState(false);
   const decide = useMutation({
     mutationFn: (request: { id: string; confirm: boolean }) =>
       repo.decide(request),
@@ -257,11 +242,11 @@ export function useHousehold(sessionKey: string) {
       })),
     );
   }
-  const busy = send.isPending || decide.isPending;
+  const busy = sending || decide.isPending;
   useEffect(() => {
-    void [active, chats, busy, section, ideas];
+    void [active, chats, busy, section, ideas, live];
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [active, chats, busy, section, ideas]);
+  }, [active, chats, busy, section, ideas, live]);
   useEffect(() => {
     if (!menu && !ideas) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -294,11 +279,82 @@ export function useHousehold(sessionKey: string) {
     void navigate({ to: healthPathFor(kind, view) });
   }
   function ask(value: string) {
-    if (!value.trim() || busy) return;
+    const message = value.trim();
+    if (!message || busy) return;
     setError("");
     setDraft("");
     setIdeas(false);
-    send.mutate(value.trim());
+    void sendMessage(message);
+  }
+  async function sendMessage(message: string) {
+    const history = turns
+      .flatMap((turn) => [
+        { role: "user" as const, text: turn.question },
+        { role: "assistant" as const, text: turn.outcome ?? turn.text },
+      ])
+      .slice(-20);
+    setSending(true);
+    setLive({ question: message, thinking: "", tools: [], text: "" });
+    try {
+      const events = await repo.stream({ message, history });
+      let reply: Reply | undefined;
+      let activity: TurnActivity = { thinking: "", tools: [] };
+      for await (const event of events) {
+        if (event.type === "thinking") {
+          activity = { ...activity, thinking: activity.thinking + event.delta };
+          setLive((current) =>
+            current
+              ? { ...current, thinking: current.thinking + event.delta }
+              : current,
+          );
+        } else if (event.type === "tool") {
+          activity = {
+            ...activity,
+            tools: upsertTool(activity.tools, event),
+          };
+          setLive((current) =>
+            current
+              ? { ...current, tools: upsertTool(current.tools, event) }
+              : current,
+          );
+        } else if (event.type === "text") {
+          setLive((current) =>
+            current
+              ? { ...current, text: current.text + event.delta }
+              : current,
+          );
+        } else if (event.type === "reply") {
+          reply = event.reply;
+        }
+      }
+      if (!reply) throw new Error("missing reply");
+      const id = active || createUlid();
+      const next = {
+        id,
+        turns: [
+          ...turns,
+          {
+            id: createUlid(),
+            question: message,
+            ...reply,
+            activity:
+              activity.thinking || activity.tools.length ? activity : undefined,
+          },
+        ],
+      };
+      if (reply.preview) setLatestPreview(reply.preview.id);
+      setChats((prev) =>
+        [next, ...prev.filter((c) => c.id !== id)].slice(0, 10),
+      );
+      setActive(id);
+      if (reply.settings) cache.setQueryData(queryKey, reply.settings);
+    } catch {
+      setDraft(message);
+      setError("Couldn’t send. Check your connection and try again.");
+    } finally {
+      setLive(null);
+      setSending(false);
+    }
   }
   async function logout() {
     try {
@@ -336,11 +392,17 @@ export function useHousehold(sessionKey: string) {
     draft,
     setDraft,
     error,
-    pending: send.isPending ? send.variables : null,
+    pending: live?.question ?? null,
+    live,
     examples: settings.data
       ? suggestions(settings.data, peptideCycles.data?.items ?? [])
       : undefined,
     latestPreview,
   };
+}
+function upsertTool(tools: ToolStep[], step: ToolStep) {
+  const index = tools.findIndex((tool) => tool.id === step.id);
+  if (index === -1) return [...tools, step];
+  return tools.map((tool, current) => (current === index ? step : tool));
 }
 export type HouseholdVm = ReturnType<typeof useHousehold>;

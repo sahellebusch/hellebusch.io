@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { MockLanguageModelV4 } from "ai/test";
+import type { MockLanguageModelV4 } from "ai/test";
+import { mockChatModel } from "./helpers/chat-model";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { createUlid } from "@house/contract";
 import { createApp } from "../src/app";
@@ -587,7 +588,7 @@ test("skipDose, correctLog void/replace, mix depletion, and SQL history cursor p
 });
 
 test("direct oRPC mutations and chat tool staging produce identical previews, history, and domain error text", async (t) => {
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       toolCall("saveItem", {
         name: "Recovery Peptide",

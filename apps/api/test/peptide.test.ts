@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { MockLanguageModelV4 } from "ai/test";
+import { mockChatModel } from "./helpers/chat-model";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { calculateDilution, createUlid } from "@house/contract";
 import { createApp } from "../src/app";
@@ -121,7 +121,7 @@ test("dilution math matches the U-100 worked example and rejects logged-out use"
 test("peptide logs stay in owner scope; chat mix writes need confirmation", async (t) => {
   const store = await withTestStore(t);
   const { sean, kelly } = await provision(store);
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       call("saveItem", {
         name: "Morning Blend",

@@ -14,8 +14,7 @@ aside,
 .profile > div,
 .review,
 .diff,
-.ideas,
-.answer > div {
+.ideas {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -34,7 +33,6 @@ aside nav a,
 .ideas > div:first-child,
 .ideas button,
 .details dl > div,
-.answer,
 .diff span {
   display: flex;
   align-items: center;
@@ -523,61 +521,29 @@ header span svg {
   margin-top: 4px;
 }
 .transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
   font-size: 16px;
   line-height: 1.6;
   margin-bottom: auto;
 }
-.question {
-  border-radius: 12px 12px 4px 12px;
-  background: var(--wash);
-  width: fit-content;
-  max-width: 85%;
-  padding: 12px 18px;
-  margin: 0 0 28px auto;
-  white-space: pre-wrap;
-}
-.answer {
-  align-items: flex-start;
+.turn {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  padding-bottom: 36px;
 }
-.answer img {
+.chat-markdown {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.chat-markdown a {
+  color: var(--olive);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+[data-slot="message-avatar"] img {
   width: 26px;
-}
-.answer > div {
-  width: min(100%, 560px);
-}
-.thinking {
-  width: fit-content;
-  margin: 0;
-  background: linear-gradient(
-    100deg,
-    var(--olive) 0%,
-    var(--olive) 36%,
-    var(--ash) 50%,
-    var(--olive) 64%,
-    var(--olive) 100%
-  );
-  background-size: 220% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: thinking-shimmer 1.8s ease-in-out infinite;
-}
-@keyframes thinking-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .thinking {
-    animation: none;
-    background: none;
-    color: var(--olive);
-  }
 }
 .review {
   padding: 20px;
@@ -729,11 +695,7 @@ header span svg {
     font-size: 15px;
     padding: 20px 0;
   }
-  .answer {
-    gap: 8px;
-    padding-bottom: 24px;
-  }
-  .answer img {
+  [data-slot="message-avatar"] img {
     width: 20px;
   }
   .review {

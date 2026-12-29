@@ -8,6 +8,7 @@ const DEFAULT_KNOWN_OPERATIONS = [
   "saveItem",
   "saveMix",
   "getRegimen",
+  "web_search",
 ] as const;
 
 export class ChatGuardrailsDomainService {

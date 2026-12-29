@@ -10,6 +10,7 @@ import { Button } from "@house/ui/components/button";
 import { Field, FieldGroup, FieldLabel } from "@house/ui/components/field";
 import { Input } from "@house/ui/components/input";
 import "@house/ui/styles/globals.css";
+import "streamdown/styles.css";
 import "./style.css";
 import { Brand, Household } from "./view";
 import { healthPaths, sections, useIdentity } from "./view-model";

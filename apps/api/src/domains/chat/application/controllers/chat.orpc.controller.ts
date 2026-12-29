@@ -22,6 +22,13 @@ export class ChatOrpcController {
     );
   }
 
+  @Implement(contract.stream)
+  stream(@MemberSession() session: Session) {
+    return implement(contract.stream).handler(({ input }) =>
+      this.chat.stream(session, input.message, input.history),
+    );
+  }
+
   @Implement(contract.decide)
   decide(@MemberSession() session: Session) {
     return implement(contract.decide).handler(({ input }) =>

@@ -237,6 +237,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 
 - Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
 - Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings and relevant regimen facts, and staging previews.
+- Exception: Grok native `web_search` is attached from `ChatModelPort.searchTools()` because it is provider-executed. It is not a household contract operation, and wrapping it as a local chat tool drops the search details the model needs.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
 - Chat stages previews against an isolated staging key. Bounded read and clarification steps return safe results to the model; at most one validated proposal is promoted to the member's live session key. Only the member's confirmation can commit it.
 

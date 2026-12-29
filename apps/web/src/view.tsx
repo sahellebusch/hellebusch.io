@@ -18,20 +18,42 @@ import {
   Menu,
   MessageCircle,
   Pill,
+  CircleAlert,
+  CircleCheck,
+  Globe,
+  LoaderCircle,
+  Search,
+  Wrench,
   Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
   X,
 } from "lucide-react";
-import type { RegimenKind, Settings } from "@house/contract";
+import type { RegimenKind, Reply, Settings } from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
+import { Bubble, BubbleContent } from "@house/ui/components/bubble";
 import { Button } from "@house/ui/components/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@house/ui/components/collapsible";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+} from "@house/ui/components/message";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@house/ui/components/trace";
 import {
   InputGroup,
   InputGroupAddon,
@@ -45,6 +67,8 @@ import {
   TabsTrigger,
 } from "@house/ui/components/tabs";
 import { cn } from "@house/ui/lib/utils";
+import { ChatMarkdown } from "./chat-markdown";
+import { presentReply, sourceLabel } from "./chat-reply";
 import { repository } from "./model";
 import {
   currentPushEndpoint,
@@ -68,6 +92,8 @@ import {
   type HouseholdVm,
   type PromptTopic,
   type Section,
+  type ToolStep,
+  type TurnActivity,
 } from "./view-model";
 
 const icons: Record<PromptTopic, typeof CalendarDays> = {
@@ -519,100 +545,278 @@ function Ideas({ vm, section }: { vm: HouseholdVm; section?: Section }) {
 function Transcript({ vm }: { vm: HouseholdVm }) {
   return (
     <div className="transcript" aria-live="polite">
-      {vm.turns.map(({ id, question, text, preview, settings, outcome }) => (
-        <article key={id}>
-          <p className="question">{question}</p>
-          <div className="answer">
-            <img src="/sprig.svg" alt="" />
-            <div>
-              <p>
-                {outcome ??
-                  (preview && vm.latestPreview !== preview.id
-                    ? "Preview replaced"
-                    : text)}
-              </p>
-              {settings &&
-                sections.map((section) => (
-                  <Details data={settings} section={section} key={section} />
-                ))}
-              {preview &&
-                ((!outcome && vm.latestPreview === preview.id) ||
-                  outcome === "Change saved") && (
-                  <div className="review">
-                    <div>
-                      <h2>{preview.title}</h2>
-                      {outcome === "Change saved" ? (
-                        <Badge>
-                          <Check />
-                          Saved
+      {vm.turns.map((turn) => (
+        <article key={turn.id} className="turn">
+          <UserTurn text={turn.question} />
+          <AssistantTurn
+            text={
+              turn.outcome ??
+              (turn.preview && vm.latestPreview !== turn.preview.id
+                ? "Preview replaced"
+                : turn.text)
+            }
+            sources={turn.outcome ? undefined : turn.sources}
+            activity={turn.activity}
+            markdown={!turn.outcome}
+          >
+            {turn.settings &&
+              sections.map((section) => (
+                <Details
+                  data={turn.settings!}
+                  section={section}
+                  key={section}
+                />
+              ))}
+            {turn.preview &&
+              ((!turn.outcome && vm.latestPreview === turn.preview.id) ||
+                turn.outcome === "Change saved") && (
+                <div className="review">
+                  <div>
+                    <h2>{turn.preview.title}</h2>
+                    {turn.outcome === "Change saved" ? (
+                      <Badge>
+                        <Check />
+                        Saved
+                      </Badge>
+                    ) : (
+                      !turn.outcome &&
+                      vm.latestPreview === turn.preview.id && (
+                        <Badge variant="secondary">
+                          <Clock3 />
+                          Preview
                         </Badge>
-                      ) : (
-                        !outcome &&
-                        vm.latestPreview === preview.id && (
-                          <Badge variant="secondary">
-                            <Clock3 />
-                            Preview
-                          </Badge>
-                        )
-                      )}
-                    </div>
-                    {preview.changes.map((change) => (
-                      <div key={change.label} className="diff">
-                        <strong>{change.label}</strong>
-                        {change.before ? (
-                          <>
-                            <span>
-                              <small>From</small>
-                              {change.before}
-                            </span>
-                            <span>
-                              <small>To</small>
-                              {change.after}
-                            </span>
-                          </>
-                        ) : (
-                          <span>{change.after}</span>
-                        )}
-                      </div>
-                    ))}
-                    {!outcome && vm.latestPreview === preview.id && (
-                      <footer>
-                        <Button
-                          disabled={vm.busy}
-                          onClick={() =>
-                            vm.decide.mutate({ id: preview.id, confirm: true })
-                          }
-                        >
-                          <Check data-icon="inline-start" />
-                          Confirm change
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={vm.busy}
-                          onClick={() =>
-                            vm.decide.mutate({ id: preview.id, confirm: false })
-                          }
-                        >
-                          Cancel
-                        </Button>
-                      </footer>
+                      )
                     )}
                   </div>
-                )}
-            </div>
-          </div>
+                  {turn.preview.changes.map((change) => (
+                    <div key={change.label} className="diff">
+                      <strong>{change.label}</strong>
+                      {change.before ? (
+                        <>
+                          <span>
+                            <small>From</small>
+                            {change.before}
+                          </span>
+                          <span>
+                            <small>To</small>
+                            {change.after}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{change.after}</span>
+                      )}
+                    </div>
+                  ))}
+                  {!turn.outcome && vm.latestPreview === turn.preview.id && (
+                    <footer>
+                      <Button
+                        disabled={vm.busy}
+                        onClick={() =>
+                          vm.decide.mutate({
+                            id: turn.preview!.id,
+                            confirm: true,
+                          })
+                        }
+                      >
+                        <Check data-icon="inline-start" />
+                        Confirm change
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={vm.busy}
+                        onClick={() =>
+                          vm.decide.mutate({
+                            id: turn.preview!.id,
+                            confirm: false,
+                          })
+                        }
+                      >
+                        Cancel
+                      </Button>
+                    </footer>
+                  )}
+                </div>
+              )}
+          </AssistantTurn>
         </article>
       ))}
-      {vm.pending && (
-        <>
-          <p className="question">{vm.pending}</p>
-          <p className="thinking" role="status">
-            Thinking…
-          </p>
-        </>
+      {vm.live && (
+        <article className="turn">
+          <UserTurn text={vm.live.question} />
+          <AssistantTurn
+            text={vm.live.text}
+            activity={vm.live}
+            live
+            markdown
+            fallback={!vm.live.thinking && vm.live.tools.length === 0}
+          />
+        </article>
       )}
       <div ref={vm.bottom} />
     </div>
+  );
+}
+
+function UserTurn({ text }: { text: string }) {
+  return (
+    <Message align="end">
+      <MessageContent>
+        <Bubble align="end" variant="muted">
+          <BubbleContent>{text}</BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
+function AssistantTurn({
+  text,
+  sources,
+  activity,
+  live = false,
+  fallback = false,
+  markdown = true,
+  children,
+}: {
+  text: string;
+  sources?: Reply["sources"];
+  activity?: TurnActivity;
+  live?: boolean;
+  fallback?: boolean;
+  markdown?: boolean;
+  children?: ReactNode;
+}) {
+  const presented = presentReply(text, sources);
+  return (
+    <Message>
+      <MessageAvatar className="self-start">
+        <img src="/sprig.svg" alt="" />
+      </MessageAvatar>
+      <MessageContent className="gap-3">
+        {activity && (
+          <ActivityPanel activity={activity} live={live} fallback={fallback} />
+        )}
+        {presented.markdown ? (
+          markdown ? (
+            <ChatMarkdown streaming={live}>{presented.markdown}</ChatMarkdown>
+          ) : (
+            <p>{presented.markdown}</p>
+          )
+        ) : null}
+        {presented.sources.length > 0 && (
+          <Sources sources={presented.sources} />
+        )}
+        {children}
+      </MessageContent>
+    </Message>
+  );
+}
+
+function ActivityPanel({
+  activity,
+  live = false,
+  fallback = false,
+}: {
+  activity: TurnActivity;
+  live?: boolean;
+  fallback?: boolean;
+}) {
+  const thinking =
+    activity.thinking || (fallback ? "Working through that…" : "");
+  return (
+    <Trace>
+      {(activity.thinking || fallback) && (
+        <TraceCollapsible defaultOpen={live}>
+          <TraceCollapsibleTrigger>
+            <TraceLine status={live ? "running" : undefined}>
+              <TraceIcon>
+                {live ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <CircleCheck />
+                )}
+              </TraceIcon>
+              <TraceTitle>
+                {live && !activity.thinking ? "Thinking" : "Thought"}
+              </TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="whitespace-pre-wrap">
+            {thinking}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      )}
+      {activity.tools.map((tool) => (
+        <ToolRow key={tool.id} tool={tool} />
+      ))}
+    </Trace>
+  );
+}
+
+function ToolRow({ tool }: { tool: ToolStep }) {
+  const Icon = tool.name === "web_search" ? Search : Wrench;
+  const status =
+    tool.status === "running"
+      ? "running"
+      : tool.status === "error"
+        ? "error"
+        : undefined;
+  return (
+    <TraceLine status={status}>
+      <TraceIcon>
+        {tool.status === "running" ? (
+          <LoaderCircle className="animate-spin" />
+        ) : tool.status === "error" ? (
+          <CircleAlert />
+        ) : (
+          <Icon />
+        )}
+      </TraceIcon>
+      <TraceTitle>{tool.title}</TraceTitle>
+      {tool.detail ? <TraceDescription>{tool.detail}</TraceDescription> : null}
+    </TraceLine>
+  );
+}
+
+function Sources({ sources }: { sources: NonNullable<Reply["sources"]> }) {
+  return (
+    <Trace>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <Globe />
+            </TraceIcon>
+            <TraceTitle>
+              Used {sources.length}{" "}
+              {sources.length === 1 ? "source" : "sources"}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {sources.map((source) => (
+              <a
+                key={source.url}
+                href={source.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <TraceLine>
+                  <TraceTitle>
+                    {sourceLabel(source)}
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </TraceTitle>
+                  <TraceIcon>
+                    <ArrowUpRight />
+                  </TraceIcon>
+                </TraceLine>
+              </a>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }
 
