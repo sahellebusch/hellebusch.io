@@ -7,6 +7,7 @@ import type {
   SuggestionModelOutput,
   WorkoutRoutineRecord,
   WorkoutSessionRecord,
+  WorkoutSuggestionRecord,
 } from "../types/workout.types";
 import { WorkoutEffortDomainService } from "./workout-effort.service";
 import { WorkoutVolumeDomainService } from "./workout-volume.service";
@@ -22,6 +23,30 @@ export class WorkoutSuggestionDomainService {
       throw new WorkoutRuleViolationError(
         "Review volume suggestions before starting this routine.",
       );
+    }
+  }
+
+  assertAcceptable(
+    suggestion: Pick<WorkoutSuggestionRecord, "status" | "expiresAt">,
+    now: string,
+  ): void {
+    if (suggestion.status !== "pending") {
+      throw new WorkoutRuleViolationError(
+        "That suggestion is no longer pending.",
+      );
+    }
+    if (suggestion.expiresAt < now) {
+      throw new WorkoutRuleViolationError("That suggestion expired.");
+    }
+  }
+
+  shouldDiscard(suggestion: Pick<WorkoutSuggestionRecord, "status">): boolean {
+    return suggestion.status === "pending";
+  }
+
+  requireRoutineChoice(input: { routineId?: string; name?: string }): void {
+    if (!input.routineId && !input.name) {
+      throw new WorkoutRuleViolationError("Choose a routine to start.");
     }
   }
 

@@ -160,6 +160,24 @@ export class WorkoutSessionEntity {
     }
   }
 
+  assertFinalized(): void {
+    if (this.status !== "done") {
+      throw new WorkoutRuleViolationError("Recap is available after finalize.");
+    }
+  }
+
+  plannedExercise(groupId: string, exerciseId: string) {
+    const planned = this.groups
+      .find((group) => group.id === groupId)
+      ?.exercises.find((exercise) => exercise.exerciseId === exerciseId);
+    if (!planned) {
+      throw new WorkoutRuleViolationError(
+        "That exercise is not on this session.",
+      );
+    }
+    return planned;
+  }
+
   snapshot(): WorkoutSessionRecord {
     return {
       id: this.id,

@@ -24,7 +24,6 @@ import { WorkoutRoutineEntity } from "../../domain/entities/workout-routine.enti
 import { WorkoutSessionEntity } from "../../domain/entities/workout-session.entity";
 import {
   WorkoutNotFoundError,
-  WorkoutRuleViolationError,
   WorkoutSuggestionFailedError,
 } from "../../domain/errors/workout.error";
 import { WorkoutRepositoryPort } from "../../domain/ports/workout-repository.port";
@@ -476,14 +475,7 @@ export class WorkoutService {
     input: ContractInput<"acceptSuggestion">,
   ): Promise<WorkoutSession> {
     const suggestion = await this.requireSuggestion(seat, input.id);
-    if (suggestion.status !== "pending") {
-      throw new WorkoutRuleViolationError(
-        "That suggestion is no longer pending.",
-      );
-    }
-    if (suggestion.expiresAt < new Date().toISOString()) {
-      throw new WorkoutRuleViolationError("That suggestion expired.");
-    }
+    this.suggestionRules.assertAcceptable(suggestion, new Date().toISOString());
     const routine = await this.requireRoutine(seat, suggestion.routineId);
     const groups = this.suggestionRules.validateOutput(routine, {
       groups: (input.groups ?? suggestion.suggestedExercises).map((group) => ({
@@ -511,7 +503,7 @@ export class WorkoutService {
 
   async discardSuggestion(seat: number, id: string) {
     const suggestion = await this.requireSuggestion(seat, id);
-    if (suggestion.status === "pending") {
+    if (this.suggestionRules.shouldDiscard(suggestion)) {
       await this.repository.save({
         kind: "suggestionStatus",
         seat,
@@ -566,15 +558,11 @@ export class WorkoutService {
   async logSet(seat: number, input: ContractInput<"logSet">) {
     const session = await this.requireSession(seat, input.sessionId);
     this.mutableSession(seat, session);
-    const group = session.groups.find((item) => item.id === input.groupId);
-    const planned = group?.exercises.find(
-      (item) => item.exerciseId === input.exerciseId,
-    );
-    if (!planned) {
-      throw new WorkoutRuleViolationError(
-        "That exercise is not on this session.",
-      );
-    }
+    const planned = WorkoutSessionEntity.create({
+      seat,
+      revision: session.revision,
+      session: this.sessionProps(session),
+    }).plannedExercise(input.groupId, input.exerciseId);
     const logged = this.effort.assertLog(planned.effortKind, input);
     const { stamp } = await this.clock(seat);
     const setIndex = session.logs.filter(
@@ -690,9 +678,11 @@ export class WorkoutService {
 
   async getSessionRecap(seat: number, id: string): Promise<SessionRecap> {
     const session = await this.requireSession(seat, id);
-    if (session.status !== "done") {
-      throw new WorkoutRuleViolationError("Recap is available after finalize.");
-    }
+    WorkoutSessionEntity.create({
+      seat,
+      revision: session.revision,
+      session: this.sessionProps(session),
+    }).assertFinalized();
     const prefs = await this.preferences(seat);
     const records = (await this.repository.findMany({
       where: { collection: "record", seat, sessionId: id },
@@ -964,11 +954,7 @@ export class WorkoutService {
         },
       })) as WorkoutSessionEntity[]
     ).map((session) => session.snapshot());
-    if (active.length > 0) {
-      throw new WorkoutRuleViolationError(
-        "Finish the workout already in progress first.",
-      );
-    }
+    this.configuration.assertNoActiveSession(active);
     const entity = WorkoutSessionEntity.create({
       seat,
       revision: 0,
@@ -1099,6 +1085,7 @@ export class WorkoutService {
     seat: number,
     input: ContractInput<"suggestProgression">,
   ) {
+    this.suggestionRules.requireRoutineChoice(input);
     if (input.routineId) return this.requireRoutine(seat, input.routineId);
     if (input.name) {
       const routine = (await this.repository.findOne({
@@ -1112,7 +1099,7 @@ export class WorkoutService {
       })) as WorkoutRoutineEntity | null;
       if (routine) return routine.snapshot();
     }
-    throw new WorkoutRuleViolationError("Choose a routine to start.");
+    throw new WorkoutNotFoundError("That routine was not found.");
   }
 
   private async clock(seat: number) {

@@ -237,7 +237,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Chat tools
 
 - Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
-- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings and relevant regimen facts, and staging previews.
+- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings, relevant regimen facts, and workout facts, and staging previews.
 - Exception: Grok native `web_search` is attached from `ChatModelPort.searchTools()` because it is provider-executed. It is not a household contract operation, and wrapping it as a local chat tool drops the search details the model needs.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
 - Chat stages previews against an isolated staging key. Bounded read and clarification steps return safe results to the model; at most one validated proposal is promoted to the member's live session key. Only the member's confirmation can commit it.
@@ -301,7 +301,7 @@ Between deployables (`apps/api` and `apps/web`), code never crosses app boundari
 2. **Public route allowlist.** Only `identity.login`, `identity.setupStatus`, and `identity.setup` bypass session authentication.
 3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session stored in PostgreSQL, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie. Sessions last 24 hours and remain valid across API restarts.
 4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `health.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` per seat (reading display names via `GetMemberSettingsQuery`).
-5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
+5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`, `workout.saveExercise`, `workout.saveRoutine`, `workout.updatePreferences`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
 
 ---
 

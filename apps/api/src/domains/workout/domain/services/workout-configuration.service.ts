@@ -380,6 +380,16 @@ export class WorkoutConfigurationDomainService {
     return { groups: planned, newExercises };
   }
 
+  assertNoActiveSession(
+    sessions: readonly Pick<WorkoutSessionRecord, "status">[],
+  ): void {
+    if (sessions.some((session) => session.status === "in_progress")) {
+      throw new WorkoutRuleViolationError(
+        "Finish the workout already in progress first.",
+      );
+    }
+  }
+
   learnedRoutineLoads(
     routine: WorkoutRoutineRecord,
     session: WorkoutSessionRecord,
