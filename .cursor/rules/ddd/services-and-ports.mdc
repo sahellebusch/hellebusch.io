@@ -20,7 +20,7 @@ Detail: [guide § Application layer](../../../documentation/Architecture/Domain%
 1. Ports are `abstract class` declarations in `domain/ports/`. The abstract class itself is the NestJS DI token—do not introduce `Symbol` tokens for Domain ports.
 2. Ports exchange domain aggregates, entities, and typed options, never Drizzle table rows or vendor SDK request/response types.
 3. Bind ports in the owning Nest module (`{ provide: MemberSettingsRepositoryPort, useClass: DrizzleMemberSettingsAdapter }`). Application and domain files never import concrete adapter classes.
-4. Repository reads use typed `WhereUnique` / `Where` option wrappers (`findOne({ where })`, `findMany({ where })`) from `src/shared/ddd/repository-query.types.ts` rather than ad-hoc use-case query names. See `Develop#RepositoryQueryTypes`.
+4. Repository reads and deletes use typed `WhereUnique` / `Where` / `NonEmptyWhere` option wrappers (`findOne({ where })`, `findMany({ where })`, `delete({ where })`) from `src/shared/ddd/repository-query.types.ts` rather than ad-hoc use-case query names such as `deleteExpired`. See `Develop#RepositoryQueryTypes`.
 
 ```typescript
 export type MemberSettingsWhereUnique = WhereUnique<{ seat: number }>;

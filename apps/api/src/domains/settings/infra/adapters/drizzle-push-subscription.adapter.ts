@@ -5,6 +5,7 @@ import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { PushSubscriptionEntity } from "../../domain/entities/push-subscription.entity";
 import { SettingsRuleViolationError } from "../../domain/errors/settings.error";
 import {
+  type DeletePushSubscriptionOptions,
   type FindManyPushSubscriptionsOptions,
   type FindOnePushSubscriptionOptions,
   PushSubscriptionRepositoryPort,
@@ -68,15 +69,13 @@ export class DrizzlePushSubscriptionAdapter extends PushSubscriptionRepositoryPo
       );
   }
 
-  async delete(options: {
-    where: { seat: number; endpoint: string };
-  }): Promise<void> {
+  async delete({ where }: DeletePushSubscriptionOptions): Promise<void> {
     await this.database.db
       .delete(pushSubscriptions)
       .where(
         and(
-          eq(pushSubscriptions.seat, options.where.seat),
-          eq(pushSubscriptions.endpoint, options.where.endpoint),
+          eq(pushSubscriptions.seat, where.seatEndpoint.seat),
+          eq(pushSubscriptions.endpoint, where.seatEndpoint.endpoint),
         ),
       );
   }

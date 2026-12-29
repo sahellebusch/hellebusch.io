@@ -53,7 +53,7 @@ export class IdentitySessionService {
       await this.sessions.delete({ where: { token: existingToken } });
     }
     const now = Date.now();
-    await this.sessions.deleteExpired(now);
+    await this.sessions.delete({ where: { expires: { lte: now } } });
 
     const token = randomBytes(32).toString("base64url");
     const sessionKey = createUlid();

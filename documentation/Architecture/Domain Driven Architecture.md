@@ -215,7 +215,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Driven ports
 
 - Ports are `abstract class` definitions in `domain/ports/`. Use the abstract class itself as the NestJS provider token (`{ provide: MemberSettingsRepositoryPort, useClass: DrizzleMemberSettingsAdapter }`) rather than `Symbol` tokens.
-- Ports speak domain aggregates, entities, and typed options (`Where`, `WhereUnique`), never Drizzle row types or vendor wire payloads.
+- Ports speak domain aggregates, entities, and typed options (`Where`, `WhereUnique`, `NonEmptyWhere`), never Drizzle row types or vendor wire payloads. Repository deletes use `delete({ where })` rather than use-case method names such as `deleteExpired`.
 
 ---
 
@@ -325,7 +325,7 @@ Shared backend DDD building blocks live locally in `apps/api/src/shared/ddd/` (n
 
 - `BaseDomainError` and standard subclasses (`ValidationError`, `DomainInvariantViolationError`, `EntityNotFoundError`, `UnauthorizedDomainError`, `ForbiddenOperationError`, `ResourceConflictError`, `RateLimitExceededError`, `ExternalServiceError`) plus `toOrpcError` translation.
 - `BaseEntity` / immutable aggregate helpers.
-- Repository selector types: `OneOf<T>`, `Where<TFields>`, and `WhereUnique<TMap>` for typed port `findOne` and `findMany` options.
+- Repository selector types: `OneOf<T>`, `Where<TFields>`, `WhereUnique<TMap>`, `Comparison<T>`, `NonEmptyWhere<TFields>`, and `DeleteOptions<TWhere>` for typed port `findOne`, `findMany`, and `delete` options.
 - Lightweight `Command<TResult>` and `Query<TResult>` base classes for explicit cross-domain contracts in `application/cqrs/`.
 
 ---

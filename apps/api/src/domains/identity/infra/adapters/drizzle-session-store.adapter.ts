@@ -1,10 +1,21 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
-import { eq, lte, type InferSelectModel } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  lt,
+  lte,
+  type InferSelectModel,
+  type SQL,
+} from "drizzle-orm";
 import { sessions } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
+import type { Comparison } from "../../../../shared/ddd/repository-query.types";
 import type { Session } from "../../domain/entities/session.entity";
 import {
+  type DeleteSessionOptions,
   type FindOneSessionOptions,
   SessionStorePort,
 } from "../../domain/ports/session-store.port";
@@ -34,14 +45,16 @@ export class DrizzleSessionStoreAdapter extends SessionStorePort {
       .values(this.toRecord(token, session));
   }
 
-  async delete({ where }: FindOneSessionOptions): Promise<void> {
-    await this.database.db
-      .delete(sessions)
-      .where(eq(sessions.tokenHash, hashToken(where.token)));
-  }
-
-  async deleteExpired(now: number): Promise<void> {
-    await this.database.db.delete(sessions).where(lte(sessions.expires, now));
+  async delete({ where }: DeleteSessionOptions): Promise<void> {
+    const conditions: SQL[] = [];
+    if (where.token !== undefined) {
+      conditions.push(eq(sessions.tokenHash, hashToken(where.token)));
+    }
+    if (where.expires !== undefined) {
+      conditions.push(...expiresConditions(where.expires));
+    }
+    if (conditions.length === 0) return;
+    await this.database.db.delete(sessions).where(and(...conditions));
   }
 
   private toDomain(record: SessionRow): Session {
@@ -64,4 +77,27 @@ export class DrizzleSessionStoreAdapter extends SessionStorePort {
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function expiresConditions(expires: number | Comparison<number>): SQL[] {
+  if (typeof expires === "number") {
+    return [eq(sessions.expires, expires)];
+  }
+  const conditions: SQL[] = [];
+  if (expires.eq !== undefined) {
+    conditions.push(eq(sessions.expires, expires.eq));
+  }
+  if (expires.lte !== undefined) {
+    conditions.push(lte(sessions.expires, expires.lte));
+  }
+  if (expires.lt !== undefined) {
+    conditions.push(lt(sessions.expires, expires.lt));
+  }
+  if (expires.gte !== undefined) {
+    conditions.push(gte(sessions.expires, expires.gte));
+  }
+  if (expires.gt !== undefined) {
+    conditions.push(gt(sessions.expires, expires.gt));
+  }
+  return conditions;
 }

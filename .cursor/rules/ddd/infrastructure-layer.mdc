@@ -18,7 +18,7 @@ Detail: [guide § Infrastructure layer](../../../documentation/Architecture/Doma
 ## Drizzle repository adapters
 
 1. Inject `DrizzleDatabase` from `src/modules/database/` (backed by `src/db/schema.ts`).
-2. Implement the port's typed `WhereUnique` / `Where` options (`findOne({ where })`).
+2. Implement the port's typed `WhereUnique` / `Where` / `NonEmptyWhere` options (`findOne({ where })`, `delete({ where })`).
 3. Enforce optimistic concurrency in `save` using `and(eq(memberSettings.seat, aggregate.seat), eq(memberSettings.revision, expectedRevision))` and throw `StaleSettingsRevisionError` when zero rows match.
 
 ```typescript

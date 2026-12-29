@@ -9,7 +9,9 @@ import { runMigrations } from "../src/db/index";
 import { CalendarDomainService } from "../src/domains/health/domain/services/calendar.service";
 import { allowedOrigins } from "../src/domains/identity/application/services/household-access.guard";
 import { PartialHouseholdStateError } from "../src/domains/identity/domain/errors/identity.error";
+import { DrizzleSessionStoreAdapter } from "../src/domains/identity/infra/adapters/drizzle-session-store.adapter";
 import { StaleSettingsRevisionError } from "../src/domains/settings/domain/errors/settings.error";
+import { DrizzleDatabase } from "../src/modules/database/database.module";
 import { TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
 import { withUnmigratedTestDb } from "./helpers/postgres";
 
@@ -291,4 +293,46 @@ test("confirmed writes persist across store and server restarts, and hosted conf
     if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = prevDbUrl;
   }
+});
+
+test("session store deletes by token and by expires where", async (t) => {
+  const store = await withTestStore(t);
+  const hasher = new PasswordHasher();
+  await store.initialize({
+    sean: await hasher.hash("sean-secret"),
+    kelly: await hasher.hash("kelly-secret"),
+  });
+  const sessions = new DrizzleSessionStoreAdapter(
+    new DrizzleDatabase(store.connection.db),
+  );
+  const now = Date.now();
+  await sessions.save("live-token", {
+    key: createUlid(),
+    seat: 1,
+    expires: now + 60_000,
+  });
+  await sessions.save("expired-token", {
+    key: createUlid(),
+    seat: 1,
+    expires: now - 1,
+  });
+
+  await sessions.delete({ where: { token: "live-token" } });
+  assert.equal(
+    await sessions.findOne({ where: { token: "live-token" } }),
+    null,
+  );
+  assert.ok(await sessions.findOne({ where: { token: "expired-token" } }));
+
+  await sessions.save("live-token", {
+    key: createUlid(),
+    seat: 1,
+    expires: now + 60_000,
+  });
+  await sessions.delete({ where: { expires: { lte: now } } });
+  assert.equal(
+    await sessions.findOne({ where: { token: "expired-token" } }),
+    null,
+  );
+  assert.ok(await sessions.findOne({ where: { token: "live-token" } }));
 });

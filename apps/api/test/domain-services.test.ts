@@ -212,7 +212,7 @@ test("ChatGuardrailsDomainService blocks secrets and dose advice while preservin
   );
 });
 
-test("DDD structural fitness: module per domain, pure domain layer without @house/contract, single-export tool files, encapsulated adapters, and downward tier DAG", () => {
+test("DDD structural fitness: module per domain, pure domain layer without @house/contract, single-export tool files, encapsulated adapters, generic repository deletes, and downward tier DAG", () => {
   const tierRank: Record<string, number> = {
     chat: 4,
     health: 3,
@@ -296,7 +296,36 @@ test("DDD structural fitness: module per domain, pure domain layer without @hous
         }
       }
 
-      // 3. Cross-domain runtime imports point strictly downward and never touch private internals.
+      // 3. Repository ports keep generic method names and delete through { where }.
+      if (rel.startsWith(`domain${path.sep}ports${path.sep}`)) {
+        const methods = [
+          ...source.matchAll(/abstract\s+([A-Za-z0-9_]+)\s*\(/g),
+        ].map((match) => match[1]);
+        const genericRepositoryMethods = new Set([
+          "findOne",
+          "findMany",
+          "save",
+          "delete",
+        ]);
+        for (const method of methods) {
+          assert.equal(
+            /^(delete|find|save|update)/.test(method) &&
+              !genericRepositoryMethods.has(method) &&
+              !rel.endsWith("health-repository.port.ts"),
+            false,
+            `Port ${domain}/${rel} must use generic repository methods and a where clause, found ${method}`,
+          );
+        }
+        if (methods.includes("delete")) {
+          assert.match(
+            source,
+            /abstract delete\(\s*options:\s*(?:Delete\w+Options|\{[^}]*where:)/s,
+            `Port ${domain}/${rel} delete must take { where } options`,
+          );
+        }
+      }
+
+      // 4. Cross-domain runtime imports point strictly downward and never touch private internals.
       for (const spec of imports) {
         if (!spec.startsWith(".")) continue;
         const resolved = path.resolve(path.dirname(file), spec);

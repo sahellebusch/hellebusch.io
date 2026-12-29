@@ -70,7 +70,9 @@ export class PushCheckinService {
     seat: number,
     endpoint: string,
   ): Promise<Record<string, never>> {
-    await this.subscriptions.delete({ where: { seat, endpoint } });
+    await this.subscriptions.delete({
+      where: { seatEndpoint: { seat, endpoint } },
+    });
     return {};
   }
 
