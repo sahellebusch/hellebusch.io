@@ -1,4 +1,4 @@
-import { oc } from "@orpc/contract";
+import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
 const name = z
@@ -506,12 +506,57 @@ export type Input<K extends Operation> = z.infer<
 >;
 
 const member = z.strictObject({ sessionKey: entityId });
+const replySource = z.strictObject({
+  url: z.url().max(2048),
+  title: z.string().trim().min(1).max(200).optional(),
+});
+export type ReplySource = z.infer<typeof replySource>;
+
 const reply = z.strictObject({
   text: z.string(),
   preview: preview.optional(),
   settings: settings.optional(),
+  sources: z.array(replySource).max(12).optional(),
 });
 export type Reply = z.infer<typeof reply>;
+
+const chatTurnInput = z.strictObject({
+  message: z.string().trim().min(1).max(500),
+  history: z
+    .array(
+      z.strictObject({
+        role: z.enum(["user", "assistant"]),
+        text: z.string().trim().min(1).max(4000),
+      }),
+    )
+    .max(20)
+    .optional(),
+});
+export type ChatTurnInput = z.infer<typeof chatTurnInput>;
+
+export const chatActivity = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("thinking"),
+    delta: z.string().max(4000),
+  }),
+  z.strictObject({
+    type: z.literal("tool"),
+    id: z.string().min(1).max(128),
+    name: z.string().min(1).max(64),
+    title: z.string().min(1).max(120),
+    status: z.enum(["running", "done", "error"]),
+    detail: z.string().max(240).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("text"),
+    delta: z.string().max(4000),
+  }),
+  z.strictObject({
+    type: z.literal("reply"),
+    reply,
+  }),
+]);
+export type ChatActivity = z.infer<typeof chatActivity>;
 
 export const decideResult = z.strictObject({
   committed: z.boolean(),
@@ -619,22 +664,10 @@ export const contract = {
   deletePushSubscription: post("settings.deletePushSubscription")
     .input(z.strictObject({ endpoint: z.string().url().max(2048) }))
     .output(empty),
-  send: post("chat.send")
-    .input(
-      z.strictObject({
-        message: z.string().trim().min(1).max(500),
-        history: z
-          .array(
-            z.strictObject({
-              role: z.enum(["user", "assistant"]),
-              text: z.string().trim().min(1).max(4000),
-            }),
-          )
-          .max(20)
-          .optional(),
-      }),
-    )
-    .output(reply),
+  send: post("chat.send").input(chatTurnInput).output(reply),
+  stream: post("chat.stream")
+    .input(chatTurnInput)
+    .output(eventIterator(chatActivity)),
   decide: post("chat.decide")
     .input(z.strictObject({ id: entityId, confirm: z.boolean() }))
     .output(decideResult),

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { MockLanguageModelV4 } from "ai/test";
+import type { MockLanguageModelV4 } from "ai/test";
+import { mockChatModel } from "./helpers/chat-model";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { calculateDilution, convertSyringeUnitsToMass } from "@house/contract";
 import { createApp } from "../src/app";
@@ -261,7 +262,7 @@ test("inverse dilution domain math round-trips cleanly with Today U-100 markings
 });
 
 test("Selank chat exchange asks only for time, reviews U-100 conversion, preserves item default, and keeps mass fixed when a later mix changes", async (t) => {
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       // Turn 1: user says "add Selank 2 weeks on, 1 week off, 2 units"
       call("saveCycle", {
@@ -497,7 +498,7 @@ test("Selank chat exchange asks only for time, reviews U-100 conversion, preserv
 });
 
 test("new peptide + mix + cycle stages one atomic bundle, handles cancellation, rejects expired/depleted mixes, and revalidates mix before commit", async (t) => {
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       call("saveCycle", {
         name: "Epitalon",

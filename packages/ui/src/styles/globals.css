@@ -3,6 +3,39 @@
 @import "tailwindcss";
 @source "../components";
 @source "../../../../apps/web/src";
+@source "../../../../apps/web/node_modules/streamdown/dist/*.js";
+
+@utility shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 36%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 64%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+    background: none;
+    color: var(--muted-foreground);
+  }
+}
 
 :root {
   --charcoal: #3f4238;

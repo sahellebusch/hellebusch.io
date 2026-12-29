@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { createXai } from "@ai-sdk/xai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
+import type { ToolSet } from "ai";
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 
 export const grokModelId = "grok-4.7";
+export const webSearchToolName = "web_search";
 
 export function hasGrokKey(): boolean {
   return Boolean(process.env.XAI_API_KEY?.trim());
@@ -32,5 +34,12 @@ export class XaiChatModelAdapter extends ChatModelPort {
 
   isConfigured(): boolean {
     return !this.isXaiProvider() || hasGrokKey();
+  }
+
+  searchTools(): ToolSet {
+    if (!this.isXaiProvider()) return {};
+    return {
+      [webSearchToolName]: createXai().tools.webSearch(),
+    };
   }
 }

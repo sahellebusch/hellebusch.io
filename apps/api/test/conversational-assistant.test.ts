@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PasswordHasher } from "@nestjs/authentication";
-import { MockLanguageModelV4 } from "ai/test";
+import type { MockLanguageModelV4 } from "ai/test";
+import { mockChatModel } from "./helpers/chat-model";
 import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
 import { createApp } from "../src/app";
 import { withTestStore } from "./helpers/fixtures";
@@ -92,7 +93,7 @@ async function signedIn(t: TestContext, model: MockLanguageModelV4) {
 
 test("starting a new peptide treats morning as a time, then asks for periodicity", async (t) => {
   const question = "Should Selank repeat daily, or follow another schedule?";
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       call("saveCycle", {
         name: "Selank",
@@ -172,7 +173,7 @@ test("starting a new peptide treats morning as a time, then asks for periodicity
 });
 
 test("a new peptide schedule without periodicity is not staged", async (t) => {
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       call("saveCycle", {
         name: "Selank",
@@ -204,7 +205,7 @@ test("a new peptide schedule without periodicity is not staged", async (t) => {
 });
 
 test("regimen reads stay on the signed-in seat and a later answer can use them", async (t) => {
-  const model = new MockLanguageModelV4({
+  const model = mockChatModel({
     doGenerate: [
       call("getRegimen", { kind: "peptide", section: "items" }),
       say("You have Selank saved at 200 mcg."),
@@ -226,11 +227,11 @@ test("regimen reads stay on the signed-in seat and a later answer can use them",
     sean,
   );
   assert.equal(seanRead.body.text, "You have Selank saved at 200 mcg.");
-  const seanFacts = JSON.stringify(model.doGenerateCalls[1]?.prompt);
+  const seanFacts = JSON.stringify(model.doStreamCalls[1]?.prompt);
   assert.match(seanFacts, /Selank/);
   assert.doesNotMatch(seanFacts, /"id"/);
 
-  const kellyModelStart = model.doGenerateCalls.length;
+  const kellyModelStart = model.doStreamCalls.length;
   const kellyRead = await post(
     "chat.send",
     { message: "What peptides do I have saved?" },
@@ -239,7 +240,7 @@ test("regimen reads stay on the signed-in seat and a later answer can use them",
   assert.equal(kellyRead.status, 200);
   assert.equal(kellyRead.body.text, "You don’t have any peptides saved yet.");
   const kellyFacts = JSON.stringify(
-    model.doGenerateCalls[kellyModelStart + 1]?.prompt,
+    model.doStreamCalls[kellyModelStart + 1]?.prompt,
   );
   assert.match(kellyFacts, /"items":\[\]/);
   assert.doesNotMatch(kellyFacts, /"name":"Selank"/);
