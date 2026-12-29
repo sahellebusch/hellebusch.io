@@ -13,10 +13,6 @@ export class WebSearchTool implements ChatToolProvider {
   ) {}
 
   buildToolSet(): ToolSet {
-    const providerTools = this.webSearch.providerTools() as ToolSet;
-    if (providerTools.web_search) {
-      return { web_search: providerTools.web_search };
-    }
     const schema = operations.web_search["~orpc"];
     return {
       web_search: dynamicTool({
@@ -24,8 +20,8 @@ export class WebSearchTool implements ChatToolProvider {
           "Search the web for current public facts such as weather, places, products, or news. Do not use this for saved household settings or regimen.",
         inputSchema: chatInputSchema(schema.inputSchema!),
         execute: async (input) => {
-          schema.inputSchema!.parse(input);
-          return this.webSearch.search();
+          const args = schema.inputSchema!.parse(input);
+          return this.webSearch.search(args.query);
         },
       }),
     };

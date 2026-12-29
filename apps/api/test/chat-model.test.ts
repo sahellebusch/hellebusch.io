@@ -13,7 +13,6 @@ import {
   grokModelId,
   hasGrokKey,
   householdModel,
-  webSearchToolName,
   XaiChatModelAdapter,
 } from "../src/domains/chat/infra/adapters/xai-chat-model.adapter";
 import { withTestStore } from "./helpers/fixtures";
@@ -115,7 +114,7 @@ test("household chat uses Grok grok-4.7 and the XAI_API_KEY secret", () => {
   assert.equal(model.modelId, grokModelId);
   assert.equal(model.provider.startsWith("xai"), true);
   const adapter = new XaiChatModelAdapter(model);
-  assert.deepEqual(Object.keys(adapter.searchTools()), [webSearchToolName]);
+  assert.equal(adapter.getModel().modelId, grokModelId);
 });
 
 test("Grok tool schemas omit Unicode property escapes from name fields", async (t) => {

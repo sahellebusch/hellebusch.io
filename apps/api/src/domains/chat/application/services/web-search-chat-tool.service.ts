@@ -9,11 +9,8 @@ export class WebSearchChatToolService {
     private readonly modelPort: ChatModelPort,
   ) {}
 
-  providerTools(): unknown {
-    return this.modelPort.searchTools();
-  }
-
-  search() {
-    return operations.web_search["~orpc"].outputSchema!.parse({ results: [] });
+  async search(query: string) {
+    const result = await this.modelPort.search(query);
+    return operations.web_search["~orpc"].outputSchema!.parse(result);
   }
 }

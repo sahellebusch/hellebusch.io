@@ -236,24 +236,13 @@ export class HouseholdChatService {
     message: string,
     history?: ChatTurn[],
   ): ToolSet {
-    const registry = this.toolRegistry.buildToolSet(
-      { seat, key: stagingKey },
-      message,
-      history,
+    return turn.conversationalTools(
+      this.toolRegistry.buildToolSet(
+        { seat, key: stagingKey },
+        message,
+        history,
+      ),
     );
-    const household: ToolSet = Object.create(null);
-    const provider: ToolSet = Object.create(null);
-    for (const [name, tool] of Object.entries(registry)) {
-      if (name === "web_search" && typeof tool.execute !== "function") {
-        provider[name] = tool;
-      } else {
-        household[name] = tool;
-      }
-    }
-    return {
-      ...turn.conversationalTools(household),
-      ...provider,
-    };
   }
 
   private createAgent(

@@ -1,8 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { createXai } from "@ai-sdk/xai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import type { ToolSet } from "ai";
-import { ChatModelPort } from "../../domain/ports/chat-model.port";
+import { generateText } from "ai";
+import {
+  ChatModelPort,
+  type ChatSearchHit,
+  type ChatSearchResult,
+} from "../../domain/ports/chat-model.port";
 
 export const grokModelId = "grok-4.7";
 export const webSearchToolName = "web_search";
@@ -36,10 +40,33 @@ export class XaiChatModelAdapter extends ChatModelPort {
     return !this.isXaiProvider() || hasGrokKey();
   }
 
-  searchTools(): ToolSet {
-    if (!this.isXaiProvider()) return {};
-    return {
-      [webSearchToolName]: createXai().tools.webSearch(),
-    };
+  async search(query: string): Promise<ChatSearchResult> {
+    if (
+      !this.isXaiProvider() ||
+      this.model.modelId !== grokModelId ||
+      !hasGrokKey()
+    ) {
+      return { results: [] };
+    }
+    const result = await generateText({
+      model: this.model,
+      tools: {
+        [webSearchToolName]: createXai().tools.webSearch(),
+      },
+      prompt: `Search the web for this query and stop: ${query}`,
+      maxOutputTokens: 256,
+    });
+    const results: ChatSearchHit[] = [];
+    for (const source of result.sources) {
+      if (source.sourceType !== "url" || !source.url) continue;
+      if (results.some((hit) => hit.url === source.url)) continue;
+      results.push(
+        source.title
+          ? { url: source.url, title: source.title }
+          : { url: source.url },
+      );
+      if (results.length === 12) break;
+    }
+    return { results };
   }
 }
