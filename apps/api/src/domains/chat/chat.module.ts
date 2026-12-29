@@ -9,11 +9,9 @@ import { ChatToolRegistryService } from "./application/services/chat-tool-regist
 import { HealthChatToolService } from "./application/services/health-chat-tool.service";
 import { HouseholdChatService } from "./application/services/household-chat.service";
 import { PreviewDecisionService } from "./application/services/preview-decision.service";
-import { WebSearchChatToolService } from "./application/services/web-search-chat-tool.service";
 import { HealthTool } from "./application/tools/health.tool";
 import { RegimenTool } from "./application/tools/regimen.tool";
 import { SettingsTool } from "./application/tools/settings.tool";
-import { WebSearchTool } from "./application/tools/web-search.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
 import { ChatCycleIntentDomainService } from "./domain/services/chat-cycle-intent.service";
 import { ChatGuardrailsDomainService } from "./domain/services/chat-guardrails.service";
@@ -35,11 +33,9 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
         useFactory: () => new XaiChatModelAdapter(model),
       },
       HealthChatToolService,
-      WebSearchChatToolService,
       SettingsTool,
       HealthTool,
       RegimenTool,
-      WebSearchTool,
       ChatToolRegistryService,
       PreviewDecisionService,
       HouseholdChatService,

@@ -1,13 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { createXai } from "@ai-sdk/xai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import { generateText } from "ai";
-import { ChatSearchError } from "../../domain/errors/chat.error";
-import {
-  ChatModelPort,
-  type ChatSearchHit,
-  type ChatSearchResult,
-} from "../../domain/ports/chat-model.port";
+import type { ToolSet } from "ai";
+import { ChatModelPort } from "../../domain/ports/chat-model.port";
 
 export const grokModelId = "grok-4.7";
 export const webSearchToolName = "web_search";
@@ -41,37 +36,12 @@ export class XaiChatModelAdapter extends ChatModelPort {
     return !this.isXaiProvider() || hasGrokKey();
   }
 
-  async search(query: string): Promise<ChatSearchResult> {
-    if (
-      !this.isXaiProvider() ||
-      this.model.modelId !== grokModelId ||
-      !hasGrokKey()
-    ) {
-      return { results: [] };
-    }
-    try {
-      const result = await generateText({
-        model: this.model,
-        tools: {
-          [webSearchToolName]: createXai().tools.webSearch(),
-        },
-        prompt: `Search the web for this query and stop: ${query}`,
-        maxOutputTokens: 256,
-      });
-      const results: ChatSearchHit[] = [];
-      for (const source of result.sources) {
-        if (source.sourceType !== "url" || !source.url) continue;
-        if (results.some((hit) => hit.url === source.url)) continue;
-        results.push(
-          source.title
-            ? { url: source.url, title: source.title }
-            : { url: source.url },
-        );
-        if (results.length === 12) break;
-      }
-      return { results };
-    } catch (cause) {
-      throw new ChatSearchError(cause);
-    }
+  // Provider-executed Grok search. This stays behind the port because wrapping
+  // it as a local ChatTool drops the forecast details the model needs.
+  searchTools(): ToolSet {
+    if (!this.isXaiProvider()) return {};
+    return {
+      [webSearchToolName]: createXai().tools.webSearch(),
+    };
   }
 }

@@ -107,7 +107,7 @@ class ChatTurnResults {
     }
     try {
       const output = await tool.execute(input, options);
-      if (name === "getRegimen" || name === "web_search") return output;
+      if (name === "getRegimen") return output;
       if (name === "getSettings") {
         this.preferences = settings.parse(output);
         return this.preferences;
@@ -147,7 +147,10 @@ export class HouseholdChatService {
     message: string,
     history?: readonly ChatTurn[],
   ): ToolSet {
-    return this.toolRegistry.buildToolSet(scope, message, history);
+    return {
+      ...this.toolRegistry.buildToolSet(scope, message, history),
+      ...(this.modelPort.searchTools() as ToolSet),
+    };
   }
 
   async send(
@@ -236,13 +239,19 @@ export class HouseholdChatService {
     message: string,
     history?: ChatTurn[],
   ): ToolSet {
-    return turn.conversationalTools(
-      this.toolRegistry.buildToolSet(
-        { seat, key: stagingKey },
-        message,
-        history,
+    // Native Grok web_search is provider-executed, so it stays outside the
+    // ChatTool registry. Wrapping it as a local tool returned URLs without
+    // the forecast details the model needs.
+    return {
+      ...turn.conversationalTools(
+        this.toolRegistry.buildToolSet(
+          { seat, key: stagingKey },
+          message,
+          history,
+        ),
       ),
-    );
+      ...(this.modelPort.searchTools() as ToolSet),
+    };
   }
 
   private createAgent(
