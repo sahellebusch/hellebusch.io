@@ -8,6 +8,15 @@ import { WorkoutVolumeDomainService } from "./workout-volume.service";
 const volume = new WorkoutVolumeDomainService();
 
 export class WorkoutRecapDomainService {
+  completedThisWeek(
+    routineId: string,
+    sessions: readonly Pick<WorkoutSessionRecord, "routineId" | "status">[],
+  ): number {
+    return sessions.filter(
+      (session) => session.routineId === routineId && session.status === "done",
+    ).length;
+  }
+
   sessionRecap(
     session: WorkoutSessionRecord,
     records: WorkoutPersonalRecord[],

@@ -9,12 +9,7 @@ import {
   domainSetKinds,
   domainSources,
   domainWorkoutName,
-  type DomainEffortKind,
-  type DomainGroupKind,
-  type DomainLoadUnit,
   type DomainSessionStatus,
-  type DomainSetKind,
-  type DomainSource,
   type WorkoutSessionRecord,
 } from "../types/workout.types";
 
@@ -109,42 +104,8 @@ export class WorkoutSessionEntity {
   readonly finalizedAt: string | null;
   readonly suggestionId: string | null;
   readonly revision: number;
-  readonly groups: readonly {
-    readonly id: string;
-    readonly kind: DomainGroupKind;
-    readonly sortOrder: number;
-    readonly source: DomainSource;
-    readonly exercises: readonly {
-      readonly id: string;
-      readonly exerciseId: string;
-      readonly name: string;
-      readonly sortOrder: number;
-      readonly plannedWarmupSets: number;
-      readonly plannedSets: number;
-      readonly plannedReps: number | null;
-      readonly plannedHoldSeconds: number | null;
-      readonly plannedLoad: number | null;
-      readonly loadUnit: DomainLoadUnit;
-      readonly restSeconds: number | null;
-      readonly effortKind: DomainEffortKind;
-      readonly untilFailure: boolean;
-      readonly source: DomainSource;
-    }[];
-  }[];
-  readonly logs: readonly {
-    readonly id: string;
-    readonly groupId: string;
-    readonly exerciseId: string;
-    readonly setIndex: number;
-    readonly setKind: DomainSetKind;
-    readonly reps: number | null;
-    readonly holdSeconds: number | null;
-    readonly load: number;
-    readonly loadUnit: DomainLoadUnit;
-    readonly note: string;
-    readonly loggedAt: string;
-    readonly voidedAt: string | null;
-  }[];
+  private readonly nestedGroups: z.infer<typeof sessionSchema>["groups"];
+  private readonly nestedLogs: z.infer<typeof sessionSchema>["logs"];
 
   private constructor(props: {
     seat: number;
@@ -161,8 +122,16 @@ export class WorkoutSessionEntity {
     this.finalizedAt = props.session.finalizedAt;
     this.suggestionId = props.session.suggestionId;
     this.revision = props.revision;
-    this.groups = structuredClone(props.session.groups);
-    this.logs = structuredClone(props.session.logs);
+    this.nestedGroups = structuredClone(props.session.groups);
+    this.nestedLogs = structuredClone(props.session.logs);
+  }
+
+  get groups(): z.infer<typeof sessionSchema>["groups"] {
+    return structuredClone(this.nestedGroups);
+  }
+
+  get logs(): z.infer<typeof sessionSchema>["logs"] {
+    return structuredClone(this.nestedLogs);
   }
 
   static create(props: {

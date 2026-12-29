@@ -5,7 +5,6 @@ import { WorkoutOrpcController } from "./application/controllers/workout.orpc.co
 import { ApplyWorkoutPreviewCommandHandler } from "./application/cqrs/commands/apply-workout-preview.command";
 import { StageWorkoutPreviewCommandHandler } from "./application/cqrs/commands/stage-workout-preview.command";
 import { GetWorkoutFactsQueryHandler } from "./application/cqrs/queries/get-workout-facts.query";
-import { SuggestWorkoutProgressionCommandHandler } from "./application/cqrs/commands/suggest-workout-progression.command";
 import { WorkoutService } from "./application/services/workout.service";
 import { WorkoutRepositoryPort } from "./domain/ports/workout-repository.port";
 import { WorkoutSuggestionPort } from "./domain/ports/workout-suggestion.port";
@@ -33,7 +32,6 @@ const workoutProviders = [
   StageWorkoutPreviewCommandHandler,
   ApplyWorkoutPreviewCommandHandler,
   GetWorkoutFactsQueryHandler,
-  SuggestWorkoutProgressionCommandHandler,
 ];
 
 const workoutExports = [

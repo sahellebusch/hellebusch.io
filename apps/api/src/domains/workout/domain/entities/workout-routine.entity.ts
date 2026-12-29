@@ -70,7 +70,7 @@ export class WorkoutRoutineEntity {
   readonly nameKey: string;
   readonly daysPerWeek: number;
   readonly revision: number;
-  readonly groups: z.infer<typeof routineSchema>["groups"];
+  private readonly nestedGroups: z.infer<typeof routineSchema>["groups"];
 
   private constructor(props: {
     seat: number;
@@ -83,7 +83,11 @@ export class WorkoutRoutineEntity {
     this.nameKey = nameKey(props.routine.name);
     this.daysPerWeek = props.routine.daysPerWeek;
     this.revision = props.revision;
-    this.groups = structuredClone(props.routine.groups);
+    this.nestedGroups = structuredClone(props.routine.groups);
+  }
+
+  get groups(): z.infer<typeof routineSchema>["groups"] {
+    return structuredClone(this.nestedGroups);
   }
 
   static create(props: {

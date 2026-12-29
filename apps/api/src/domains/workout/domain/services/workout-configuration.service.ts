@@ -9,6 +9,7 @@ import type {
   WorkoutExerciseRecord,
   WorkoutPreferencesRecord,
   WorkoutRoutineRecord,
+  WorkoutSessionRecord,
 } from "../types/workout.types";
 import { nameKey } from "../types/workout.types";
 import { WorkoutEffortDomainService } from "./workout-effort.service";
@@ -298,6 +299,131 @@ export class WorkoutConfigurationDomainService {
           : `Saved routine ${routine.name}`,
       } satisfies StagedWorkoutPayload,
     };
+  }
+
+  planSessionUpdate(
+    seat: number,
+    exercises: readonly WorkoutExerciseRecord[],
+    groups: readonly PlannedGroupInput[],
+  ) {
+    const newExercises: WorkoutExerciseEntity[] = [];
+    const library = [...exercises];
+    const planned = groups.map((group, groupIndex) => ({
+      id: createUlid(),
+      kind: group.kind,
+      sortOrder: groupIndex,
+      source: "user" as const,
+      exercises: group.exercises.map((exercise, exerciseIndex) => {
+        const found =
+          (exercise.exerciseId &&
+            library.find((row) => row.id === exercise.exerciseId)) ||
+          library.find((row) => row.nameKey === nameKey(exercise.name));
+        const exerciseId = found?.id ?? createUlid();
+        const target = effort.resolveTarget({
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          fallback: found
+            ? {
+                effortKind: found.effortKind,
+                defaultReps: found.defaultReps,
+                defaultHoldSeconds: found.defaultHoldSeconds,
+              }
+            : undefined,
+        });
+        if (found && found.effortKind !== target.effortKind) {
+          throw new WorkoutRuleViolationError(
+            "A saved exercise keeps its reps or hold kind.",
+          );
+        }
+        if (!found) {
+          const created = WorkoutExerciseEntity.create({
+            seat,
+            revision: 0,
+            exercise: {
+              id: exerciseId,
+              name: exercise.name,
+              notes: "",
+              effortKind: target.effortKind,
+              defaultSets: exercise.plannedSets,
+              defaultReps: target.plannedReps,
+              defaultHoldSeconds: target.plannedHoldSeconds,
+              defaultLoad: exercise.plannedLoad ?? null,
+              loadUnit: exercise.loadUnit ?? "lb",
+              restSeconds: exercise.restSeconds ?? null,
+            },
+          });
+          newExercises.push(created);
+          library.push(created.snapshot());
+        }
+        return {
+          id: createUlid(),
+          exerciseId,
+          name: found?.name ?? exercise.name,
+          sortOrder: exerciseIndex,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: target.plannedReps,
+          plannedHoldSeconds: target.plannedHoldSeconds,
+          plannedLoad: exercise.plannedLoad ?? null,
+          loadUnit: (exercise.loadUnit ??
+            found?.loadUnit ??
+            "lb") as DomainLoadUnit,
+          restSeconds: exercise.restSeconds ?? found?.restSeconds ?? null,
+          effortKind: target.effortKind,
+          untilFailure: target.untilFailure,
+          source: "user" as const,
+        };
+      }),
+    }));
+    return { groups: planned, newExercises };
+  }
+
+  learnedRoutineLoads(
+    routine: WorkoutRoutineRecord,
+    session: WorkoutSessionRecord,
+  ) {
+    let changed = false;
+    const groups = routine.groups.map((group) => ({
+      id: group.id,
+      kind: group.kind,
+      sortOrder: group.sortOrder,
+      exercises: group.exercises.map((exercise) => {
+        const planned = {
+          id: exercise.id,
+          exerciseId: exercise.exerciseId,
+          name: exercise.name,
+          sortOrder: exercise.sortOrder,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          plannedLoad: exercise.plannedLoad,
+          loadUnit: exercise.loadUnit,
+          restSeconds: exercise.restSeconds,
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+        };
+        if (exercise.plannedLoad !== null) return planned;
+        const last = session.logs
+          .filter(
+            (log) =>
+              log.exerciseId === exercise.exerciseId &&
+              log.setKind === "working" &&
+              log.voidedAt === null,
+          )
+          .at(-1);
+        if (!last) return planned;
+        changed = true;
+        return {
+          ...planned,
+          plannedLoad: last.load,
+          loadUnit: last.loadUnit,
+        };
+      }),
+    }));
+    return { changed, groups };
   }
 
   previewPreferences(

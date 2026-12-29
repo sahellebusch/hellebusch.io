@@ -15,6 +15,16 @@ const volume = new WorkoutVolumeDomainService();
 const effort = new WorkoutEffortDomainService();
 
 export class WorkoutSuggestionDomainService {
+  assertReadyToStart(
+    sessions: readonly Pick<WorkoutSessionRecord, "status">[],
+  ): void {
+    if (sessions.some((row) => row.status === "done")) {
+      throw new WorkoutRuleViolationError(
+        "Review volume suggestions before starting this routine.",
+      );
+    }
+  }
+
   assembleHistory(
     sessions: readonly WorkoutSessionRecord[],
   ): OverloadHistoryExercise[] {
