@@ -166,6 +166,31 @@ aside nav a,
   width: 100%;
   transition: background 0.18s ease-out;
 }
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+.recent-row > button:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+  width: auto;
+}
+.recent-row > button:first-child span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent button.recent-rename {
+  width: auto;
+  flex: none;
+  padding: 8px;
+}
+.recent-row input {
+  width: 100%;
+}
 aside nav svg,
 .recent svg,
 header svg,
@@ -191,6 +216,7 @@ aside nav a svg + svg {
 }
 aside nav a:hover,
 .recent button:hover,
+.recent button.recent-rename:hover,
 aside [aria-current="page"],
 aside nav a[data-active],
 .recent button[aria-current="true"],

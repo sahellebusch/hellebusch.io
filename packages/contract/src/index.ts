@@ -517,22 +517,66 @@ const reply = z.strictObject({
   preview: preview.optional(),
   settings: settings.optional(),
   sources: z.array(replySource).max(12).optional(),
+  conversationId: entityId,
+  turnId: entityId,
 });
 export type Reply = z.infer<typeof reply>;
 
 const chatTurnInput = z.strictObject({
   message: z.string().trim().min(1).max(500),
-  history: z
-    .array(
-      z.strictObject({
-        role: z.enum(["user", "assistant"]),
-        text: z.string().trim().min(1).max(4000),
-      }),
-    )
-    .max(20)
-    .optional(),
+  conversationId: entityId.optional(),
 });
 export type ChatTurnInput = z.infer<typeof chatTurnInput>;
+
+export const chatTurnActivity = z.strictObject({
+  thinking: z.string().max(32_000),
+  tools: z
+    .array(
+      z.strictObject({
+        type: z.literal("tool"),
+        id: z.string().min(1).max(128),
+        name: z.string().min(1).max(64),
+        title: z.string().min(1).max(120),
+        status: z.enum(["running", "done", "error"]),
+        detail: z.string().max(240).optional(),
+      }),
+    )
+    .max(24),
+});
+export type ChatTurnActivity = z.infer<typeof chatTurnActivity>;
+
+export const chatTranscriptTurn = z.strictObject({
+  id: entityId,
+  question: z.string().trim().min(1).max(500),
+  text: z.string(),
+  preview: preview.optional(),
+  settings: settings.optional(),
+  sources: z.array(replySource).max(12).optional(),
+  activity: chatTurnActivity.optional(),
+  outcome: z.string().trim().min(1).max(240).optional(),
+});
+export type ChatTranscriptTurn = z.infer<typeof chatTranscriptTurn>;
+
+export const chatConversationSummary = z.strictObject({
+  id: entityId,
+  title: z.string().trim().min(1).max(500),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+export type ChatConversationSummary = z.infer<typeof chatConversationSummary>;
+
+export const chatConversation = z.strictObject({
+  id: entityId,
+  title: z.string().trim().min(1).max(500),
+  updatedAt: z.iso.datetime({ offset: true }),
+  turns: z.array(chatTranscriptTurn),
+});
+export type ChatConversation = z.infer<typeof chatConversation>;
+
+const chatConversationPage = z.strictObject({
+  items: z.array(chatConversationSummary),
+  nextCursor: z.string().optional(),
+});
+export type ChatConversationPage = z.infer<typeof chatConversationPage>;
 
 export const chatActivity = z.discriminatedUnion("type", [
   z.strictObject({
@@ -671,6 +715,25 @@ export const contract = {
   decide: post("chat.decide")
     .input(z.strictObject({ id: entityId, confirm: z.boolean() }))
     .output(decideResult),
+  listConversations: post("chat.listConversations")
+    .input(
+      z.strictObject({
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(chatConversationPage),
+  getConversation: post("chat.getConversation")
+    .input(z.strictObject({ id: entityId }))
+    .output(chatConversation),
+  renameConversation: post("chat.renameConversation")
+    .input(
+      z.strictObject({
+        id: entityId,
+        title: z.string().trim().min(1).max(500),
+      }),
+    )
+    .output(chatConversationSummary),
   calculateDilution: post("health.calculateDilution")
     .input(dilutionInput)
     .output(dilutionResult),

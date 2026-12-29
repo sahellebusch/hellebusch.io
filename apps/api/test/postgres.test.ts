@@ -265,10 +265,10 @@ test("confirmed writes persist across store and server restarts, and hosted conf
   t.after(() => app2.close());
   const post2 = request(await app2.getUrl());
 
-  const session2 = (
-    await post2("identity.login", { username: "sean", password: sean })
-  ).headers;
-  const reloaded = await post2("settings.get", {}, session2);
+  const resumed = await post2("identity.me", {}, session1);
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.sessionKey, session1["x-session-key"]);
+  const reloaded = await post2("settings.get", {}, session1);
   assert.equal(reloaded.status, 200);
   assert.equal(reloaded.body.preferences.clock, "24h");
   assert.equal(reloaded.body.preferences.displayName, "Sean Persisted");

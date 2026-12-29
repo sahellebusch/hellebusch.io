@@ -15,6 +15,20 @@
       "when": 1798468516242,
       "tag": "0001_drop_reminders_add_push_checkins",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798571329586,
+      "tag": "0002_add_chat_transcripts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798571840881,
+      "tag": "0003_add_sessions",
+      "breakpoints": true
     }
   ]
 }

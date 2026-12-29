@@ -135,13 +135,7 @@ test("starting a new peptide treats morning as a time, then asks for periodicity
     "chat.send",
     {
       message: "daily",
-      history: [
-        {
-          role: "user",
-          text: "starting selank today at 200mcg in the morning.",
-        },
-        { role: "assistant", text: first.body.text },
-      ],
+      conversationId: first.body.conversationId,
     },
     sean,
   );

@@ -46,7 +46,7 @@ Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/D
 
 ## Data ownership
 
-1. Each table has a single owning Domain in `apps/api/src/db/schema.ts`: `identity` owns `members` (`seat`, `password`); `settings` owns `member_settings`, `push_subscriptions`, and `checkin_sends`; `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
+1. Each table has a single owning Domain in `apps/api/src/db/schema.ts`: `identity` owns `members` (`seat`, `password`) and `sessions`; `settings` owns `member_settings`, `push_subscriptions`, and `checkin_sends`; `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`; `chat` owns `chat_conversations` and `chat_turns`.
 2. Domains never import Drizzle to read or write another Domain's tables directly; cross-domain access flows exclusively through lower-tier `application/cqrs/` handlers.
 
 ## Between workspace apps

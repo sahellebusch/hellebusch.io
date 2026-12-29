@@ -388,13 +388,7 @@ test("ordinary chat replies without writing settings", async (t) => {
     "chat.send",
     {
       message: "What did I just ask?",
-      history: [
-        { role: "user", text: "What is a prime number?" },
-        {
-          role: "assistant",
-          text: "A prime number is divisible only by 1 and itself.",
-        },
-      ],
+      conversationId: first.body.conversationId,
     },
     session,
   );

@@ -11,7 +11,7 @@ import { CredentialRepositoryPort } from "./domain/ports/credential-repository.p
 import { PasswordHasherPort } from "./domain/ports/password-hasher.port";
 import { SessionStorePort } from "./domain/ports/session-store.port";
 import { DrizzleCredentialAdapter } from "./infra/adapters/drizzle-credential.adapter";
-import { InMemorySessionStoreAdapter } from "./infra/adapters/in-memory-session-store.adapter";
+import { DrizzleSessionStoreAdapter } from "./infra/adapters/drizzle-session-store.adapter";
 import { ScryptPasswordHasherAdapter } from "./infra/adapters/scrypt-password-hasher.adapter";
 
 export function createHouseholdSetupService(
@@ -38,7 +38,7 @@ export function createHouseholdSetupService(
     },
     {
       provide: SessionStorePort,
-      useClass: InMemorySessionStoreAdapter,
+      useClass: DrizzleSessionStoreAdapter,
     },
     HouseholdAttemptLimiterService,
     HouseholdSetupService,

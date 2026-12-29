@@ -352,10 +352,7 @@ test("Selank chat exchange asks only for time, reviews U-100 conversion, preserv
     "chat.send",
     {
       message: "8 am",
-      history: [
-        { role: "user", text: turn1Question },
-        { role: "assistant", text: turn1.body.text },
-      ],
+      conversationId: turn1.body.conversationId,
     },
     sean,
   );
@@ -457,10 +454,7 @@ test("Selank chat exchange asks only for time, reviews U-100 conversion, preserv
     "chat.send",
     {
       message: "5 mg in 2 ml",
-      history: [
-        { role: "user", text: ambiguousPrompt },
-        { role: "assistant", text: ambiguousTurn.body.text },
-      ],
+      conversationId: ambiguousTurn.body.conversationId,
     },
     sean,
   );
@@ -561,10 +555,7 @@ test("new peptide + mix + cycle stages one atomic bundle, handles cancellation, 
     "chat.send",
     {
       message: "10 mg in 2 ml at 9 pm",
-      history: [
-        { role: "user", text: q1 },
-        { role: "assistant", text: r1.body.text },
-      ],
+      conversationId: r1.body.conversationId,
     },
     auth,
   );

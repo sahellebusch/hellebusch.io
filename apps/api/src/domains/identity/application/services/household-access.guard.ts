@@ -72,7 +72,7 @@ export class HouseholdAccessGuard implements CanActivate {
     private readonly sessions: IdentitySessionService,
   ) {}
 
-  canActivate(ctx: ExecutionContext): boolean {
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const http = ctx.switchToHttp();
     const req = http.getRequest<AuthenticatedRequest>();
     const res = http.getResponse<Response>();
@@ -89,7 +89,7 @@ export class HouseholdAccessGuard implements CanActivate {
 
     if (isPublicPath(req.path)) return true;
 
-    const session = this.sessions.authenticate(extractSessionToken(req));
+    const session = await this.sessions.authenticate(extractSessionToken(req));
     if (!session) {
       throw new UnauthorizedException();
     }

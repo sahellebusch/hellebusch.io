@@ -3,36 +3,57 @@ import { Implement, implement } from "@orpc/nest";
 import { contract } from "@house/contract";
 import { MemberSession } from "../../../identity/application/services/household-access.guard";
 import type { Session } from "../../../identity/domain/entities/session.entity";
+import { ChatConversationService } from "../services/chat-conversation.service";
 import { HouseholdChatService } from "../services/household-chat.service";
-import { PreviewDecisionService } from "../services/preview-decision.service";
 
 @Controller()
 export class ChatOrpcController {
   constructor(
     @Inject(HouseholdChatService)
     private readonly chat: HouseholdChatService,
-    @Inject(PreviewDecisionService)
-    private readonly decisions: PreviewDecisionService,
+    @Inject(ChatConversationService)
+    private readonly conversations: ChatConversationService,
   ) {}
 
   @Implement(contract.send)
   send(@MemberSession() session: Session) {
     return implement(contract.send).handler(({ input }) =>
-      this.chat.send(session, input.message, input.history),
+      this.chat.send(session, input.message, input.conversationId),
     );
   }
 
   @Implement(contract.stream)
   stream(@MemberSession() session: Session) {
     return implement(contract.stream).handler(({ input }) =>
-      this.chat.stream(session, input.message, input.history),
+      this.chat.stream(session, input.message, input.conversationId),
     );
   }
 
   @Implement(contract.decide)
   decide(@MemberSession() session: Session) {
     return implement(contract.decide).handler(({ input }) =>
-      this.decisions.decide(session, input.id, input.confirm),
+      this.chat.decide(session, input.id, input.confirm),
+    );
+  }
+
+  @Implement(contract.listConversations)
+  listConversations(@MemberSession() session: Session) {
+    return implement(contract.listConversations).handler(({ input }) =>
+      this.conversations.list(session, input),
+    );
+  }
+
+  @Implement(contract.getConversation)
+  getConversation(@MemberSession() session: Session) {
+    return implement(contract.getConversation).handler(({ input }) =>
+      this.conversations.get(session, input.id),
+    );
+  }
+
+  @Implement(contract.renameConversation)
+  renameConversation(@MemberSession() session: Session) {
+    return implement(contract.renameConversation).handler(({ input }) =>
+      this.conversations.rename(session, input.id, input.title),
     );
   }
 }
