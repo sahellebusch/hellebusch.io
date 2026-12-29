@@ -4,18 +4,12 @@ import type { MemberSettingsAggregate } from "../../domain/aggregates/member-set
 export function toSettingsContract(
   aggregate: MemberSettingsAggregate,
 ): Settings {
-  const { preferences, reminders } = aggregate.data;
+  const { preferences } = aggregate.data;
   return {
     preferences: {
       displayName: preferences.displayName,
       timeZone: preferences.timeZone,
       clock: preferences.clock,
-    },
-    reminders: {
-      doseDue: reminders.doseDue,
-      doseMissed: reminders.doseMissed,
-      cycleEnding: reminders.cycleEnding,
-      cycleOff: reminders.cycleOff,
     },
   };
 }

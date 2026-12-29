@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   doublePrecision,
   index,
@@ -38,10 +37,6 @@ export const memberSettings = pgTable(
     displayName: text("display_name").notNull(),
     timeZone: text("time_zone").notNull(),
     clock: text("clock").$type<Preferences["clock"]>().notNull(),
-    doseDue: boolean("dose_due").notNull().default(true),
-    doseMissed: boolean("dose_missed").notNull().default(false),
-    cycleEnding: boolean("cycle_ending").notNull().default(true),
-    cycleOff: boolean("cycle_off").notNull().default(true),
     revision: integer("revision").notNull().default(0),
   },
   (table) => [
@@ -246,6 +241,49 @@ export const healthHistory = pgTable(
     check(
       "health_history_regimen_check",
       sql`${table.regimen} in ('peptide', 'supplement')`,
+    ),
+  ],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("push_subscriptions_endpoint_idx").on(table.endpoint),
+    index("push_subscriptions_seat_idx").on(table.seat),
+    check("push_subscriptions_seat_check", sql`${table.seat} in (1, 2)`),
+  ],
+);
+
+export const checkinSends = pgTable(
+  "checkin_sends",
+  {
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    localDate: text("local_date").notNull(),
+    slot: text("slot").$type<"morning" | "evening">().notNull(),
+    sentAt: text("sent_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("checkin_sends_seat_date_slot_idx").on(
+      table.seat,
+      table.localDate,
+      table.slot,
+    ),
+    check("checkin_sends_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "checkin_sends_slot_check",
+      sql`${table.slot} in ('morning', 'evening')`,
     ),
   ],
 );

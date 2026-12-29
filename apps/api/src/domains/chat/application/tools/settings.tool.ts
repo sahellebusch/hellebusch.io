@@ -22,11 +22,9 @@ import {
 } from "./chat-tool.decorator";
 
 const SETTINGS_TOOL_DESCRIPTIONS: Record<SettingsOperation, string> = {
-  getSettings: "Read my current reminder rules and preferences.",
+  getSettings: "Read my current preferences.",
   updatePreferences:
     "Preview changes to my display name, IANA time zone or 12h/24h clock. Omit unchanged fields.",
-  updateReminders:
-    "Preview toggles for my reminder rules. Omit unchanged rules. No push delivery.",
 };
 
 @ChatTool()

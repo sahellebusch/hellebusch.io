@@ -47,8 +47,14 @@ await app.listen(port, host);
 const grokStatus = hasGrokKey()
   ? "Grok chat: enabled"
   : "Grok chat: disabled (set XAI_API_KEY in apps/api/.env)";
+const pushConfigured = Boolean(
+  process.env.VAPID_PUBLIC_KEY?.trim() && process.env.VAPID_PRIVATE_KEY?.trim(),
+);
+const pushStatus = pushConfigured
+  ? "Push check-ins: enabled"
+  : "Push check-ins: disabled (set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in apps/api/.env)";
 console.log(
   hosted
-    ? `Household API ready on ${host}:${port} (${grokStatus})`
-    : `Household API ready on ${process.env.PORTLESS_URL || `http://${host}:${port}`} (${grokStatus})`,
+    ? `Household API ready on ${host}:${port} (${grokStatus}; ${pushStatus})`
+    : `Household API ready on ${process.env.PORTLESS_URL || `http://${host}:${port}`} (${grokStatus}; ${pushStatus})`,
 );

@@ -26,28 +26,12 @@ const memberPreferencesSchema = z.strictObject({
   clock: z.enum(["12h", "24h"]),
 });
 
-const memberRemindersSchema = z.strictObject({
-  doseDue: z.boolean(),
-  doseMissed: z.boolean(),
-  cycleEnding: z.boolean(),
-  cycleOff: z.boolean(),
-});
-
 const memberSettingsSchema = z.strictObject({
   preferences: memberPreferencesSchema,
-  reminders: memberRemindersSchema,
 });
 
 export type MemberPreferences = z.infer<typeof memberPreferencesSchema>;
-export type MemberReminders = z.infer<typeof memberRemindersSchema>;
 export type MemberSettingsData = z.infer<typeof memberSettingsSchema>;
-
-export const MEMBER_REMINDER_LABELS: Record<keyof MemberReminders, string> = {
-  doseDue: "Dose due",
-  doseMissed: "Missed dose",
-  cycleEnding: "Cycle ending",
-  cycleOff: "Cycle off",
-};
 
 export interface MemberSettingsProps {
   readonly seat: number;

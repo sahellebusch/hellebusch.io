@@ -259,10 +259,68 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
     isNew: boolean;
     expectedRevision: number;
     history: HealthHistoryRecord;
+    mixDependency?: {
+      mixId: string;
+      revision: number;
+    };
+  }): Promise<void> {
+    await this.commitConfirmedCycle(params);
+  }
+
+  async commitConfirmedCycle(params: {
+    entity: HealthCycleEntity;
+    isNew: boolean;
+    expectedRevision: number;
+    history: HealthHistoryRecord;
+    newItem?: {
+      entity: HealthItemEntity;
+      history: HealthHistoryRecord;
+    };
+    newMix?: {
+      entity: HealthMixEntity;
+      history: HealthHistoryRecord;
+    };
+    mixDependency?: {
+      mixId: string;
+      revision: number;
+    };
   }): Promise<void> {
     const record = this.toCycleRecord(params.entity);
     await this.database.db.transaction(async (tx) => {
-      if (record.itemId) {
+      const historyRows: Array<ReturnType<typeof this.toHistoryRecord>> = [];
+
+      if (params.mixDependency) {
+        const dep = params.mixDependency;
+        const [mix] = await tx
+          .select()
+          .from(healthMixes)
+          .where(
+            and(
+              eq(healthMixes.id, dep.mixId),
+              eq(healthMixes.seat, record.seat),
+            ),
+          )
+          .limit(1);
+        if (!mix || mix.revision !== dep.revision) {
+          throw new StaleHealthRevisionError();
+        }
+      }
+
+      if (params.newItem) {
+        const itemRecord = this.toItemRecord(params.newItem.entity);
+        const insertedItem = await tx
+          .insert(healthItems)
+          .values({
+            ...itemRecord,
+            revision: 1,
+          })
+          .onConflictDoNothing()
+          .returning({ id: healthItems.id });
+        if (insertedItem.length !== 1) {
+          throw new StaleHealthRevisionError();
+        }
+        historyRows.push(this.toHistoryRecord(params.newItem.history));
+      } else if (record.itemId) {
         const [item] = await tx
           .select({ id: healthItems.id })
           .from(healthItems)
@@ -276,6 +334,15 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         if (!item) {
           throw new StaleHealthRevisionError();
         }
+      }
+
+      if (params.newMix) {
+        const mixRecord = this.toMixRecord(params.newMix.entity);
+        await tx.insert(healthMixes).values({
+          ...mixRecord,
+          revision: 1,
+        });
+        historyRows.push(this.toHistoryRecord(params.newMix.history));
       }
 
       if (params.isNew) {
@@ -318,9 +385,8 @@ export class DrizzleHealthAdapter extends HealthRepositoryPort {
         }
       }
 
-      await tx
-        .insert(healthHistory)
-        .values(this.toHistoryRecord(params.history));
+      historyRows.push(this.toHistoryRecord(params.history));
+      await tx.insert(healthHistory).values(historyRows);
     });
   }
 

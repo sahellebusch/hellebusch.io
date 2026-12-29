@@ -31,6 +31,18 @@ function toolCall(
   };
 }
 
+function say(text: string): LanguageModelV4GenerateResult {
+  return {
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage: {
+      inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 0, text: 0, reasoning: 0 },
+    },
+    warnings: [],
+  };
+}
+
 async function provision(store: TestDatabaseFixture) {
   const sean = `sean-${randomUUID()}-secret`;
   const kelly = `kelly-${randomUUID()}-secret`;
@@ -169,7 +181,15 @@ test("domain validation errors preserve status codes and user-facing messages", 
     auth,
   );
   assert.equal(missingCycleItem.status, 400);
-  assert.match(missingCycleItem.body.message, /Save that peptide item first/);
+  assert.match(missingCycleItem.body.message, /amount and unit/);
+
+  const missingPeriodicity = await post(
+    "health.saveCycle",
+    { name: "Morning", times: ["08:00"] },
+    auth,
+  );
+  assert.equal(missingPeriodicity.status, 400);
+  assert.match(missingPeriodicity.body.message, /how often this should repeat/);
 
   const missingEndCycle = await post(
     "health.endCycle",
@@ -346,8 +366,8 @@ test("previews enforce single-use replacement, cancellation, 5-minute TTL expiry
     tab1,
   );
   const replacement = await post(
-    "settings.updateReminders",
-    { doseMissed: true },
+    "settings.updatePreferences",
+    { timeZone: "America/Denver" },
     tab1,
   );
   assert.equal(
@@ -575,6 +595,7 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
         unit: "mcg",
         notes: "SubQ",
       }),
+      say(""),
       toolCall("saveCycle", {
         name: "Recovery",
         times: ["07:30"],
@@ -584,8 +605,11 @@ test("direct oRPC mutations and chat tool staging produce identical previews, hi
         dose: 250,
         unit: "mcg",
       }),
+      say(""),
       toolCall("endCycle", { name: "Nonexistent" }),
+      say(""),
       toolCall("endCycle", { name: "Recovery" }),
+      say(""),
     ],
   });
 

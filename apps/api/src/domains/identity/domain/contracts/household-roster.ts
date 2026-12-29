@@ -4,16 +4,8 @@ export interface HouseholdPreferencesDefaults {
   readonly clock: "12h" | "24h";
 }
 
-export interface HouseholdRemindersDefaults {
-  readonly doseDue: boolean;
-  readonly doseMissed: boolean;
-  readonly cycleEnding: boolean;
-  readonly cycleOff: boolean;
-}
-
 export interface HouseholdMemberSettingsDefaults {
   readonly preferences: HouseholdPreferencesDefaults;
-  readonly reminders: HouseholdRemindersDefaults;
 }
 
 // Fixed login identities are independent of editable display names.
@@ -34,12 +26,6 @@ export function initialSettings(
 ): HouseholdMemberSettingsDefaults {
   return {
     preferences: { displayName, timeZone: "America/Boise", clock: "12h" },
-    reminders: {
-      doseDue: true,
-      doseMissed: false,
-      cycleEnding: true,
-      cycleOff: true,
-    },
   };
 }
 

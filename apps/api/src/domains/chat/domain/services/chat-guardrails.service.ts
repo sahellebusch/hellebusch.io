@@ -3,11 +3,11 @@ const REPLY_LIMIT = 4000;
 const DEFAULT_KNOWN_OPERATIONS = [
   "getSettings",
   "updatePreferences",
-  "updateReminders",
   "saveCycle",
   "endCycle",
   "saveItem",
   "saveMix",
+  "getRegimen",
 ] as const;
 
 export class ChatGuardrailsDomainService {
@@ -26,13 +26,22 @@ export class ChatGuardrailsDomainService {
     ) {
       return "I can record a schedule or mix you specify, but I can’t recommend doses or treatment.";
     }
+    if (
+      /\b\d+(?:\.\d+)?\s*iu\b/i.test(message) &&
+      !/\b(?:supplement|vitamin)\b/i.test(message)
+    ) {
+      return "IU (International Units) isn’t the same as U-100 syringe units. Tell me the peptide dose in mg or mcg, or the U-100 syringe units (like ‘2 units’) along with your vial mix.";
+    }
+    if (/\bu-?(?:40|50)\b/i.test(message)) {
+      return "Syringe unit conversion only supports U-100 syringes (100 units = 1 ml). Tell me the dose in mg or mcg, or U-100 syringe units.";
+    }
     return null;
   }
 
   extractExplicitDates(message: string): [string, ...string[]] | null {
     const matches = message.match(/\b\d{4}-\d{2}-\d{2}\b/g);
     return matches && matches.length > 0
-      ? (matches as [string, ...string[]])
+      ? ([...new Set(matches)] as [string, ...string[]])
       : null;
   }
 

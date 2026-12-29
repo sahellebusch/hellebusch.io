@@ -8,6 +8,13 @@
       "when": 1798462801670,
       "tag": "0000_init_relational_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798468516242,
+      "tag": "0001_drop_reminders_add_push_checkins",
+      "breakpoints": true
     }
   ]
 }

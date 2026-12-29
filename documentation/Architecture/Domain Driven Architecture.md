@@ -52,7 +52,7 @@ Our backend implements Domain-Driven Design by combining bounded-context ownersh
 
 **Entity.** An immutable domain object with identity that validates itself on construction (`create`) and returns a new instance on state transitions.
 
-**Aggregate.** A consistency boundary saved atomically under one invariant and version check (for example, `MemberSettingsAggregate` for a household seat's versioned preferences and reminder settings).
+**Aggregate.** A consistency boundary saved atomically under one invariant and version check (for example, `MemberSettingsAggregate` for a household seat's versioned preferences).
 
 **Value object.** An immutable object defined solely by its values rather than identity.
 
@@ -95,13 +95,13 @@ flowchart TD
 
 ### Domains in `@house/api`
 
-| Tier       | Key          | Domain     | Responsibility                                                                                                                                            |
-| ---------- | ------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool`), isolated preview staging, and `chat.decide` routing across domains               |
-| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`) |
-| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` + `reminders` in `member_settings`) and `settings.*` procedures                               |
-| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard            |
-| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                      |
+| Tier       | Key          | Domain     | Responsibility                                                                                                                                               |
+| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, and `chat.decide` routing across domains  |
+| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)    |
+| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures |
+| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard               |
+| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                         |
 
 Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
 
@@ -190,7 +190,7 @@ apps/api/src/
 | Application or domain service | `*.service.ts`                   | `HealthService` / `CalendarDomainService`                 |
 | Command or query with handler | `*.command.ts` / `*.query.ts`    | `StageHealthPreviewCommand` / `GetMemberSettingsQuery`    |
 | oRPC controller               | `*.orpc.controller.ts`           | `HealthOrpcController` / `SettingsOrpcController`         |
-| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool`                             |
+| Tool                          | `*.tool.ts`                      | `SettingsTool` / `HealthTool` / `RegimenTool`             |
 
 ---
 
@@ -201,7 +201,7 @@ apps/api/src/
 - Constructors are private; `static create(props)` validates invariants (with Zod `safeParse` where appropriate) and throws `ValidationError` on invalid state.
 - Fields on entities and aggregates are `readonly`, and returned snapshots are defensive copies so callers cannot mutate state behind the aggregate's back.
 - State transitions live on the aggregate or pure domain services and return a new immutable instance rather than mutating inputs in place.
-- Keep one aggregate or entity per transactional consistency boundary. `MemberSettingsAggregate` owns per-seat `preferences` and `reminders` under one optimistic `revision`, while `health` owns relational entities (`HealthItemEntity`, `HealthMixEntity`, `HealthCycleEntity`) with per-row revisions so logging a dose never invalidates an open preferences preview.
+- Keep one aggregate or entity per transactional consistency boundary. `MemberSettingsAggregate` owns per-seat `preferences` under one optimistic `revision`, while `health` owns relational entities (`HealthItemEntity`, `HealthMixEntity`, `HealthCycleEntity`) with per-row revisions so logging a dose never invalidates an open preferences preview.
 
 ### Domain services
 
@@ -236,9 +236,9 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Chat tools
 
 - Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
-- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading settings and staging previews.
+- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings and relevant regimen facts, and staging previews.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
-- Chat stages previews against an isolated staging key and promotes the preview to the member's live session key only when a single valid tool call succeeds.
+- Chat stages previews against an isolated staging key. Bounded read and clarification steps return safe results to the model; at most one validated proposal is promoted to the member's live session key. Only the member's confirmation can commit it.
 
 ---
 
@@ -255,7 +255,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 Each PostgreSQL table in `apps/api/src/db/schema.ts` has a single owning Domain:
 
 - `identity` owns `members` (`seat`, `password`) and one-time two-seat initialization under PostgreSQL transaction advisory lock `7_812_001`.
-- `settings` owns `member_settings` (`seat`, `preferences`, `reminders`, `revision`, `updated_at`), lazily materializing roster defaults for provisioned seats and committing updates with `WHERE seat = $1 AND revision = $2`.
+- `settings` owns `member_settings` (`seat`, `preferences`, `revision`), `push_subscriptions`, and `checkin_sends`, lazily materializing roster defaults for provisioned seats and committing updates with `WHERE seat = $1 AND revision = $2`.
 - `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
 - `chat` and `previews` never touch Drizzle directly.
 
@@ -297,7 +297,7 @@ Between deployables (`apps/api` and `apps/web`), code never crosses app boundari
 2. **Public route allowlist.** Only `identity.login`, `identity.setupStatus`, and `identity.setup` bypass session authentication.
 3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie.
 4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `health.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` per seat (reading display names via `GetMemberSettingsQuery`).
-5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `settings.updateReminders`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`.
+5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
 
 ---
 

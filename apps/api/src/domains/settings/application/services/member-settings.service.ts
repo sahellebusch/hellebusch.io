@@ -61,26 +61,6 @@ export class MemberSettingsService {
     );
   }
 
-  async updateReminders(
-    scope: SettingsSessionScope,
-    input: Input<"updateReminders">,
-  ): Promise<Preview> {
-    const current = await this.loadSeat(scope.seat);
-    const change = this.configuration.previewReminders(current, input);
-    return this.stagePreview.execute(
-      new StagePreviewCommand({
-        seat: scope.seat,
-        sessionKey: scope.key,
-        domain: "settings",
-        action: "saveSettings",
-        payload: change.nextAggregate.data,
-        expectedRevision: current.revision,
-        title: change.title,
-        changes: change.changes,
-      }),
-    );
-  }
-
   stageOperation<K extends PreviewableSettingsOperation>(
     scope: SettingsSessionScope,
     operation: K,
@@ -92,8 +72,6 @@ export class MemberSettingsService {
           scope,
           input as Input<"updatePreferences">,
         );
-      case "updateReminders":
-        return this.updateReminders(scope, input as Input<"updateReminders">);
     }
   }
 

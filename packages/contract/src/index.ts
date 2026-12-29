@@ -27,26 +27,19 @@ export const preferences = z.strictObject({
 });
 export type Preferences = z.infer<typeof preferences>;
 
-export const reminders = z.strictObject({
-  doseDue: z.boolean(),
-  doseMissed: z.boolean(),
-  cycleEnding: z.boolean(),
-  cycleOff: z.boolean(),
-});
-export type Reminders = z.infer<typeof reminders>;
-
 export const settings = z.strictObject({
   preferences,
-  reminders,
 });
 export type Settings = z.infer<typeof settings>;
 
-export const reminderLabels = {
-  doseDue: "Dose due",
-  doseMissed: "Missed dose",
-  cycleEnding: "Cycle ending",
-  cycleOff: "Cycle off",
-} as const;
+export const pushSubscriptionInput = z.strictObject({
+  endpoint: z.string().url().max(2048),
+  keys: z.strictObject({
+    p256dh: z.string().min(1).max(256),
+    auth: z.string().min(1).max(256),
+  }),
+});
+export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInput>;
 
 export const weekdays = [
   "Mon",
@@ -124,7 +117,7 @@ const cycleFields = z.strictObject({
       }),
     ])
     .describe(
-      "Only for daily, explicit weekdays or an interval. Omit for on/off windows.",
+      "Daily, explicit weekdays, or an interval. New peptide schedules need this or an on/off window.",
     ),
   start: z.iso
     .date()
@@ -316,6 +309,55 @@ export function amountToMg(value: number, unit: z.infer<typeof doseUnit>) {
   return unit === "mcg" ? value / 1000 : value;
 }
 
+export const inlineMixInput = z.strictObject({
+  vialMg: amount,
+  diluentMl: amount,
+  beyondUseOn: z.iso.date().nullable().optional(),
+});
+export type InlineMixInput = z.infer<typeof inlineMixInput>;
+
+export function convertSyringeUnitsToMass(input: {
+  vialMg: number;
+  diluentMl: number;
+  syringeUnits: number;
+}): {
+  syringe: "U-100";
+  syringeUnits: number;
+  drawMl: number;
+  dose: number;
+  unit: DoseUnit;
+  concentrationMgPerMl: number;
+} {
+  const parsed = z
+    .strictObject({
+      vialMg: positive,
+      diluentMl: positive,
+      syringeUnits: positive,
+    })
+    .parse(input);
+  const clean = (val: number) => Number(val.toPrecision(12));
+  const round4 = (val: number) => Math.round(clean(val) * 10_000) / 10_000;
+  const concentrationMgPerMl = clean(parsed.vialMg / parsed.diluentMl);
+  const drawMl = clean(parsed.syringeUnits / U100_UNITS_PER_ML);
+  const massMg = clean(
+    (parsed.syringeUnits * parsed.vialMg) /
+      (U100_UNITS_PER_ML * parsed.diluentMl),
+  );
+  const massMcg = clean(
+    (parsed.syringeUnits * parsed.vialMg * 10) / parsed.diluentMl,
+  );
+  const useMg =
+    massMcg > 1_000_000 || (massMg >= 1 && round4(massMg) === massMg);
+  return {
+    syringe: "U-100",
+    syringeUnits: parsed.syringeUnits,
+    drawMl,
+    dose: useMg ? round4(massMg) : round4(massMcg),
+    unit: useMg ? "mg" : "mcg",
+    concentrationMgPerMl,
+  };
+}
+
 const empty = z.strictObject({});
 export const preview = z.strictObject({
   id: entityId,
@@ -370,16 +412,27 @@ export const settingsOperations = {
   updatePreferences: post("settings.updatePreferences")
     .input(preferences.partial())
     .output(preview),
-  updateReminders: post("settings.updateReminders")
-    .input(reminders.partial())
-    .output(preview),
 };
 export type SettingsOperation = keyof typeof settingsOperations;
 
+export const saveCycleInput = cycleFields
+  .partial()
+  .required({ name: true })
+  .extend({
+    syringeUnits: amount
+      .optional()
+      .describe(
+        "U-100 syringe markings (100 units = 1 ml) to convert to a fixed mg or mcg dose using a peptide mix. Never use for IU.",
+      ),
+    mix: inlineMixInput
+      .optional()
+      .describe(
+        "Reconstituted vial strength in mg and diluent volume in ml when entered by the member.",
+      ),
+  });
+
 export const healthOperations = {
-  saveCycle: post("health.saveCycle")
-    .input(cycleFields.partial().required({ name: true }))
-    .output(preview),
+  saveCycle: post("health.saveCycle").input(saveCycleInput).output(preview),
   endCycle: post("health.endCycle")
     .input(z.strictObject({ kind: regimenKind.optional(), name }))
     .output(preview),
@@ -388,10 +441,64 @@ export const healthOperations = {
 };
 export type HealthOperation = keyof typeof healthOperations;
 
+export const regimenFacts = z.discriminatedUnion("section", [
+  z.strictObject({
+    kind: regimenKind,
+    section: z.literal("items"),
+    items: z.array(
+      z.strictObject({ name, defaultAmount: amount, unit: regimenUnit }),
+    ),
+  }),
+  z.strictObject({
+    kind: regimenKind,
+    section: z.literal("mixes"),
+    mixes: z.array(
+      z.strictObject({
+        itemName: name,
+        vialMg: amount,
+        diluentMl: amount,
+        mixedAt: mix.shape.mixedAt,
+        beyondUseOn: mix.shape.beyondUseOn,
+        depleted: z.boolean(),
+      }),
+    ),
+  }),
+  z.strictObject({
+    kind: regimenKind,
+    section: z.literal("schedules"),
+    schedules: z.array(cycleFields.omit({ kind: true })),
+  }),
+  z.strictObject({
+    kind: regimenKind,
+    section: z.literal("today"),
+    date: z.iso.date(),
+    doses: z.array(
+      occurrence
+        .pick({
+          cycleName: true,
+          time: true,
+          amount: true,
+          unit: true,
+          status: true,
+        })
+        .extend({ itemName: name.nullable() }),
+    ),
+  }),
+]);
+export type RegimenFacts = z.infer<typeof regimenFacts>;
+
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   ...settingsOperations,
   ...healthOperations,
+  getRegimen: oc
+    .input(
+      z.strictObject({
+        kind: regimenKind,
+        section: z.enum(["items", "mixes", "schedules", "today"]),
+      }),
+    )
+    .output(regimenFacts),
 };
 export type Operation = keyof typeof operations;
 export type Input<K extends Operation> = z.infer<
@@ -482,7 +589,8 @@ export const streak = z.strictObject({
 export type Streak = z.infer<typeof streak>;
 
 export const contract = {
-  ...operations,
+  ...settingsOperations,
+  ...healthOperations,
   login: post("identity.login").input(login).output(member),
   setupStatus: post("identity.setupStatus")
     .input(empty)
@@ -490,6 +598,27 @@ export const contract = {
   setup: post("identity.setup").input(setup).output(empty),
   me: post("identity.me").input(empty).output(member),
   logout: post("identity.logout").input(empty).output(empty),
+  getPushPublicKey: post("settings.getPushPublicKey")
+    .input(z.strictObject({ endpoint: z.url().max(2048).optional() }))
+    .output(
+      z.strictObject({
+        publicKey: z.string().nullable(),
+        subscribed: z.boolean(),
+      }),
+    ),
+  savePushSubscription: post("settings.savePushSubscription")
+    .input(pushSubscriptionInput)
+    .output(empty),
+  sendTestNotification: post("settings.sendTestNotification")
+    .input(z.strictObject({ endpoint: pushSubscriptionInput.shape.endpoint }))
+    .output(
+      z.strictObject({
+        status: z.enum(["accepted", "expired", "unavailable", "failed"]),
+      }),
+    ),
+  deletePushSubscription: post("settings.deletePushSubscription")
+    .input(z.strictObject({ endpoint: z.string().url().max(2048) }))
+    .output(empty),
   send: post("chat.send")
     .input(
       z.strictObject({

@@ -547,6 +547,38 @@ header span svg {
 .answer > div {
   width: min(100%, 560px);
 }
+.thinking {
+  width: fit-content;
+  margin: 0;
+  background: linear-gradient(
+    100deg,
+    var(--olive) 0%,
+    var(--olive) 36%,
+    var(--ash) 50%,
+    var(--olive) 64%,
+    var(--olive) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: thinking-shimmer 1.8s ease-in-out infinite;
+}
+@keyframes thinking-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinking {
+    animation: none;
+    background: none;
+    color: var(--olive);
+  }
+}
 .review {
   padding: 20px;
   background: color-mix(in srgb, var(--cream) 46%, var(--surface));

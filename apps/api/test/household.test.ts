@@ -33,6 +33,18 @@ function call(toolName: string, args: object): LanguageModelV4GenerateResult {
   };
 }
 
+function say(text: string): LanguageModelV4GenerateResult {
+  return {
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: undefined },
+    usage: {
+      inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 0, text: 0, reasoning: 0 },
+    },
+    warnings: [],
+  };
+}
+
 async function provision(store: TestDatabaseFixture) {
   const sean = randomUUID(),
     kelly = randomUUID();
@@ -191,9 +203,11 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   const model = new MockLanguageModelV4({
     doGenerate: [
       call("updatePreferences", { timeZone: "Nowhere" }),
-      call("updatePreferences", { timeZone: "Nowhere" }),
+      say(""),
       call("updatePreferences", { clock: "24h" }),
-      call("updateReminders", { doseMissed: true }),
+      say(""),
+      call("updatePreferences", { displayName: "Avery" }),
+      say(""),
     ],
   });
   const { chat, settingsService, decisionService } = await bootChatApp(
@@ -226,15 +240,15 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   await assert.rejects(() =>
     decisionService.decide(otherTab, first.preview!.id, true),
   );
-  const second = await chat.send(otherTab, "Turn on missed dose reminders");
+  const second = await chat.send(otherTab, "Call me Avery");
   assert.ok(second.preview);
   await decisionService.decide(session, first.preview.id, true);
   await assert.rejects(() =>
     decisionService.decide(otherTab, second.preview!.id, true),
   );
   assert.equal(
-    (await settingsService.getSettings(session.seat)).reminders.doseMissed,
-    false,
+    (await settingsService.getSettings(session.seat)).preferences.displayName,
+    "Sean Hellebusch",
   );
 });
 
@@ -255,19 +269,30 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
   assert.equal(reply.preview, undefined);
   assert.equal(model.doGenerateCalls.length, 1);
   const invalid = new MockLanguageModelV4({
-    doGenerate: call("updatePreferences", { clock: "24h", seat: 2 }),
+    doGenerate: [call("updatePreferences", { clock: "24h", seat: 2 }), say("")],
   });
   const refused = await (await makeChat(invalid)).send(session, prompt);
   assert.equal(refused.preview, undefined);
   const dated = new MockLanguageModelV4({
-    doGenerate: call("saveCycle", {
-      name: "Evening",
-      times: ["18:00"],
-      start: "2027-01-02",
-    }),
+    doGenerate: [
+      call("saveCycle", {
+        name: "Evening",
+        times: ["18:00"],
+        start: "2027-01-02",
+        pattern: "daily",
+      }),
+      say(""),
+      call("saveCycle", {
+        name: "Evening",
+        times: ["18:00"],
+        start: "2027-01-02",
+        pattern: "daily",
+      }),
+      say(""),
+    ],
   });
   const chat = await makeChat(dated);
-  const request = "Schedule Evening at 6 pm";
+  const request = "Schedule Evening daily at 6 pm";
   assert.equal((await chat.send(session, request)).preview, undefined);
   assert.ok(
     (await chat.send(session, `${request} starting 2027-01-02`)).preview,
@@ -277,7 +302,7 @@ test("no grammar fallback or model-selected seat, even on a familiar prompt", as
       ...call("getSettings", {}),
       content: [
         ...call("updatePreferences", { clock: "24h" }).content,
-        ...call("updateReminders", { doseDue: false }).content,
+        ...call("updatePreferences", { displayName: "Avery" }).content,
       ],
     },
   });
@@ -327,7 +352,9 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
         pattern: { days: ["Mon", "Wed", "Fri"] },
         window: { on: 5, off: 2 },
       }),
+      say(""),
       call("getSettings", {}),
+      say(""),
     ],
   });
   const app = await createApp(store, model);
@@ -398,7 +425,7 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
   assert.equal((await post("chat.decide", decision, a)).status, 200);
   assert.equal((await post("chat.decide", decision, a)).status, 409);
   const result = await post("chat.send", { message: "Show my settings" }, a);
-  assert.equal(model.doGenerateCalls.length, 2);
+  assert.equal(model.doGenerateCalls.length, 4);
   assert.ok(result.body.settings);
   const cycle = (await post("health.listCycles", { kind: "peptide" }, a)).body
     .items[0];

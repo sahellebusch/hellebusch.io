@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { DiscoveryService } from "@nestjs/core";
 import type { ToolSet } from "ai";
+import type { ChatConversationTurn } from "../../domain/services/chat-cycle-intent.service";
 import {
   ChatToolMarker,
   type ChatToolProvider,
@@ -32,10 +33,14 @@ export class ChatToolRegistryService implements OnModuleInit {
       .filter(isChatToolProvider);
   }
 
-  buildToolSet(scope: ChatToolScope, message: string): ToolSet {
+  buildToolSet(
+    scope: ChatToolScope,
+    message: string,
+    history?: readonly ChatConversationTurn[],
+  ): ToolSet {
     const tools: ToolSet = Object.create(null);
     for (const provider of this.providers) {
-      Object.assign(tools, provider.buildToolSet(scope, message));
+      Object.assign(tools, provider.buildToolSet(scope, message, history));
     }
     return tools;
   }

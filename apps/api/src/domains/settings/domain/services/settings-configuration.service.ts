@@ -1,8 +1,6 @@
-import {
-  MEMBER_REMINDER_LABELS,
-  type MemberPreferences,
-  type MemberReminders,
-  type MemberSettingsAggregate,
+import type {
+  MemberPreferences,
+  MemberSettingsAggregate,
 } from "../aggregates/member-settings.aggregate";
 import { SettingsRuleViolationError } from "../errors/settings.error";
 
@@ -30,19 +28,6 @@ export class SettingsConfigurationDomainService {
       clock: "Clock",
     });
     return this.buildChange(aggregate, data, "Personal preferences", changes);
-  }
-
-  previewReminders(
-    aggregate: MemberSettingsAggregate,
-    input: Partial<MemberReminders>,
-  ): StagedSettingsChange {
-    const data = aggregate.data;
-    const changes = this.applyFieldPatch(
-      data.reminders,
-      input,
-      MEMBER_REMINDER_LABELS,
-    );
-    return this.buildChange(aggregate, data, "Reminder settings", changes);
   }
 
   private buildChange(

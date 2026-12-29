@@ -1,5 +1,6 @@
 import {
   EntityNotFoundError,
+  ExternalServiceError,
   ResourceConflictError,
   ValidationError,
 } from "../../../../shared/ddd/domain-error";
@@ -21,5 +22,13 @@ export class MemberSeatNotFoundError extends EntityNotFoundError {
 
   constructor(seat: number) {
     super("Unknown household member.", { metadata: { seat } });
+  }
+}
+
+export class PushDeliveryError extends ExternalServiceError {
+  readonly code = "push_delivery_failed";
+
+  constructor(cause: unknown) {
+    super("The notification could not be sent.", { cause });
   }
 }

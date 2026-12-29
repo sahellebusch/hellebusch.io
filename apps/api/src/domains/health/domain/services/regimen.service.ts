@@ -217,7 +217,7 @@ export class RegimenDomainService {
       item.kind === "peptide"
         ? input.mixId
           ? mixes.find((row) => row.id === input.mixId)
-          : this.activeMix(mixes, item.id)
+          : this.activeMix(mixes, item.id, logs, today)
         : undefined;
     if (input.mixId && (!mix || mix.itemId !== item.id)) {
       throw new HealthRuleViolationError(
@@ -420,7 +420,9 @@ export class RegimenDomainService {
     const doses = matchingOccurrences
       .filter((row) => row.dueOn === date)
       .sort((a, b) => a.time.localeCompare(b.time))
-      .map((occurrence) => this.describeDose(items, mixes, occurrence, kind));
+      .map((occurrence) =>
+        this.describeDose(items, mixes, logs, date, occurrence, kind),
+      );
 
     const cyclesForKind = cycles
       .map((entity) => entity.schedule)
@@ -453,7 +455,12 @@ export class RegimenDomainService {
       mixes:
         kind === "peptide"
           ? mixes
-              .filter((mix) => !mix.depletedAt)
+              .filter(
+                (mix) =>
+                  !mix.depletedAt &&
+                  this.remainingMg(mix, logs) > 0 &&
+                  (!mix.beyondUseOn || mix.beyondUseOn >= date),
+              )
               .map((mix) => {
                 const item = items.find(
                   (row) => row.id === mix.itemId && row.kind === "peptide",
@@ -486,13 +493,15 @@ export class RegimenDomainService {
   private describeDose(
     items: readonly HealthItemEntity[],
     mixes: readonly HealthMixEntity[],
+    logs: readonly HealthDoseLogRecord[],
+    date: string,
     occurrence: HealthOccurrenceRecord,
     kind: DomainRegimenKind,
   ) {
     const item = items.find((row) => row.id === occurrence.itemId);
     const mix =
       kind === "peptide" && occurrence.itemId
-        ? this.activeMix(mixes, occurrence.itemId)
+        ? this.activeMix(mixes, occurrence.itemId, logs, date)
         : undefined;
     let drawUnits: number | null = null;
     let drawMl: number | null = null;
@@ -519,10 +528,22 @@ export class RegimenDomainService {
   private activeMix(
     mixes: readonly HealthMixEntity[],
     itemId: string,
+    logs: readonly HealthDoseLogRecord[],
+    today: string,
   ): HealthMixEntity | undefined {
     return mixes
-      .filter((mix) => mix.itemId === itemId && !mix.depletedAt)
-      .sort((a, b) => b.mixedAt.localeCompare(a.mixedAt))[0];
+      .map((mix, index) => ({ mix, index }))
+      .filter(
+        ({ mix }) =>
+          mix.itemId === itemId &&
+          !mix.depletedAt &&
+          this.remainingMg(mix, logs) > 0 &&
+          (!mix.beyondUseOn || mix.beyondUseOn >= today),
+      )
+      .sort(
+        (a, b) =>
+          b.mix.mixedAt.localeCompare(a.mix.mixedAt) || b.index - a.index,
+      )[0]?.mix;
   }
 
   private remainingMg(
