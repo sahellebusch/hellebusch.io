@@ -487,6 +487,20 @@ export const regimenFacts = z.discriminatedUnion("section", [
 ]);
 export type RegimenFacts = z.infer<typeof regimenFacts>;
 
+const webSearchInput = z.strictObject({
+  query: z.string().trim().min(1).max(500),
+});
+const webSearchResult = z.strictObject({
+  results: z
+    .array(
+      z.strictObject({
+        url: z.url().max(2048),
+        title: z.string().trim().min(1).max(200).optional(),
+      }),
+    )
+    .max(12),
+});
+
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   ...settingsOperations,
@@ -499,6 +513,7 @@ export const operations = {
       }),
     )
     .output(regimenFacts),
+  web_search: oc.input(webSearchInput).output(webSearchResult),
 };
 export type Operation = keyof typeof operations;
 export type Input<K extends Operation> = z.infer<

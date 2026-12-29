@@ -107,7 +107,7 @@ class ChatTurnResults {
     }
     try {
       const output = await tool.execute(input, options);
-      if (name === "getRegimen") return output;
+      if (name === "getRegimen" || name === "web_search") return output;
       if (name === "getSettings") {
         this.preferences = settings.parse(output);
         return this.preferences;
@@ -147,10 +147,7 @@ export class HouseholdChatService {
     message: string,
     history?: readonly ChatTurn[],
   ): ToolSet {
-    return {
-      ...this.toolRegistry.buildToolSet(scope, message, history),
-      ...(this.modelPort.searchTools() as ToolSet),
-    };
+    return this.toolRegistry.buildToolSet(scope, message, history);
   }
 
   async send(
@@ -239,15 +236,23 @@ export class HouseholdChatService {
     message: string,
     history?: ChatTurn[],
   ): ToolSet {
+    const registry = this.toolRegistry.buildToolSet(
+      { seat, key: stagingKey },
+      message,
+      history,
+    );
+    const household: ToolSet = Object.create(null);
+    const provider: ToolSet = Object.create(null);
+    for (const [name, tool] of Object.entries(registry)) {
+      if (name === "web_search" && typeof tool.execute !== "function") {
+        provider[name] = tool;
+      } else {
+        household[name] = tool;
+      }
+    }
     return {
-      ...turn.conversationalTools(
-        this.toolRegistry.buildToolSet(
-          { seat, key: stagingKey },
-          message,
-          history,
-        ),
-      ),
-      ...(this.modelPort.searchTools() as ToolSet),
+      ...turn.conversationalTools(household),
+      ...provider,
     };
   }
 

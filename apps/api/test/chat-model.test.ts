@@ -313,7 +313,7 @@ test("Grok chat can search the web and cite sources without writing", async (t) 
   );
   assert.deepEqual(
     model.doStreamCalls[0]?.tools?.map((tool) => tool.name).sort(),
-    [...Object.keys(operations), webSearchToolName].sort(),
+    Object.keys(operations).sort(),
   );
   const instructions = JSON.stringify(model.doStreamCalls[0]?.prompt);
   assert.match(instructions, /web_search/);
