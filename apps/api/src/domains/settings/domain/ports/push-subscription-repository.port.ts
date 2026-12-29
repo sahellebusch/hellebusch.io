@@ -1,4 +1,5 @@
 import type {
+  DeleteOptions,
   Where,
   WhereUnique,
 } from "../../../../shared/ddd/repository-query.types";
@@ -23,6 +24,9 @@ export type FindManyPushSubscriptionsOptions = {
   where?: PushSubscriptionWhere;
 };
 
+export type DeletePushSubscriptionOptions =
+  DeleteOptions<PushSubscriptionWhereUnique>;
+
 export abstract class PushSubscriptionRepositoryPort {
   abstract findOne(
     options: FindOnePushSubscriptionOptions,
@@ -31,7 +35,5 @@ export abstract class PushSubscriptionRepositoryPort {
     options?: FindManyPushSubscriptionsOptions,
   ): Promise<PushSubscriptionEntity[]>;
   abstract save(entity: PushSubscriptionEntity): Promise<void>;
-  abstract delete(options: {
-    where: { seat: number; endpoint: string };
-  }): Promise<void>;
+  abstract delete(options: DeletePushSubscriptionOptions): Promise<void>;
 }

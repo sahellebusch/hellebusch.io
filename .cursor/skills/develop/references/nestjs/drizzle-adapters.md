@@ -5,7 +5,7 @@ The rules live in [`infrastructure-layer.mdc`](../../../../rules/ddd/infrastruct
 
 ## Checklist
 
-- [ ] Abstract port class in `domain/ports/<name>.port.ts` using `Where` / `WhereUnique` from `src/shared/ddd/repository-query.types.ts`
+- [ ] Abstract port class in `domain/ports/<name>.port.ts` using `Where` / `WhereUnique` / `NonEmptyWhere` from `src/shared/ddd/repository-query.types.ts`, with `delete({ where })` for deletes
 - [ ] Concrete adapter in `infra/adapters/drizzle-<name>.adapter.ts` implementing the port
 - [ ] Inject `DrizzleDatabase` from `src/modules/database/`
 - [ ] Map database rows exclusively via `private toDomain(record)` and `private toRecord(aggregate)`

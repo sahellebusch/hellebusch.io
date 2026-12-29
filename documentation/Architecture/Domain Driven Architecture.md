@@ -95,13 +95,13 @@ flowchart TD
 
 ### Domains in `@house/api`
 
-| Tier       | Key          | Domain     | Responsibility                                                                                                                                               |
-| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, and `chat.decide` routing across domains  |
-| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)    |
-| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures |
-| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), atomic setup lock, cookie + `X-Session-Key` sessions, and request origin/auth guard               |
-| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                         |
+| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                            |
+| ---------- | ------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
+| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                 |
+| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                              |
+| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                     |
+| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                      |
 
 Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
 
@@ -215,7 +215,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Driven ports
 
 - Ports are `abstract class` definitions in `domain/ports/`. Use the abstract class itself as the NestJS provider token (`{ provide: MemberSettingsRepositoryPort, useClass: DrizzleMemberSettingsAdapter }`) rather than `Symbol` tokens.
-- Ports speak domain aggregates, entities, and typed options (`Where`, `WhereUnique`), never Drizzle row types or vendor wire payloads.
+- Ports speak domain aggregates, entities, and typed options (`Where`, `WhereUnique`, `NonEmptyWhere`), never Drizzle row types or vendor wire payloads. Repository deletes use `delete({ where })` rather than use-case method names such as `deleteExpired`.
 
 ---
 
@@ -255,10 +255,11 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 
 Each PostgreSQL table in `apps/api/src/db/schema.ts` has a single owning Domain:
 
-- `identity` owns `members` (`seat`, `password`) and one-time two-seat initialization under PostgreSQL transaction advisory lock `7_812_001`.
+- `identity` owns `members` (`seat`, `password`) and `sessions` (`token_hash`, `session_key`, `seat`, `expires`), plus one-time two-seat initialization under PostgreSQL transaction advisory lock `7_812_001`.
 - `settings` owns `member_settings` (`seat`, `preferences`, `revision`), `push_subscriptions`, and `checkin_sends`, lazily materializing roster defaults for provisioned seats and committing updates with `WHERE seat = $1 AND revision = $2`.
 - `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
-- `chat` and `previews` never touch Drizzle directly.
+- `chat` owns `chat_conversations` and `chat_turns`, listing, reopening, and renaming only the signed-in seat’s transcripts.
+- `previews` never touches Drizzle directly.
 
 ---
 
@@ -296,7 +297,7 @@ Between deployables (`apps/api` and `apps/web`), code never crosses app boundari
 
 1. **Origin and content-type gate (`HouseholdAccessGuard`).** Every request except `GET /health` must come from `allowedOrigins()` and send `Content-Type: application/json`. Responses set `Cache-Control: no-store`.
 2. **Public route allowlist.** Only `identity.login`, `identity.setupStatus`, and `identity.setup` bypass session authentication.
-3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie.
+3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session stored in PostgreSQL, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie. Sessions last 24 hours and remain valid across API restarts.
 4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `health.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` per seat (reading display names via `GetMemberSettingsQuery`).
 5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
 
@@ -324,7 +325,7 @@ Shared backend DDD building blocks live locally in `apps/api/src/shared/ddd/` (n
 
 - `BaseDomainError` and standard subclasses (`ValidationError`, `DomainInvariantViolationError`, `EntityNotFoundError`, `UnauthorizedDomainError`, `ForbiddenOperationError`, `ResourceConflictError`, `RateLimitExceededError`, `ExternalServiceError`) plus `toOrpcError` translation.
 - `BaseEntity` / immutable aggregate helpers.
-- Repository selector types: `OneOf<T>`, `Where<TFields>`, and `WhereUnique<TMap>` for typed port `findOne` and `findMany` options.
+- Repository selector types: `OneOf<T>`, `Where<TFields>`, `WhereUnique<TMap>`, `Comparison<T>`, `NonEmptyWhere<TFields>`, and `DeleteOptions<TWhere>` for typed port `findOne`, `findMany`, and `delete` options.
 - Lightweight `Command<TResult>` and `Query<TResult>` base classes for explicit cross-domain contracts in `application/cqrs/`.
 
 ---

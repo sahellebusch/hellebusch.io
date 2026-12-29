@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  createUlid,
-  type Cycle,
-  type Login,
-  type RegimenKind,
-  type ChatActivity,
-  type Reply,
-  type Settings,
+import type {
+  Cycle,
+  Login,
+  RegimenKind,
+  ChatActivity,
+  ChatTranscriptTurn,
+  Reply,
+  Settings,
 } from "@house/contract";
 import { healthKeys } from "./domains/health/model";
 import { identity, repository } from "./model";
@@ -141,13 +141,7 @@ export type TurnActivity = {
   thinking: string;
   tools: ToolStep[];
 };
-type Turn = Reply & {
-  id: string;
-  question: string;
-  outcome?: string;
-  activity?: TurnActivity;
-};
-type Chat = { id: string; turns: Turn[] };
+type Turn = ChatTranscriptTurn;
 export type LiveTurn = TurnActivity & { question: string; text: string };
 
 function suggestions(data: Settings, cycles: readonly Cycle[]) {
@@ -182,7 +176,11 @@ export function useHousehold(sessionKey: string) {
     queryKey: healthKeys.cycles("peptide", sessionKey),
     queryFn: () => repo.listCycles({ kind: "peptide" }),
   });
-  const [chats, setChats] = useState<Chat[]>([]);
+  const conversations = useQuery({
+    queryKey: ["chats", sessionKey],
+    queryFn: () => repo.listConversations({}),
+  });
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [latestPreview, setLatestPreview] = useState<string>();
   const [active, setActive] = useState("");
   const [draft, setDraft] = useState("");
@@ -210,7 +208,6 @@ export function useHousehold(sessionKey: string) {
     if (activeHealthKind) setHealthOpen(true);
   }, [activeHealthKind]);
   const navigate = useNavigate();
-  const turns = chats.find((c) => c.id === active)?.turns ?? [];
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [sending, setSending] = useState(false);
   const decide = useMutation({
@@ -223,6 +220,7 @@ export function useHousehold(sessionKey: string) {
         id,
         res.committed ? "Change saved" : "Cancelled · No changes made",
       );
+      void cache.invalidateQueries({ queryKey: ["chats", sessionKey] });
     },
     onError: (_, request) => {
       finish(
@@ -230,23 +228,21 @@ export function useHousehold(sessionKey: string) {
         "Preview unavailable. Check your settings and try again.",
       );
       void settings.refetch();
+      void cache.invalidateQueries({ queryKey: ["chats", sessionKey] });
     },
   });
   function finish(id: string, outcome: string) {
-    setChats((prev) =>
-      prev.map((c) => ({
-        ...c,
-        turns: c.turns.map((t) =>
-          t.preview?.id === id ? { ...t, outcome } : t,
-        ),
-      })),
+    setTurns((prev) =>
+      prev.map((turn) =>
+        turn.preview?.id === id ? { ...turn, outcome } : turn,
+      ),
     );
   }
   const busy = sending || decide.isPending;
   useEffect(() => {
-    void [active, chats, busy, section, ideas, live];
+    void [active, turns, busy, section, ideas, live];
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [active, chats, busy, section, ideas, live]);
+  }, [active, turns, busy, section, ideas, live]);
   useEffect(() => {
     if (!menu && !ideas) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -264,6 +260,20 @@ export function useHousehold(sessionKey: string) {
     setError("");
     setActive(id);
     setDraft(example);
+    if (!id) setTurns([]);
+    else {
+      void repo
+        .getConversation({ id })
+        .then((conversation) => {
+          setActive(conversation.id);
+          setTurns(conversation.turns);
+        })
+        .catch(() => {
+          setActive("");
+          setTurns([]);
+          setError("Couldn’t open that chat. Try again.");
+        });
+    }
     void navigate({ to: "/" }).then(() => input.current?.focus());
   }
   function healthPathFor(kind: RegimenKind, preferredView?: HealthView) {
@@ -287,16 +297,13 @@ export function useHousehold(sessionKey: string) {
     void sendMessage(message);
   }
   async function sendMessage(message: string) {
-    const history = turns
-      .flatMap((turn) => [
-        { role: "user" as const, text: turn.question },
-        { role: "assistant" as const, text: turn.outcome ?? turn.text },
-      ])
-      .slice(-20);
     setSending(true);
     setLive({ question: message, thinking: "", tools: [], text: "" });
     try {
-      const events = await repo.stream({ message, history });
+      const events = await repo.stream({
+        message,
+        ...(active ? { conversationId: active } : {}),
+      });
       let reply: Reply | undefined;
       let activity: TurnActivity = { thinking: "", tools: [] };
       for await (const event of events) {
@@ -328,25 +335,21 @@ export function useHousehold(sessionKey: string) {
         }
       }
       if (!reply) throw new Error("missing reply");
-      const id = active || createUlid();
-      const next = {
-        id,
-        turns: [
-          ...turns,
-          {
-            id: createUlid(),
-            question: message,
-            ...reply,
-            activity:
-              activity.thinking || activity.tools.length ? activity : undefined,
-          },
-        ],
-      };
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: reply.turnId,
+          question: message,
+          text: reply.text,
+          ...(reply.preview ? { preview: reply.preview } : {}),
+          ...(reply.settings ? { settings: reply.settings } : {}),
+          ...(reply.sources ? { sources: reply.sources } : {}),
+          ...(activity.thinking || activity.tools.length ? { activity } : {}),
+        },
+      ]);
       if (reply.preview) setLatestPreview(reply.preview.id);
-      setChats((prev) =>
-        [next, ...prev.filter((c) => c.id !== id)].slice(0, 10),
-      );
-      setActive(id);
+      setActive(reply.conversationId);
+      void cache.invalidateQueries({ queryKey: ["chats", sessionKey] });
       if (reply.settings) cache.setQueryData(queryKey, reply.settings);
     } catch {
       setDraft(message);
@@ -354,6 +357,22 @@ export function useHousehold(sessionKey: string) {
     } finally {
       setLive(null);
       setSending(false);
+    }
+  }
+  async function renameChat(id: string, title: string) {
+    const next = title.trim();
+    if (!next) {
+      setError("Enter a chat name.");
+      return false;
+    }
+    try {
+      await repo.renameConversation({ id, title: next });
+      await cache.invalidateQueries({ queryKey: ["chats", sessionKey] });
+      setError("");
+      return true;
+    } catch {
+      setError("Couldn’t rename that chat. Try again.");
+      return false;
     }
   }
   async function logout() {
@@ -376,10 +395,11 @@ export function useHousehold(sessionKey: string) {
     setHealthOpen,
     healthPathFor,
     openHealthView,
-    chats,
+    chats: conversations.data?.items ?? [],
     turns,
     active,
     go,
+    renameChat,
     ask,
     decide,
     logout,

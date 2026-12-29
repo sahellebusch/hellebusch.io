@@ -25,9 +25,9 @@ export class IdentitySessionService {
     private readonly limiter: HouseholdAttemptLimiterService,
   ) {}
 
-  authenticate(token: string, now = Date.now()): Session | null {
+  async authenticate(token: string, now = Date.now()): Promise<Session | null> {
     if (!token) return null;
-    const session = this.sessions.findOne({ where: { token } });
+    const session = await this.sessions.findOne({ where: { token } });
     if (!session || session.expires <= now) return null;
     return session;
   }
@@ -50,14 +50,14 @@ export class IdentitySessionService {
     }
 
     if (existingToken) {
-      this.sessions.delete({ where: { token: existingToken } });
+      await this.sessions.delete({ where: { token: existingToken } });
     }
     const now = Date.now();
-    this.sessions.deleteExpired(now);
+    await this.sessions.delete({ where: { expires: { lte: now } } });
 
     const token = randomBytes(32).toString("base64url");
     const sessionKey = createUlid();
-    this.sessions.save(token, {
+    await this.sessions.save(token, {
       seat: credential.seat,
       key: sessionKey,
       expires: now + SESSION_LIFETIME_MS,
@@ -66,9 +66,9 @@ export class IdentitySessionService {
     return { token, sessionKey, maxAge: SESSION_LIFETIME_MS };
   }
 
-  logout(existingToken: string): Record<string, never> {
+  async logout(existingToken: string): Promise<Record<string, never>> {
     if (existingToken) {
-      this.sessions.delete({ where: { token: existingToken } });
+      await this.sessions.delete({ where: { token: existingToken } });
     }
     return {};
   }

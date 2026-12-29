@@ -1,4 +1,7 @@
-import type { WhereUnique } from "../../../../shared/ddd/repository-query.types";
+import type {
+  DeleteOptions,
+  WhereUnique,
+} from "../../../../shared/ddd/repository-query.types";
 
 export type PreviewDomain = "settings" | "health";
 
@@ -34,9 +37,8 @@ export type FindOnePendingPreviewOptions = {
   where: PendingPreviewWhereUnique;
 };
 
-export type DeletePendingPreviewOptions = {
-  where: PendingPreviewWhereUnique;
-};
+export type DeletePendingPreviewOptions =
+  DeleteOptions<PendingPreviewWhereUnique>;
 
 export abstract class PendingPreviewPort {
   abstract findOne(

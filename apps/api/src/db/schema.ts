@@ -10,13 +10,17 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
+  ChatTurnActivity,
   Cycle,
   DoseLog,
   HistoryEvent,
   Occurrence,
   Preferences,
+  Preview,
   RegimenKind,
   RegimenUnit,
+  ReplySource,
+  Settings,
 } from "@house/contract";
 
 export const members = pgTable(
@@ -26,6 +30,23 @@ export const members = pgTable(
     password: text("password").notNull(),
   },
   (table) => [check("members_seat_check", sql`${table.seat} in (1, 2)`)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    sessionKey: text("session_key").notNull(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    expires: doublePrecision("expires").notNull(),
+  },
+  (table) => [
+    uniqueIndex("sessions_session_key_idx").on(table.sessionKey),
+    index("sessions_expires_idx").on(table.expires),
+    check("sessions_seat_check", sql`${table.seat} in (1, 2)`),
+  ],
 );
 
 export const memberSettings = pgTable(
@@ -285,5 +306,53 @@ export const checkinSends = pgTable(
       "checkin_sends_slot_check",
       sql`${table.slot} in ('morning', 'evening')`,
     ),
+  ],
+);
+
+export const chatConversations = pgTable(
+  "chat_conversations",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("chat_conversations_seat_seq_idx").on(table.seat, table.seq),
+    check("chat_conversations_seat_check", sql`${table.seat} in (1, 2)`),
+  ],
+);
+
+export const chatTurns = pgTable(
+  "chat_turns",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: "cascade" }),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    text: text("text").notNull(),
+    preview: jsonb("preview").$type<Preview>(),
+    settings: jsonb("settings").$type<Settings>(),
+    sources: jsonb("sources").$type<ReplySource[]>(),
+    activity: jsonb("activity").$type<ChatTurnActivity>(),
+    outcome: text("outcome"),
+    createdAt: text("created_at").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("chat_turns_conversation_seq_idx").on(
+      table.conversationId,
+      table.seq,
+    ),
+    index("chat_turns_seat_preview_idx").on(table.seat),
+    check("chat_turns_seat_check", sql`${table.seat} in (1, 2)`),
   ],
 );

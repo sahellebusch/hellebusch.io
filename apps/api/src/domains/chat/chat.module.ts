@@ -5,6 +5,7 @@ import { HealthModule } from "../health/health.module";
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
+import { ChatConversationService } from "./application/services/chat-conversation.service";
 import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
 import { HealthChatToolService } from "./application/services/health-chat-tool.service";
 import { HouseholdChatService } from "./application/services/household-chat.service";
@@ -13,8 +14,10 @@ import { HealthTool } from "./application/tools/health.tool";
 import { RegimenTool } from "./application/tools/regimen.tool";
 import { SettingsTool } from "./application/tools/settings.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
+import { ChatTranscriptRepositoryPort } from "./domain/ports/chat-transcript-repository.port";
 import { ChatCycleIntentDomainService } from "./domain/services/chat-cycle-intent.service";
 import { ChatGuardrailsDomainService } from "./domain/services/chat-guardrails.service";
+import { DrizzleChatTranscriptAdapter } from "./infra/adapters/drizzle-chat-transcript.adapter";
 import { XaiChatModelAdapter } from "./infra/adapters/xai-chat-model.adapter";
 
 @Module({})
@@ -38,6 +41,11 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
       RegimenTool,
       ChatToolRegistryService,
       PreviewDecisionService,
+      {
+        provide: ChatTranscriptRepositoryPort,
+        useClass: DrizzleChatTranscriptAdapter,
+      },
+      ChatConversationService,
       HouseholdChatService,
     ],
   };

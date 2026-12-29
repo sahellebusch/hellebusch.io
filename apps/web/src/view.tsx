@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  Pencil,
   Pill,
   CircleAlert,
   CircleCheck,
@@ -54,6 +55,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@house/ui/components/trace";
+import { Input } from "@house/ui/components/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -149,6 +151,104 @@ function SidebarDomain({
   );
 }
 
+function ChatListItem({
+  chat,
+  current,
+  busy,
+  onOpen,
+  onRename,
+}: {
+  chat: { id: string; title: string };
+  current: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  onRename: (title: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(chat.title);
+  const input = useRef<HTMLInputElement>(null);
+  const skipBlurSave = useRef(false);
+
+  useEffect(() => {
+    if (!editing) setDraft(chat.title);
+  }, [chat.title, editing]);
+
+  useEffect(() => {
+    if (editing) input.current?.focus();
+  }, [editing]);
+
+  async function save() {
+    if (draft.trim() === chat.title) {
+      setEditing(false);
+      return;
+    }
+    const saved = await onRename(draft);
+    if (saved) setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <form
+        className="recent-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Input
+          ref={input}
+          value={draft}
+          maxLength={500}
+          aria-label={`Rename ${chat.title}`}
+          disabled={busy}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              skipBlurSave.current = true;
+              setDraft(chat.title);
+              setEditing(false);
+            }
+          }}
+          onBlur={() => {
+            if (skipBlurSave.current) {
+              skipBlurSave.current = false;
+              return;
+            }
+            void save();
+          }}
+        />
+      </form>
+    );
+  }
+
+  return (
+    <div className="recent-row">
+      <button
+        type="button"
+        aria-current={current}
+        disabled={busy}
+        onClick={onOpen}
+      >
+        <MessageCircle />
+        <span className="truncate">{chat.title}</span>
+      </button>
+      <button
+        type="button"
+        className="recent-rename"
+        aria-label={`Rename ${chat.title}`}
+        disabled={busy}
+        onClick={() => {
+          setDraft(chat.title);
+          setEditing(true);
+        }}
+      >
+        <Pencil />
+      </button>
+    </div>
+  );
+}
+
 function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
   const name = data.preferences.displayName;
   return (
@@ -236,18 +336,16 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
         </nav>
         {vm.chats.length > 0 && (
           <div className="recent">
-            <h2>Chats in this tab</h2>
+            <h2>Chats</h2>
             {vm.chats.map((c) => (
-              <button
-                type="button"
+              <ChatListItem
                 key={c.id}
-                aria-current={!vm.section && !vm.regimen && c.id === vm.active}
-                disabled={vm.busy}
-                onClick={() => vm.go(c.id)}
-              >
-                <MessageCircle />
-                <span className="truncate">{c.turns[0].question}</span>
-              </button>
+                chat={c}
+                current={!vm.section && !vm.regimen && c.id === vm.active}
+                busy={vm.busy}
+                onOpen={() => vm.go(c.id)}
+                onRename={(title) => vm.renameChat(c.id, title)}
+              />
             ))}
           </div>
         )}
@@ -552,7 +650,9 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
             text={
               turn.outcome ??
               (turn.preview && vm.latestPreview !== turn.preview.id
-                ? "Preview replaced"
+                ? vm.latestPreview
+                  ? "Preview replaced"
+                  : "Preview expired"
                 : turn.text)
             }
             sources={turn.outcome ? undefined : turn.sources}
@@ -568,8 +668,7 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
                 />
               ))}
             {turn.preview &&
-              ((!turn.outcome && vm.latestPreview === turn.preview.id) ||
-                turn.outcome === "Change saved") && (
+              (!turn.outcome || turn.outcome === "Change saved") && (
                 <div className="review">
                   <div>
                     <h2>{turn.preview.title}</h2>
@@ -578,14 +677,16 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
                         <Check />
                         Saved
                       </Badge>
+                    ) : vm.latestPreview === turn.preview.id ? (
+                      <Badge variant="secondary">
+                        <Clock3 />
+                        Preview
+                      </Badge>
                     ) : (
-                      !turn.outcome &&
-                      vm.latestPreview === turn.preview.id && (
-                        <Badge variant="secondary">
-                          <Clock3 />
-                          Preview
-                        </Badge>
-                      )
+                      <Badge variant="secondary">
+                        <Clock3 />
+                        Expired
+                      </Badge>
                     )}
                   </div>
                   {turn.preview.changes.map((change) => (

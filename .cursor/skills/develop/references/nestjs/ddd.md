@@ -29,6 +29,6 @@ The binding rules live in [`.cursor/rules/ddd/`](../../../../rules/ddd/) and [`.
 ## Related skills
 
 - Cross-domain commands, queries, and handlers: [cqrs.md](cqrs.md) (`Develop#Cqrs`)
-- Repository port option types (`Where`, `WhereUnique`, named `FindOne*Options`): [repository-query-types.md](repository-query-types.md) (`Develop#RepositoryQueryTypes`)
+- Repository port option types (`Where`, `WhereUnique`, `NonEmptyWhere`, named `FindOne*Options` / `Delete*Options`): [repository-query-types.md](repository-query-types.md) (`Develop#RepositoryQueryTypes`)
 - Drizzle repository adapters (`toDomain` / `toRecord`, optimistic concurrency, integration tests): [drizzle-adapters.md](drizzle-adapters.md) (`Develop#DrizzleAdapters`)
 - Testing in `@house/api`: [testing.md](testing.md) (`Develop#NestTesting`)

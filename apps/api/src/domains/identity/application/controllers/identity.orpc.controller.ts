@@ -59,8 +59,8 @@ export class IdentityOrpcController {
 
   @Implement(contract.logout)
   logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return implement(contract.logout).handler(() => {
-      const result = this.sessionService.logout(extractSessionToken(req));
+    return implement(contract.logout).handler(async () => {
+      const result = await this.sessionService.logout(extractSessionToken(req));
       res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
       return result;
     });

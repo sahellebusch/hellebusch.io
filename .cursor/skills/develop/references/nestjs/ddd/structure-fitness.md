@@ -13,7 +13,10 @@ Module composition, placement, and tier dependency checks for Domains under `app
 3. **Layer purity:**
    - `domain/**` never imports from `@house/contract`, `application/**`, `infra/**`, `@nestjs/*`, `drizzle-orm`, `pg`, `express`, or AI SDK packages.
    - `application/**` never imports concrete `*.adapter.ts` classes or `drizzle-orm`.
-4. **Acyclic tier direction:**
+4. **Generic repository ports:**
+   - Repository ports use `findOne`, `findMany`, `save`, and `delete({ where })` rather than use-case names such as `deleteExpired`.
+   - `health-repository.port.ts` is the multi-aggregate exception (`findManyItems`, `saveCycle`, `deleteCycle({ where })`).
+5. **Acyclic tier direction:**
    - `chat` -> `health`, `settings`, `previews` (and `import type` from `identity`)
    - `health` -> `settings`, `previews`, `identity`
    - `settings` -> `previews`, `identity` (`domain/contracts` / types)

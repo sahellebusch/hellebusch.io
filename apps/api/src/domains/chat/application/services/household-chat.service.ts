@@ -11,6 +11,7 @@ import {
   preview,
   settings,
   type ChatActivity,
+  type DecideResult,
   type Preview,
   type Reply,
   type ReplySource,
@@ -23,10 +24,15 @@ import {
   PromoteStagedPreviewCommand,
   PromoteStagedPreviewCommandHandler,
 } from "../../../previews/application/cqrs/commands/promote-staged-preview.command";
+import type { ChatConversationAggregate } from "../../domain/aggregates/chat-conversation.aggregate";
+import { ChatStreamIncompleteError } from "../../domain/errors/chat.error";
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
+import type { ChatTurnActivityRecord } from "../../domain/types/chat-transcript.types";
 import type { ChatToolScope } from "../tools/chat-tool.decorator";
+import { ChatConversationService } from "./chat-conversation.service";
 import { ChatToolRegistryService } from "./chat-tool-registry.service";
+import { PreviewDecisionService } from "./preview-decision.service";
 
 const FALLBACK_REPLY =
   "I couldn’t finish that request. Please try again. Nothing was saved.";
@@ -59,6 +65,7 @@ On and off counts never imply weekdays. Record only amounts the member typed. Ne
 Do not give medical, dosing, or treatment advice. Do not ask for or repeat passwords, tokens, or other secrets.`;
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
+type ModelReply = Omit<Reply, "conversationId" | "turnId">;
 
 type AgentRun = {
   text: string;
@@ -140,6 +147,10 @@ export class HouseholdChatService {
     private readonly guardrails: ChatGuardrailsDomainService,
     @Inject(ChatModelPort)
     private readonly modelPort: ChatModelPort,
+    @Inject(ChatConversationService)
+    private readonly conversations: ChatConversationService,
+    @Inject(PreviewDecisionService)
+    private readonly decisions: PreviewDecisionService,
   ) {}
 
   tools(
@@ -156,11 +167,14 @@ export class HouseholdChatService {
   async send(
     session: Session,
     message: string,
-    history?: ChatTurn[],
+    conversationId?: string,
   ): Promise<Reply> {
-    let reply: Reply = { text: FALLBACK_REPLY };
-    for await (const event of this.stream(session, message, history)) {
+    let reply: Reply | undefined;
+    for await (const event of this.stream(session, message, conversationId)) {
       if (event.type === "reply") reply = event.reply;
+    }
+    if (!reply) {
+      throw new ChatStreamIncompleteError();
     }
     return reply;
   }
@@ -168,19 +182,32 @@ export class HouseholdChatService {
   async *stream(
     session: Session,
     message: string,
-    history?: ChatTurn[],
+    conversationId?: string,
   ): AsyncGenerator<ChatActivity> {
+    const conversation = await this.conversations.open(
+      session,
+      conversationId,
+      message,
+    );
+    const history = conversation.modelHistory();
+    const activity: ChatTurnActivityRecord = { thinking: "", tools: [] };
+
     const blocked = this.guardrails.checkBlockedPrompt(message);
     if (blocked) {
-      yield { type: "reply", reply: { text: blocked } };
+      yield {
+        type: "reply",
+        reply: await this.persistReply(conversation, message, {
+          text: blocked,
+        }),
+      };
       return;
     }
     if (!this.modelPort.isConfigured()) {
       yield {
         type: "reply",
-        reply: {
+        reply: await this.persistReply(conversation, message, {
           text: "Chat needs the XAI_API_KEY secret. Nothing was saved.",
-        },
+        }),
       };
       return;
     }
@@ -199,11 +226,19 @@ export class HouseholdChatService {
       const toolNames = Object.keys(tools);
       const prompt = this.buildConversation(history, message);
 
-      let run = yield* this.runStream(turn, tools, prompt, grok);
+      let run = yield* this.collectActivity(
+        activity,
+        this.runStream(turn, tools, prompt, grok),
+      );
       if (!run) {
         yield {
           type: "reply",
-          reply: { text: "The assistant is unavailable. Nothing was saved." },
+          reply: await this.persistReply(
+            conversation,
+            message,
+            { text: "The assistant is unavailable. Nothing was saved." },
+            activity,
+          ),
         };
         return;
       }
@@ -213,11 +248,19 @@ export class HouseholdChatService {
         run.toolCalls.length === 0 &&
         this.guardrails.looksLikeToolPayload(run.text, toolNames)
       ) {
-        run = yield* this.runStream(turn, tools, prompt, grok, "required");
+        run = yield* this.collectActivity(
+          activity,
+          this.runStream(turn, tools, prompt, grok, "required"),
+        );
         if (!run) {
           yield {
             type: "reply",
-            reply: { text: "The assistant is unavailable. Nothing was saved." },
+            reply: await this.persistReply(
+              conversation,
+              message,
+              { text: "The assistant is unavailable. Nothing was saved." },
+              activity,
+            ),
           };
           return;
         }
@@ -225,10 +268,38 @@ export class HouseholdChatService {
 
       yield {
         type: "reply",
-        reply: this.finishReply(session, stagingKey, turn, run, toolNames),
+        reply: await this.persistReply(
+          conversation,
+          message,
+          this.finishReply(session, stagingKey, turn, run, toolNames),
+          activity,
+        ),
       };
     } finally {
       this.promotePreview.discard(stagingKey);
+    }
+  }
+
+  async decide(
+    session: Session,
+    id: string,
+    confirm: boolean,
+  ): Promise<DecideResult> {
+    try {
+      const result = await this.decisions.decide(session, id, confirm);
+      await this.conversations.recordPreviewOutcome(
+        session.seat,
+        id,
+        result.committed ? "Change saved" : "Cancelled · No changes made",
+      );
+      return result;
+    } catch (error) {
+      await this.conversations.recordPreviewOutcome(
+        session.seat,
+        id,
+        "Preview unavailable. Check your settings and try again.",
+      );
+      throw error;
     }
   }
 
@@ -368,7 +439,7 @@ export class HouseholdChatService {
     turn: ChatTurnResults,
     run: AgentRun,
     toolNames: readonly string[],
-  ): Reply {
+  ): ModelReply {
     if (turn.failed) return { text: FALLBACK_REPLY };
     if (turn.proposal) {
       const promoted = this.promotePreview.execute(
@@ -402,7 +473,7 @@ export class HouseholdChatService {
     fallback: string,
     toolNames: readonly string[],
     extra: Pick<Reply, "preview" | "settings"> = {},
-  ): Reply {
+  ): ModelReply {
     const text = cleanReplyText(
       this.guardrails.formatPlainReply(run.text, fallback, toolNames),
     );
@@ -412,6 +483,60 @@ export class HouseholdChatService {
       ...extra,
       ...(sources.length ? { sources } : {}),
     };
+  }
+
+  private async persistReply(
+    conversation: ChatConversationAggregate,
+    question: string,
+    reply: ModelReply,
+    activity?: ChatTurnActivityRecord,
+  ): Promise<Reply> {
+    const text = reply.text.trim() || FALLBACK_REPLY;
+    return this.conversations.appendReply(
+      conversation,
+      question,
+      { ...reply, text },
+      activity && (activity.thinking || activity.tools.length)
+        ? {
+            thinking: activity.thinking.slice(0, 32_000),
+            tools: activity.tools.slice(0, 24),
+          }
+        : undefined,
+    );
+  }
+
+  private async *collectActivity(
+    activity: ChatTurnActivityRecord,
+    events: AsyncGenerator<ChatActivity, AgentRun | null>,
+  ): AsyncGenerator<ChatActivity, AgentRun | null> {
+    while (true) {
+      const next = await events.next();
+      if (next.done) return next.value;
+      const event = next.value;
+      if (event.type === "thinking") {
+        activity.thinking = `${activity.thinking}${event.delta}`.slice(
+          0,
+          32_000,
+        );
+      } else if (event.type === "tool") {
+        const index = activity.tools.findIndex((tool) => tool.id === event.id);
+        const step = {
+          type: "tool" as const,
+          id: event.id,
+          name: event.name,
+          title: event.title,
+          status: event.status,
+          ...(event.detail ? { detail: event.detail } : {}),
+        };
+        if (index === -1) activity.tools = [...activity.tools, step];
+        else {
+          activity.tools = activity.tools.map((tool, current) =>
+            current === index ? step : tool,
+          );
+        }
+      }
+      yield next.value;
+    }
   }
 
   private buildConversation(history: ChatTurn[] | undefined, message: string) {
