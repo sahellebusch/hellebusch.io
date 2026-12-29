@@ -388,6 +388,7 @@ export class WorkoutService {
       if (error instanceof WorkoutSuggestionFailedError) throw error;
       throw new WorkoutSuggestionFailedError(
         "Could not generate workout suggestions. Nothing was started.",
+        error,
       );
     }
     const { stamp } = await this.clock(seat);

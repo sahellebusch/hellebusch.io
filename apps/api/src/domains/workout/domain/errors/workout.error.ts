@@ -32,7 +32,8 @@ export class WorkoutSuggestionFailedError extends ExternalServiceError {
 
   constructor(
     message = "Workout suggestions need the XAI_API_KEY secret. Nothing was started.",
+    cause?: unknown,
   ) {
-    super(message);
+    super(message, cause !== undefined ? { cause } : undefined);
   }
 }

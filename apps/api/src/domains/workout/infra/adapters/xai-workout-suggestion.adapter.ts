@@ -45,6 +45,7 @@ export class XaiWorkoutSuggestionAdapter extends WorkoutSuggestionPort {
       if (error instanceof WorkoutSuggestionFailedError) throw error;
       throw new WorkoutSuggestionFailedError(
         "Could not generate workout suggestions. Nothing was started.",
+        error,
       );
     }
   }
