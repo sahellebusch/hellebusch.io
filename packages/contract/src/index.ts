@@ -487,10 +487,413 @@ export const regimenFacts = z.discriminatedUnion("section", [
 ]);
 export type RegimenFacts = z.infer<typeof regimenFacts>;
 
+const workoutName = z.string().trim().min(1).max(80);
+const workoutNotes = z.string().trim().max(240);
+const loadUnit = z.enum(["lb", "kg"]);
+export type LoadUnit = z.infer<typeof loadUnit>;
+const daysPerWeek = z.number().int().min(1).max(7);
+const groupKind = z.enum(["straight", "superset"]);
+const setKind = z.enum(["warmup", "working"]);
+const effortKind = z.enum(["reps", "hold"]);
+export type EffortKind = z.infer<typeof effortKind>;
+const sessionStatus = z.enum(["in_progress", "done"]);
+const sessionSource = z.enum(["routine", "suggestion", "user"]);
+const holdSeconds = z.number().int().min(1).max(3600);
+
+export const workoutPreferences = z.strictObject({
+  defaultRestSeconds: z.number().int().min(15).max(600),
+  revision: z.number().int().min(0),
+});
+export type WorkoutPreferences = z.infer<typeof workoutPreferences>;
+
+export const workoutExercise = z.strictObject({
+  id: entityId,
+  name: workoutName,
+  notes: workoutNotes,
+  effortKind,
+  defaultSets: z.number().int().min(1).max(20).nullable(),
+  defaultReps: z.number().int().min(1).max(100).nullable(),
+  defaultHoldSeconds: holdSeconds.nullable(),
+  defaultLoad: z.number().min(0).max(10_000).nullable(),
+  loadUnit: loadUnit.nullable(),
+  restSeconds: z.number().int().min(15).max(600).nullable(),
+  revision: z.number().int().min(0),
+});
+export type WorkoutExercise = z.infer<typeof workoutExercise>;
+
+const plannedExercise = z
+  .strictObject({
+    exerciseId: entityId.optional(),
+    name: workoutName,
+    plannedWarmupSets: z.number().int().min(0).max(10),
+    plannedSets: z.number().int().min(1).max(20),
+    plannedReps: z.number().int().min(1).max(100).nullable().optional(),
+    plannedHoldSeconds: holdSeconds.nullable().optional(),
+    plannedLoad: z.number().min(0).max(10_000).nullable().optional(),
+    loadUnit: loadUnit.optional(),
+    restSeconds: z.number().int().min(15).max(600).nullable().optional(),
+    effortKind: effortKind.optional(),
+    untilFailure: z.boolean().optional(),
+  })
+  .superRefine((exercise, ctx) => {
+    if (exercise.untilFailure) return;
+    if (
+      exercise.effortKind === "hold" ||
+      (exercise.plannedHoldSeconds != null && exercise.plannedReps == null)
+    ) {
+      if (exercise.plannedHoldSeconds == null) {
+        ctx.addIssue({
+          code: "custom",
+          message: "A hold exercise needs planned hold seconds.",
+        });
+      }
+      return;
+    }
+    if (exercise.plannedReps == null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "A reps exercise needs planned reps.",
+      });
+    }
+  });
+
+const plannedGroup = z
+  .strictObject({
+    kind: groupKind,
+    exercises: z.array(plannedExercise).min(1).max(8),
+  })
+  .refine(
+    (group) =>
+      group.kind === "straight"
+        ? group.exercises.length === 1
+        : group.exercises.length >= 2,
+    "A straight set has one exercise. A superset has two or more.",
+  );
+
+export const workoutRoutine = z.strictObject({
+  id: entityId,
+  name: workoutName,
+  daysPerWeek,
+  revision: z.number().int().min(0),
+  groups: z.array(
+    z.strictObject({
+      id: entityId,
+      kind: groupKind,
+      sortOrder: z.number().int().min(0),
+      exercises: z.array(
+        z.strictObject({
+          id: entityId,
+          exerciseId: entityId,
+          name: workoutName,
+          sortOrder: z.number().int().min(0),
+          plannedWarmupSets: z.number().int().min(0),
+          plannedSets: z.number().int().min(1),
+          plannedReps: z.number().int().min(1).nullable(),
+          plannedHoldSeconds: holdSeconds.nullable(),
+          plannedLoad: z.number().min(0).nullable(),
+          loadUnit,
+          restSeconds: z.number().int().nullable(),
+          effortKind,
+          untilFailure: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+export type WorkoutRoutine = z.infer<typeof workoutRoutine>;
+
+export const saveExerciseInput = z.strictObject({
+  name: workoutName,
+  notes: workoutNotes.optional(),
+  effortKind: effortKind.optional(),
+  defaultSets: z.number().int().min(1).max(20).optional(),
+  defaultReps: z.number().int().min(1).max(100).optional(),
+  defaultHoldSeconds: holdSeconds.optional(),
+  defaultLoad: z.number().min(0).max(10_000).optional(),
+  loadUnit: loadUnit.optional(),
+  restSeconds: z.number().int().min(15).max(600).nullable().optional(),
+});
+
+export const saveRoutineInput = z.strictObject({
+  name: workoutName,
+  daysPerWeek: daysPerWeek.optional(),
+  groups: z.array(plannedGroup).min(1).max(20).optional(),
+});
+
+export const updateWorkoutPreferencesInput = z.strictObject({
+  defaultRestSeconds: z.number().int().min(15).max(600),
+});
+
+const suggestedExercise = z.strictObject({
+  exerciseId: entityId,
+  name: workoutName,
+  plannedWarmupSets: z.number().int().min(0).max(10),
+  plannedSets: z.number().int().min(1).max(20),
+  plannedReps: z.number().int().min(1).max(100).nullable(),
+  plannedHoldSeconds: holdSeconds.nullable(),
+  plannedLoad: z.number().min(0).max(10_000),
+  loadUnit,
+  effortKind,
+  untilFailure: z.boolean(),
+  rationale: z.string().trim().max(240),
+});
+
+export const workoutSuggestion = z.strictObject({
+  id: entityId,
+  routineId: entityId,
+  routineName: workoutName,
+  status: z.enum(["pending", "accepted", "discarded", "failed"]),
+  expiresAt: z.iso.datetime({ offset: true }),
+  groups: z.array(
+    z.strictObject({
+      kind: groupKind,
+      exercises: z.array(suggestedExercise).min(1),
+    }),
+  ),
+  current: z.array(
+    z.strictObject({
+      kind: groupKind,
+      exercises: z.array(
+        suggestedExercise.omit({ rationale: true }).extend({
+          rationale: z.string().optional(),
+        }),
+      ),
+    }),
+  ),
+});
+export type WorkoutSuggestion = z.infer<typeof workoutSuggestion>;
+
+const setLog = z.strictObject({
+  id: entityId,
+  groupId: entityId,
+  exerciseId: entityId,
+  setIndex: z.number().int().min(0),
+  setKind,
+  reps: z.number().int().min(0).max(200).nullable(),
+  holdSeconds: holdSeconds.nullable(),
+  load: z.number().min(0).max(10_000),
+  loadUnit,
+  note: z.string(),
+  loggedAt: z.string(),
+  voidedAt: z.string().nullable(),
+});
+
+export const workoutSession = z.strictObject({
+  id: entityId,
+  routineId: entityId,
+  routineName: workoutName,
+  performedOn: z.iso.date(),
+  status: sessionStatus,
+  startedAt: z.string().nullable(),
+  finalizedAt: z.string().nullable(),
+  suggestionId: entityId.nullable(),
+  revision: z.number().int().min(0),
+  defaultRestSeconds: z.number().int(),
+  groups: z.array(
+    z.strictObject({
+      id: entityId,
+      kind: groupKind,
+      sortOrder: z.number().int().min(0),
+      source: sessionSource,
+      exercises: z.array(
+        z.strictObject({
+          id: entityId,
+          exerciseId: entityId,
+          name: workoutName,
+          sortOrder: z.number().int().min(0),
+          plannedWarmupSets: z.number().int().min(0),
+          plannedSets: z.number().int().min(1),
+          plannedReps: z.number().int().min(1).nullable(),
+          plannedHoldSeconds: holdSeconds.nullable(),
+          plannedLoad: z.number().min(0).nullable(),
+          loadUnit,
+          restSeconds: z.number().int().nullable(),
+          effortKind,
+          untilFailure: z.boolean(),
+          source: sessionSource,
+        }),
+      ),
+    }),
+  ),
+  logs: z.array(setLog),
+});
+export type WorkoutSession = z.infer<typeof workoutSession>;
+
+export const personalRecord = z.strictObject({
+  kind: z.enum(["exercise_volume", "session_volume"]),
+  exerciseId: entityId.nullable(),
+  exerciseName: workoutName.nullable(),
+  value: z.number(),
+  previousValue: z.number().nullable(),
+});
+export type PersonalRecord = z.infer<typeof personalRecord>;
+
+export const logSetResult = z.strictObject({
+  session: workoutSession,
+  records: z.array(personalRecord),
+});
+export type LogSetResult = z.infer<typeof logSetResult>;
+
+export const sessionRecap = z.strictObject({
+  session: workoutSession,
+  workingVolume: z.number(),
+  warmupSets: z.number().int(),
+  records: z.array(personalRecord),
+});
+export type SessionRecap = z.infer<typeof sessionRecap>;
+
+export const weeklyRecap = z.strictObject({
+  weekStart: z.iso.date(),
+  weekEnd: z.iso.date(),
+  programSessionCount: z.number().int(),
+  oneOffCount: z.number().int(),
+  frequency: z.number().int(),
+  programVolume: z.number(),
+  oneOffDurationSeconds: z.number().int(),
+  records: z.array(personalRecord),
+  priorWeek: z.strictObject({
+    frequency: z.number().int(),
+    programVolume: z.number(),
+  }),
+  sessions: z.array(
+    z.strictObject({
+      id: entityId,
+      routineName: workoutName,
+      performedOn: z.iso.date(),
+      volume: z.number(),
+    }),
+  ),
+  activities: z.array(
+    z.strictObject({
+      id: entityId,
+      name: workoutName,
+      performedOn: z.iso.date(),
+      durationSeconds: z.number().int().nullable(),
+      metrics: z
+        .strictObject({
+          distance: z.number().optional(),
+          rounds: z.number().int().optional(),
+        })
+        .nullable(),
+      note: z.string().nullable(),
+    }),
+  ),
+});
+export type WeeklyRecap = z.infer<typeof weeklyRecap>;
+
+export const workoutToday = z.strictObject({
+  date: z.iso.date(),
+  sessions: z.array(
+    z.strictObject({
+      id: entityId,
+      routineId: entityId,
+      routineName: workoutName,
+      status: sessionStatus,
+    }),
+  ),
+  routines: z.array(
+    z.strictObject({
+      id: entityId,
+      name: workoutName,
+      daysPerWeek,
+      completedThisWeek: z.number().int().min(0),
+    }),
+  ),
+});
+export type WorkoutToday = z.infer<typeof workoutToday>;
+
+const workoutHistoryEvent = z.strictObject({
+  id: entityId,
+  kind: z.enum([
+    "exercise",
+    "routine",
+    "suggestion",
+    "session",
+    "set",
+    "activity",
+    "record",
+    "corrected",
+    "voided",
+  ]),
+  at: z.string(),
+  summary: z.string(),
+});
+
+export const workoutFacts = z.discriminatedUnion("section", [
+  z.strictObject({
+    section: z.literal("exercises"),
+    exercises: z.array(
+      z.strictObject({
+        name: workoutName,
+        effortKind,
+        defaultSets: z.number().int().nullable(),
+        defaultReps: z.number().int().nullable(),
+        defaultHoldSeconds: z.number().int().nullable(),
+        defaultLoad: z.number().nullable(),
+        loadUnit: loadUnit.nullable(),
+      }),
+    ),
+  }),
+  z.strictObject({
+    section: z.literal("routines"),
+    routines: z.array(
+      z.strictObject({
+        name: workoutName,
+        daysPerWeek,
+      }),
+    ),
+  }),
+  z.strictObject({
+    section: z.literal("today"),
+    date: z.iso.date(),
+    sessions: workoutToday.shape.sessions,
+  }),
+  z.strictObject({
+    section: z.literal("history"),
+    events: z.array(workoutHistoryEvent),
+  }),
+  z.strictObject({
+    section: z.literal("week"),
+    recap: weeklyRecap,
+  }),
+]);
+export type WorkoutFacts = z.infer<typeof workoutFacts>;
+
+export const workoutOperations = {
+  saveExercise: post("workout.saveExercise")
+    .input(saveExerciseInput)
+    .output(preview),
+  saveRoutine: post("workout.saveRoutine")
+    .input(saveRoutineInput)
+    .output(preview),
+  updateWorkoutPreferences: post("workout.updatePreferences")
+    .input(updateWorkoutPreferencesInput)
+    .output(preview),
+  getWorkoutFacts: post("workout.getFacts")
+    .input(
+      z.strictObject({
+        section: z.enum(["exercises", "routines", "today", "history", "week"]),
+        query: z.string().trim().max(80).optional(),
+        weekStart: z.iso.date().optional(),
+      }),
+    )
+    .output(workoutFacts),
+  suggestProgression: post("workout.suggestProgression")
+    .input(
+      z.strictObject({
+        routineId: entityId.optional(),
+        name: workoutName.optional(),
+      }),
+    )
+    .output(workoutSuggestion),
+};
+export type WorkoutOperation = keyof typeof workoutOperations;
+
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   ...settingsOperations,
   ...healthOperations,
+  ...workoutOperations,
   getRegimen: oc
     .input(
       z.strictObject({
@@ -522,8 +925,10 @@ const reply = z.strictObject({
 });
 export type Reply = z.infer<typeof reply>;
 
+export const CHAT_MESSAGE_MAX = 10_000;
+
 const chatTurnInput = z.strictObject({
-  message: z.string().trim().min(1).max(500),
+  message: z.string().trim().min(1).max(CHAT_MESSAGE_MAX),
   conversationId: entityId.optional(),
 });
 export type ChatTurnInput = z.infer<typeof chatTurnInput>;
@@ -547,7 +952,7 @@ export type ChatTurnActivity = z.infer<typeof chatTurnActivity>;
 
 export const chatTranscriptTurn = z.strictObject({
   id: entityId,
-  question: z.string().trim().min(1).max(500),
+  question: z.string().trim().min(1).max(CHAT_MESSAGE_MAX),
   text: z.string(),
   preview: preview.optional(),
   settings: settings.optional(),
@@ -680,6 +1085,7 @@ export type Streak = z.infer<typeof streak>;
 export const contract = {
   ...settingsOperations,
   ...healthOperations,
+  ...workoutOperations,
   login: post("identity.login").input(login).output(member),
   setupStatus: post("identity.setupStatus")
     .input(empty)
@@ -810,4 +1216,128 @@ export const contract = {
         ),
       }),
     ),
+  listExercises: post("workout.listExercises")
+    .input(z.strictObject({ query: z.string().trim().max(80).optional() }))
+    .output(z.strictObject({ items: z.array(workoutExercise) })),
+  listRoutines: post("workout.listRoutines")
+    .input(empty)
+    .output(z.strictObject({ items: z.array(workoutRoutine) })),
+  getWorkoutToday: post("workout.getToday").input(empty).output(workoutToday),
+  getWorkoutPreferences: post("workout.getPreferences")
+    .input(empty)
+    .output(workoutPreferences),
+  listWorkoutHistory: post("workout.listHistory")
+    .input(
+      z.strictObject({
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(
+      z.strictObject({
+        items: z.array(workoutHistoryEvent),
+        nextCursor: z.string().optional(),
+      }),
+    ),
+  getSession: post("workout.getSession")
+    .input(z.strictObject({ id: entityId }))
+    .output(workoutSession),
+  getSessionRecap: post("workout.getSessionRecap")
+    .input(z.strictObject({ id: entityId }))
+    .output(sessionRecap),
+  getWeeklyRecap: post("workout.getWeeklyRecap")
+    .input(z.strictObject({ weekStart: z.iso.date().optional() }))
+    .output(weeklyRecap),
+  listActivityNames: post("workout.listActivityNames")
+    .input(empty)
+    .output(z.strictObject({ names: z.array(workoutName) })),
+  getSuggestion: post("workout.getSuggestion")
+    .input(z.strictObject({ id: entityId }))
+    .output(workoutSuggestion),
+  startSession: post("workout.startSession")
+    .input(z.strictObject({ routineId: entityId }))
+    .output(workoutSession),
+  acceptSuggestion: post("workout.acceptSuggestion")
+    .input(
+      z.strictObject({
+        id: entityId,
+        groups: z
+          .array(
+            z.strictObject({
+              kind: groupKind,
+              exercises: z.array(suggestedExercise.omit({ rationale: true })),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .output(workoutSession),
+  discardSuggestion: post("workout.discardSuggestion")
+    .input(z.strictObject({ id: entityId }))
+    .output(empty),
+  updateSession: post("workout.updateSession")
+    .input(
+      z.strictObject({
+        id: entityId,
+        groups: z.array(plannedGroup).min(1).max(20),
+      }),
+    )
+    .output(workoutSession),
+  logSet: post("workout.logSet")
+    .input(
+      z.strictObject({
+        sessionId: entityId,
+        groupId: entityId,
+        exerciseId: entityId,
+        setKind,
+        reps: z.number().int().min(0).max(200).optional(),
+        holdSeconds: holdSeconds.optional(),
+        load: z.number().min(0).max(10_000),
+        loadUnit,
+        note: z.string().trim().max(240).optional(),
+      }),
+    )
+    .output(logSetResult),
+  reclassifySet: post("workout.reclassifySet")
+    .input(
+      z.strictObject({
+        logId: entityId,
+        setKind,
+      }),
+    )
+    .output(logSetResult),
+  finalizeSession: post("workout.finalizeSession")
+    .input(z.strictObject({ id: entityId }))
+    .output(
+      z.strictObject({
+        recap: sessionRecap,
+        records: z.array(personalRecord),
+      }),
+    ),
+  logActivity: post("workout.logActivity")
+    .input(
+      z.strictObject({
+        name: workoutName,
+        performedOn: z.iso.date().optional(),
+        durationSeconds: z.number().int().min(1).max(86_400).optional(),
+        metrics: z
+          .strictObject({
+            distance: z.number().positive().max(10_000).optional(),
+            rounds: z.number().int().min(1).max(1000).optional(),
+          })
+          .optional(),
+        note: z.string().trim().max(240).optional(),
+      }),
+    )
+    .output(
+      z.strictObject({
+        id: entityId,
+        name: workoutName,
+        performedOn: z.iso.date(),
+      }),
+    ),
 };
+export type ContractKey = keyof typeof contract;
+export type ContractInput<K extends ContractKey> = z.infer<
+  NonNullable<(typeof contract)[K]["~orpc"]["inputSchema"]>
+>;

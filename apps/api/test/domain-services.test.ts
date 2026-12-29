@@ -216,6 +216,7 @@ test("DDD structural fitness: module per domain, pure domain layer without @hous
   const tierRank: Record<string, number> = {
     chat: 4,
     health: 3,
+    workout: 3,
     settings: 2,
     identity: 1,
     previews: 1,
@@ -230,6 +231,7 @@ test("DDD structural fitness: module per domain, pure domain layer without @hous
     "identity",
     "previews",
     "settings",
+    "workout",
   ]);
 
   for (const domain of domainNames) {

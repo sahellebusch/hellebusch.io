@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   doublePrecision,
   index,
@@ -21,6 +22,8 @@ import type {
   RegimenUnit,
   ReplySource,
   Settings,
+  WeeklyRecap,
+  WorkoutSuggestion,
 } from "@house/contract";
 
 export const members = pgTable(
@@ -354,5 +357,463 @@ export const chatTurns = pgTable(
     ),
     index("chat_turns_seat_preview_idx").on(table.seat),
     check("chat_turns_seat_check", sql`${table.seat} in (1, 2)`),
+  ],
+);
+
+export const workoutPreferences = pgTable(
+  "workout_preferences",
+  {
+    seat: integer("seat")
+      .primaryKey()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    defaultRestSeconds: integer("default_rest_seconds").notNull().default(90),
+    revision: integer("revision").notNull().default(0),
+  },
+  (table) => [
+    check("workout_preferences_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_preferences_rest_check",
+      sql`${table.defaultRestSeconds} >= 15 and ${table.defaultRestSeconds} <= 600`,
+    ),
+    check("workout_preferences_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const workoutExercises = pgTable(
+  "workout_exercises",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    notes: text("notes").notNull().default(""),
+    defaultSets: integer("default_sets"),
+    defaultReps: integer("default_reps"),
+    defaultHoldSeconds: integer("default_hold_seconds"),
+    defaultLoad: doublePrecision("default_load"),
+    loadUnit: text("load_unit"),
+    restSeconds: integer("rest_seconds"),
+    effortKind: text("effort_kind").notNull().default("reps"),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    uniqueIndex("workout_exercises_seat_name_key_idx").on(
+      table.seat,
+      table.nameKey,
+    ),
+    check("workout_exercises_seat_check", sql`${table.seat} in (1, 2)`),
+    check("workout_exercises_revision_check", sql`${table.revision} >= 0`),
+    check(
+      "workout_exercises_effort_kind_check",
+      sql`${table.effortKind} in ('reps', 'hold')`,
+    ),
+  ],
+);
+
+export const workoutRoutines = pgTable(
+  "workout_routines",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    daysPerWeek: integer("days_per_week").notNull(),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    uniqueIndex("workout_routines_seat_name_key_idx").on(
+      table.seat,
+      table.nameKey,
+    ),
+    check("workout_routines_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_routines_days_per_week_check",
+      sql`${table.daysPerWeek} >= 1 and ${table.daysPerWeek} <= 7`,
+    ),
+    check("workout_routines_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const workoutRoutineGroups = pgTable(
+  "workout_routine_groups",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    routineId: text("routine_id")
+      .notNull()
+      .references(() => workoutRoutines.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull(),
+    kind: text("kind").notNull(),
+    revision: integer("revision").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("workout_routine_groups_routine_sort_idx").on(
+      table.routineId,
+      table.sortOrder,
+    ),
+    check("workout_routine_groups_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_routine_groups_kind_check",
+      sql`${table.kind} in ('straight', 'superset')`,
+    ),
+  ],
+);
+
+export const workoutRoutineExercises = pgTable(
+  "workout_routine_exercises",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    routineId: text("routine_id")
+      .notNull()
+      .references(() => workoutRoutines.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => workoutRoutineGroups.id, { onDelete: "cascade" }),
+    exerciseId: text("exercise_id")
+      .notNull()
+      .references(() => workoutExercises.id, { onDelete: "restrict" }),
+    sortOrder: integer("sort_order").notNull(),
+    plannedWarmupSets: integer("planned_warmup_sets").notNull().default(0),
+    plannedSets: integer("planned_sets").notNull(),
+    plannedReps: integer("planned_reps"),
+    plannedHoldSeconds: integer("planned_hold_seconds"),
+    plannedLoad: doublePrecision("planned_load"),
+    loadUnit: text("load_unit").notNull(),
+    effortKind: text("effort_kind").notNull().default("reps"),
+    untilFailure: boolean("until_failure").notNull().default(false),
+    revision: integer("revision").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("workout_routine_exercises_group_exercise_idx").on(
+      table.groupId,
+      table.exerciseId,
+    ),
+    uniqueIndex("workout_routine_exercises_group_sort_idx").on(
+      table.groupId,
+      table.sortOrder,
+    ),
+    check("workout_routine_exercises_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_routine_exercises_effort_kind_check",
+      sql`${table.effortKind} in ('reps', 'hold')`,
+    ),
+    check(
+      "workout_routine_exercises_target_check",
+      sql`(
+        ${table.untilFailure} = true
+        and ${table.plannedReps} is null
+        and ${table.plannedHoldSeconds} is null
+      ) or (
+        ${table.untilFailure} = false
+        and ${table.effortKind} = 'reps'
+        and ${table.plannedReps} is not null
+        and ${table.plannedHoldSeconds} is null
+      ) or (
+        ${table.untilFailure} = false
+        and ${table.effortKind} = 'hold'
+        and ${table.plannedHoldSeconds} is not null
+        and ${table.plannedReps} is null
+      )`,
+    ),
+  ],
+);
+
+export const workoutProgressionSuggestions = pgTable(
+  "workout_progression_suggestions",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    routineId: text("routine_id")
+      .notNull()
+      .references(() => workoutRoutines.id, { onDelete: "cascade" }),
+    sessionId: text("session_id"),
+    historySummary: jsonb("history_summary").$type<unknown>().notNull(),
+    suggestedExercises: jsonb("suggested_exercises")
+      .$type<WorkoutSuggestion["groups"]>()
+      .notNull(),
+    status: text("status").notNull(),
+    createdAt: text("created_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (table) => [
+    index("workout_progression_suggestions_seat_routine_idx").on(
+      table.seat,
+      table.routineId,
+    ),
+    check(
+      "workout_progression_suggestions_seat_check",
+      sql`${table.seat} in (1, 2)`,
+    ),
+    check(
+      "workout_progression_suggestions_status_check",
+      sql`${table.status} in ('pending', 'accepted', 'discarded', 'failed')`,
+    ),
+  ],
+);
+
+export const workoutSessions = pgTable(
+  "workout_sessions",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    routineId: text("routine_id")
+      .notNull()
+      .references(() => workoutRoutines.id, { onDelete: "restrict" }),
+    routineName: text("routine_name").notNull(),
+    performedOn: text("performed_on").notNull(),
+    status: text("status").notNull(),
+    startedAt: text("started_at"),
+    finalizedAt: text("finalized_at"),
+    suggestionId: text("suggestion_id").references(
+      () => workoutProgressionSuggestions.id,
+      { onDelete: "set null" },
+    ),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("workout_sessions_seat_performed_idx").on(
+      table.seat,
+      table.performedOn,
+    ),
+    check("workout_sessions_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_sessions_status_check",
+      sql`${table.status} in ('in_progress', 'done')`,
+    ),
+    check("workout_sessions_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const workoutSessionGroups = pgTable(
+  "workout_session_groups",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull(),
+    kind: text("kind").notNull(),
+    source: text("source").notNull(),
+    revision: integer("revision").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("workout_session_groups_session_sort_idx").on(
+      table.sessionId,
+      table.sortOrder,
+    ),
+    check("workout_session_groups_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_session_groups_kind_check",
+      sql`${table.kind} in ('straight', 'superset')`,
+    ),
+  ],
+);
+
+export const workoutSessionExercises = pgTable(
+  "workout_session_exercises",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => workoutSessionGroups.id, { onDelete: "cascade" }),
+    exerciseId: text("exercise_id")
+      .notNull()
+      .references(() => workoutExercises.id, { onDelete: "restrict" }),
+    sortOrder: integer("sort_order").notNull(),
+    plannedWarmupSets: integer("planned_warmup_sets").notNull().default(0),
+    plannedSets: integer("planned_sets").notNull(),
+    plannedReps: integer("planned_reps"),
+    plannedHoldSeconds: integer("planned_hold_seconds"),
+    plannedLoad: doublePrecision("planned_load"),
+    loadUnit: text("load_unit").notNull(),
+    restSeconds: integer("rest_seconds"),
+    effortKind: text("effort_kind").notNull().default("reps"),
+    untilFailure: boolean("until_failure").notNull().default(false),
+    source: text("source").notNull(),
+    revision: integer("revision").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("workout_session_exercises_group_exercise_idx").on(
+      table.groupId,
+      table.exerciseId,
+    ),
+    uniqueIndex("workout_session_exercises_group_sort_idx").on(
+      table.groupId,
+      table.sortOrder,
+    ),
+    check("workout_session_exercises_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_session_exercises_effort_kind_check",
+      sql`${table.effortKind} in ('reps', 'hold')`,
+    ),
+    check(
+      "workout_session_exercises_target_check",
+      sql`(
+        ${table.untilFailure} = true
+        and ${table.plannedReps} is null
+        and ${table.plannedHoldSeconds} is null
+      ) or (
+        ${table.untilFailure} = false
+        and ${table.effortKind} = 'reps'
+        and ${table.plannedReps} is not null
+        and ${table.plannedHoldSeconds} is null
+      ) or (
+        ${table.untilFailure} = false
+        and ${table.effortKind} = 'hold'
+        and ${table.plannedHoldSeconds} is not null
+        and ${table.plannedReps} is null
+      )`,
+    ),
+  ],
+);
+
+export const workoutSetLogs = pgTable(
+  "workout_set_logs",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => workoutSessionGroups.id, { onDelete: "cascade" }),
+    exerciseId: text("exercise_id")
+      .notNull()
+      .references(() => workoutExercises.id, { onDelete: "restrict" }),
+    setIndex: integer("set_index").notNull(),
+    setKind: text("set_kind").notNull(),
+    reps: integer("reps"),
+    holdSeconds: integer("hold_seconds"),
+    load: doublePrecision("load").notNull(),
+    loadUnit: text("load_unit").notNull(),
+    note: text("note").notNull().default(""),
+    loggedAt: text("logged_at").notNull(),
+    correctsLogId: text("corrects_log_id"),
+    voidedAt: text("voided_at"),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("workout_set_logs_session_idx").on(table.sessionId, table.seq),
+    check("workout_set_logs_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_set_logs_kind_check",
+      sql`${table.setKind} in ('warmup', 'working')`,
+    ),
+    check(
+      "workout_set_logs_effort_check",
+      sql`(
+        ${table.reps} is not null and ${table.holdSeconds} is null
+      ) or (
+        ${table.reps} is null and ${table.holdSeconds} is not null
+      )`,
+    ),
+  ],
+);
+
+export const workoutActivityLogs = pgTable(
+  "workout_activity_logs",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    performedOn: text("performed_on").notNull(),
+    durationSeconds: integer("duration_seconds"),
+    metrics:
+      jsonb("metrics").$type<WeeklyRecap["activities"][number]["metrics"]>(),
+    note: text("note"),
+    createdAt: text("created_at").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("workout_activity_logs_seat_date_idx").on(
+      table.seat,
+      table.performedOn,
+    ),
+    check("workout_activity_logs_seat_check", sql`${table.seat} in (1, 2)`),
+  ],
+);
+
+export const workoutPersonalRecords = pgTable(
+  "workout_personal_records",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    exerciseId: text("exercise_id").references(() => workoutExercises.id, {
+      onDelete: "cascade",
+    }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    value: doublePrecision("value").notNull(),
+    achievedAt: text("achieved_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("workout_personal_records_exercise_idx")
+      .on(table.seat, table.kind, table.exerciseId)
+      .where(sql`${table.exerciseId} is not null`),
+    uniqueIndex("workout_personal_records_session_idx")
+      .on(table.seat, table.kind)
+      .where(sql`${table.exerciseId} is null`),
+    check("workout_personal_records_seat_check", sql`${table.seat} in (1, 2)`),
+    check(
+      "workout_personal_records_kind_check",
+      sql`${table.kind} in ('exercise_volume', 'session_volume')`,
+    ),
+  ],
+);
+
+export const workoutHistory = pgTable(
+  "workout_history",
+  {
+    id: text("id").primaryKey(),
+    seat: integer("seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    at: text("at").notNull(),
+    summary: text("summary").notNull(),
+    exerciseId: text("exercise_id"),
+    routineId: text("routine_id"),
+    sessionId: text("session_id"),
+    activityId: text("activity_id"),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("workout_history_seat_seq_idx").on(table.seat, table.seq),
+    check("workout_history_seat_check", sql`${table.seat} in (1, 2)`),
   ],
 );

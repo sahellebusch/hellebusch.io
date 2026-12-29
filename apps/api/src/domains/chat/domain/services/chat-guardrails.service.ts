@@ -8,6 +8,11 @@ const DEFAULT_KNOWN_OPERATIONS = [
   "saveItem",
   "saveMix",
   "getRegimen",
+  "getWorkoutFacts",
+  "suggestProgression",
+  "saveExercise",
+  "saveRoutine",
+  "updateWorkoutPreferences",
   "web_search",
 ] as const;
 

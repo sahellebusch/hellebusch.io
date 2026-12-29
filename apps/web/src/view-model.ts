@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import type {
-  Cycle,
-  Login,
-  RegimenKind,
-  ChatActivity,
-  ChatTranscriptTurn,
-  Reply,
-  Settings,
+import {
+  CHAT_MESSAGE_MAX,
+  type Cycle,
+  type Login,
+  type RegimenKind,
+  type ChatActivity,
+  type ChatTranscriptTurn,
+  type Reply,
+  type Settings,
 } from "@house/contract";
 import { healthKeys } from "./domains/health/model";
 import { identity, repository } from "./model";
@@ -68,6 +69,23 @@ export const healthPaths = [
     group.basePath,
     ...group.views.map((entry) => entry.to),
   ]),
+];
+
+export const workoutViews = [
+  { view: "today", label: "Today", to: "/workouts/today" },
+  { view: "routines", label: "Routines", to: "/workouts/routines" },
+  { view: "exercises", label: "Library", to: "/workouts/exercises" },
+  { view: "history", label: "History", to: "/workouts/history" },
+  { view: "week", label: "Week", to: "/workouts/week" },
+] as const;
+
+export const workoutPaths = [
+  "/workouts",
+  ...workoutViews.map((entry) => entry.to),
+  "/workouts/start/$routineId",
+  "/workouts/suggestion/$id",
+  "/workouts/session/$id",
+  "/workouts/session/$id/recap",
 ];
 
 export function useIdentity() {
@@ -188,11 +206,13 @@ export function useHousehold(sessionKey: string) {
   const [menu, setMenu] = useState(false);
   const [ideas, setIdeas] = useState(false);
   const [healthOpen, setHealthOpen] = useState(true);
+  const [workoutOpen, setWorkoutOpen] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === `/${name}`);
   const todayBoard = path === "/today";
+  const workoutBoard = path === "/workouts" || path.startsWith("/workouts/");
   const regimen = useMemo(() => {
     for (const group of healthGroups) {
       if (path === group.basePath) {
@@ -207,6 +227,9 @@ export function useHousehold(sessionKey: string) {
   useEffect(() => {
     if (activeHealthKind) setHealthOpen(true);
   }, [activeHealthKind]);
+  useEffect(() => {
+    if (workoutBoard) setWorkoutOpen(true);
+  }, [workoutBoard]);
   const navigate = useNavigate();
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [sending, setSending] = useState(false);
@@ -216,6 +239,7 @@ export function useHousehold(sessionKey: string) {
     onSuccess: (res, { id }) => {
       void cache.invalidateQueries({ queryKey: ["settings"] });
       void cache.invalidateQueries({ queryKey: ["health"] });
+      void cache.invalidateQueries({ queryKey: ["workout"] });
       finish(
         id,
         res.committed ? "Change saved" : "Cancelled · No changes made",
@@ -291,6 +315,10 @@ export function useHousehold(sessionKey: string) {
   function ask(value: string) {
     const message = value.trim();
     if (!message || busy) return;
+    if (message.length > CHAT_MESSAGE_MAX) {
+      setError("Keep the message under 10,000 characters.");
+      return;
+    }
     setError("");
     setDraft("");
     setIdeas(false);
@@ -390,9 +418,12 @@ export function useHousehold(sessionKey: string) {
     settings,
     section,
     todayBoard,
+    workoutBoard,
     regimen,
     healthOpen,
     setHealthOpen,
+    workoutOpen,
+    setWorkoutOpen,
     healthPathFor,
     openHealthView,
     chats: conversations.data?.items ?? [],

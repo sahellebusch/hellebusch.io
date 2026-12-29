@@ -23,6 +23,10 @@ const conversationSchema = z.strictObject({
 
 export type ChatConversationProps = z.infer<typeof conversationSchema>;
 
+function conversationTitle(value: string): string {
+  return value.trim().slice(0, 500).trim();
+}
+
 export type ChatTurnDraft = {
   readonly question: string;
   readonly text: string;
@@ -67,7 +71,7 @@ export class ChatConversationAggregate {
     return ChatConversationAggregate.create({
       id: createUlid(),
       seat: props.seat,
-      title: props.title,
+      title: conversationTitle(props.title),
       createdAt: props.now,
       updatedAt: props.now,
       turns: [],
@@ -101,7 +105,10 @@ export class ChatConversationAggregate {
     return ChatConversationAggregate.create({
       id: this.id,
       seat: this.seat,
-      title: this.snapshot.length === 0 ? draft.question : this.title,
+      title:
+        this.snapshot.length === 0
+          ? conversationTitle(draft.question)
+          : this.title,
       createdAt: this.createdAt,
       updatedAt: now,
       turns: [...this.snapshot, turn],

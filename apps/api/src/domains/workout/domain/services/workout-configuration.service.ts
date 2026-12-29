@@ -1,0 +1,325 @@
+import { createUlid } from "../../../../shared/ddd/ulid";
+import { WorkoutExerciseEntity } from "../entities/workout-exercise.entity";
+import { WorkoutRoutineEntity } from "../entities/workout-routine.entity";
+import { WorkoutRuleViolationError } from "../errors/workout.error";
+import type {
+  DomainEffortKind,
+  DomainLoadUnit,
+  PlannedGroupInput,
+  WorkoutExerciseRecord,
+  WorkoutPreferencesRecord,
+  WorkoutRoutineRecord,
+} from "../types/workout.types";
+import { nameKey } from "../types/workout.types";
+import { WorkoutEffortDomainService } from "./workout-effort.service";
+
+const effort = new WorkoutEffortDomainService();
+
+export interface WorkoutPreviewChange {
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+}
+
+export type StagedWorkoutPayload =
+  | {
+      type: "saveExercise";
+      isNew: boolean;
+      exercise: {
+        id: string;
+        name: string;
+        notes: string;
+        effortKind: DomainEffortKind;
+        defaultSets: number | null;
+        defaultReps: number | null;
+        defaultHoldSeconds: number | null;
+        defaultLoad: number | null;
+        loadUnit: DomainLoadUnit | null;
+        restSeconds: number | null;
+      };
+      historySummary: string;
+    }
+  | {
+      type: "saveRoutine";
+      isNew: boolean;
+      id: string;
+      name: string;
+      daysPerWeek: number;
+      groups: {
+        id: string;
+        kind: "straight" | "superset";
+        sortOrder: number;
+        exercises: {
+          id: string;
+          exerciseId: string;
+          name: string;
+          sortOrder: number;
+          plannedWarmupSets: number;
+          plannedSets: number;
+          plannedReps: number | null;
+          plannedHoldSeconds: number | null;
+          plannedLoad: number | null;
+          loadUnit: DomainLoadUnit;
+          restSeconds: number | null;
+          effortKind: DomainEffortKind;
+          untilFailure: boolean;
+        }[];
+      }[];
+      newExercises: {
+        id: string;
+        name: string;
+        notes: string;
+        effortKind: DomainEffortKind;
+        defaultSets: number | null;
+        defaultReps: number | null;
+        defaultHoldSeconds: number | null;
+        defaultLoad: number | null;
+        loadUnit: DomainLoadUnit | null;
+        restSeconds: number | null;
+      }[];
+      historySummary: string;
+    }
+  | {
+      type: "updatePreferences";
+      defaultRestSeconds: number;
+      historySummary: string;
+    };
+
+export class WorkoutConfigurationDomainService {
+  previewSaveExercise(
+    seat: number,
+    existing: readonly WorkoutExerciseRecord[],
+    input: {
+      name: string;
+      notes?: string;
+      effortKind?: DomainEffortKind;
+      defaultSets?: number;
+      defaultReps?: number;
+      defaultHoldSeconds?: number;
+      defaultLoad?: number;
+      loadUnit?: DomainLoadUnit;
+      restSeconds?: number | null;
+    },
+  ) {
+    const match = existing.find((row) => row.nameKey === nameKey(input.name));
+    const effortKind =
+      input.effortKind ??
+      match?.effortKind ??
+      (input.defaultHoldSeconds != null ? "hold" : "reps");
+    const exercise = {
+      id: match?.id ?? createUlid(),
+      name: input.name.trim(),
+      notes: input.notes ?? match?.notes ?? "",
+      effortKind,
+      defaultSets: input.defaultSets ?? match?.defaultSets ?? null,
+      defaultReps:
+        effortKind === "hold"
+          ? null
+          : (input.defaultReps ?? match?.defaultReps ?? null),
+      defaultHoldSeconds:
+        effortKind === "reps"
+          ? null
+          : (input.defaultHoldSeconds ?? match?.defaultHoldSeconds ?? null),
+      defaultLoad: input.defaultLoad ?? match?.defaultLoad ?? null,
+      loadUnit: input.loadUnit ?? match?.loadUnit ?? null,
+      restSeconds:
+        input.restSeconds === undefined
+          ? (match?.restSeconds ?? null)
+          : input.restSeconds,
+    };
+    WorkoutExerciseEntity.create({
+      seat,
+      revision: match?.revision ?? 0,
+      exercise,
+    });
+    return {
+      action: "saveExercise",
+      expectedRevision: match?.revision ?? 0,
+      title: match ? `Update ${exercise.name}` : `Save ${exercise.name}`,
+      changes: [
+        {
+          label: "Exercise",
+          before: match ? match.name : "None",
+          after: exercise.name,
+        },
+      ],
+      payload: {
+        type: "saveExercise" as const,
+        isNew: !match,
+        exercise,
+        historySummary: match
+          ? `Updated exercise ${exercise.name}`
+          : `Saved exercise ${exercise.name}`,
+      } satisfies StagedWorkoutPayload,
+    };
+  }
+
+  previewSaveRoutine(
+    seat: number,
+    exercises: readonly WorkoutExerciseRecord[],
+    routines: readonly WorkoutRoutineRecord[],
+    input: {
+      name: string;
+      daysPerWeek?: number;
+      groups?: PlannedGroupInput[];
+    },
+  ) {
+    const match = routines.find((row) => row.nameKey === nameKey(input.name));
+    if (!match && (!input.daysPerWeek || !input.groups)) {
+      throw new WorkoutRuleViolationError(
+        "A new routine needs days per week and exercises.",
+      );
+    }
+    const newExercises: Extract<
+      StagedWorkoutPayload,
+      { type: "saveRoutine" }
+    >["newExercises"] = [];
+    const library = [...exercises];
+    const sourceGroups =
+      input.groups ??
+      match!.groups.map((group) => ({
+        kind: group.kind,
+        exercises: group.exercises.map((exercise) => ({
+          exerciseId: exercise.exerciseId,
+          name: exercise.name,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          plannedLoad: exercise.plannedLoad,
+          loadUnit: exercise.loadUnit,
+          restSeconds: exercise.restSeconds,
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+        })),
+      }));
+
+    const groups = sourceGroups.map((group, groupIndex) => ({
+      id: createUlid(),
+      kind: group.kind,
+      sortOrder: groupIndex,
+      exercises: group.exercises.map((exercise, exerciseIndex) => {
+        const found =
+          (exercise.exerciseId &&
+            library.find((row) => row.id === exercise.exerciseId)) ||
+          library.find((row) => row.nameKey === nameKey(exercise.name));
+        const exerciseId = found?.id ?? createUlid();
+        const target = effort.resolveTarget({
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+          plannedReps: exercise.plannedReps,
+          plannedHoldSeconds: exercise.plannedHoldSeconds,
+          fallback: found
+            ? {
+                effortKind: found.effortKind,
+                defaultReps: found.defaultReps,
+                defaultHoldSeconds: found.defaultHoldSeconds,
+              }
+            : undefined,
+        });
+        if (found && found.effortKind !== target.effortKind) {
+          throw new WorkoutRuleViolationError(
+            "A saved exercise keeps its reps or hold kind.",
+          );
+        }
+        if (!found) {
+          const created = {
+            id: exerciseId,
+            name: exercise.name.trim(),
+            notes: "",
+            effortKind: target.effortKind,
+            defaultSets: exercise.plannedSets,
+            defaultReps: target.plannedReps,
+            defaultHoldSeconds: target.plannedHoldSeconds,
+            defaultLoad: exercise.plannedLoad ?? null,
+            loadUnit: exercise.loadUnit ?? "lb",
+            restSeconds: exercise.restSeconds ?? null,
+          };
+          newExercises.push(created);
+          library.push({
+            ...created,
+            seat,
+            nameKey: nameKey(created.name),
+            revision: 0,
+          });
+        }
+        return {
+          id: createUlid(),
+          exerciseId,
+          name: found?.name ?? exercise.name.trim(),
+          sortOrder: exerciseIndex,
+          plannedWarmupSets: exercise.plannedWarmupSets,
+          plannedSets: exercise.plannedSets,
+          plannedReps: target.plannedReps,
+          plannedHoldSeconds: target.plannedHoldSeconds,
+          plannedLoad:
+            exercise.plannedLoad === undefined
+              ? (found?.defaultLoad ?? null)
+              : exercise.plannedLoad,
+          loadUnit: exercise.loadUnit ?? found?.loadUnit ?? "lb",
+          restSeconds: exercise.restSeconds ?? found?.restSeconds ?? null,
+          effortKind: target.effortKind,
+          untilFailure: target.untilFailure,
+        };
+      }),
+    }));
+
+    const routine = {
+      id: match?.id ?? createUlid(),
+      name: input.name.trim(),
+      daysPerWeek: input.daysPerWeek ?? match!.daysPerWeek,
+      groups,
+    };
+    WorkoutRoutineEntity.create({
+      seat,
+      revision: match?.revision ?? 0,
+      routine,
+    });
+    return {
+      action: "saveRoutine",
+      expectedRevision: match?.revision ?? 0,
+      title: match ? `Update ${routine.name}` : `Save ${routine.name}`,
+      changes: [
+        {
+          label: "Routine",
+          before: match
+            ? `${match.name} · ${match.daysPerWeek} days per week`
+            : "None",
+          after: `${routine.name} · ${routine.daysPerWeek} days per week`,
+        },
+      ],
+      payload: {
+        type: "saveRoutine" as const,
+        isNew: !match,
+        ...routine,
+        newExercises,
+        historySummary: match
+          ? `Updated routine ${routine.name}`
+          : `Saved routine ${routine.name}`,
+      } satisfies StagedWorkoutPayload,
+    };
+  }
+
+  previewPreferences(
+    current: WorkoutPreferencesRecord,
+    defaultRestSeconds: number,
+  ) {
+    return {
+      action: "updatePreferences",
+      expectedRevision: current.revision,
+      title: "Update workout rest timer",
+      changes: [
+        {
+          label: "Default rest",
+          before: `${current.defaultRestSeconds}s`,
+          after: `${defaultRestSeconds}s`,
+        },
+      ],
+      payload: {
+        type: "updatePreferences" as const,
+        defaultRestSeconds,
+        historySummary: `Set default rest to ${defaultRestSeconds}s`,
+      } satisfies StagedWorkoutPayload,
+    };
+  }
+}

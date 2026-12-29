@@ -46,7 +46,7 @@ Our backend implements Domain-Driven Design by combining bounded-context ownersh
 
 **Subdomain.** An optional internal Nest module inside a Domain at `subdomains/<facet>/`. It groups a cohesive internal slice when a Domain grows large, has no public API of its own, and is called only by orchestrators in its parent Domain.
 
-**Tier.** The place of a Domain in the dependency DAG. From top to bottom in `@house/api`: Agent (`chat`), Product (`health`), Foundation (`settings`), and System (`identity`, `previews`).
+**Tier.** The place of a Domain in the dependency DAG. From top to bottom in `@house/api`: Agent (`chat`), Product (`health`, `workout`), Foundation (`settings`), and System (`identity`, `previews`).
 
 **Layer.** A ring inside a Domain: `domain`, `application`, or `infra`.
 

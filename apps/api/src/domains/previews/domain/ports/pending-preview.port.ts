@@ -3,7 +3,7 @@ import type {
   WhereUnique,
 } from "../../../../shared/ddd/repository-query.types";
 
-export type PreviewDomain = "settings" | "health";
+export type PreviewDomain = "settings" | "health" | "workout";
 
 export interface PreviewChangeItem {
   readonly label: string;

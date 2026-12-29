@@ -4,6 +4,8 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { HealthModule } from "../health/health.module";
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
+import { registerWorkoutModule } from "../workout/workout.module";
+import type { WorkoutSuggestionPort } from "../workout/domain/ports/workout-suggestion.port";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
 import { ChatConversationService } from "./application/services/chat-conversation.service";
 import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
@@ -13,6 +15,7 @@ import { PreviewDecisionService } from "./application/services/preview-decision.
 import { HealthTool } from "./application/tools/health.tool";
 import { RegimenTool } from "./application/tools/regimen.tool";
 import { SettingsTool } from "./application/tools/settings.tool";
+import { WorkoutTool } from "./application/tools/workout.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
 import { ChatTranscriptRepositoryPort } from "./domain/ports/chat-transcript-repository.port";
 import { ChatCycleIntentDomainService } from "./domain/services/chat-cycle-intent.service";
@@ -23,10 +26,19 @@ import { XaiChatModelAdapter } from "./infra/adapters/xai-chat-model.adapter";
 @Module({})
 export class ChatModule {}
 
-export function registerChatModule(model?: LanguageModelV4): DynamicModule {
+export function registerChatModule(
+  model?: LanguageModelV4,
+  suggestions?: WorkoutSuggestionPort,
+): DynamicModule {
   return {
     module: ChatModule,
-    imports: [DiscoveryModule, PreviewsModule, SettingsModule, HealthModule],
+    imports: [
+      DiscoveryModule,
+      PreviewsModule,
+      SettingsModule,
+      HealthModule,
+      registerWorkoutModule(suggestions),
+    ],
     controllers: [ChatOrpcController],
     providers: [
       ChatGuardrailsDomainService,
@@ -39,6 +51,7 @@ export function registerChatModule(model?: LanguageModelV4): DynamicModule {
       SettingsTool,
       HealthTool,
       RegimenTool,
+      WorkoutTool,
       ChatToolRegistryService,
       PreviewDecisionService,
       {
