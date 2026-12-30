@@ -1,19 +1,35 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, isNull, type InferSelectModel } from "drizzle-orm";
 import { workoutPersonalRecords } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutPersonalRecordEntity } from "../../domain/entities/workout-personal-record.entity";
 import {
   type FindManyWorkoutPersonalRecordOptions,
   WorkoutPersonalRecordRepositoryPort,
 } from "../../domain/ports/workout-personal-record-repository.port";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
 
 type RecordRow = InferSelectModel<typeof workoutPersonalRecords>;
 
 @Injectable()
 export class DrizzleWorkoutPersonalRecordAdapter extends WorkoutPersonalRecordRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutPersonalRecordAdapter {
+    const bound = new DrizzleWorkoutPersonalRecordAdapter(
+      this.connection.database,
+    );
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findMany({

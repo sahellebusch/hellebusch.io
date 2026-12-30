@@ -1,5 +1,4 @@
 import { Module, type DynamicModule } from "@nestjs/common";
-import { DrizzleDatabase } from "../../modules/database/database.module";
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { WorkoutOrpcController } from "./application/controllers/workout.orpc.controller";
@@ -38,51 +37,35 @@ function workoutPersistenceProviders() {
   return [
     {
       provide: WorkoutPreferencesRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutPreferencesAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutPreferencesAdapter,
     },
     {
       provide: WorkoutExerciseRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutExerciseAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutExerciseAdapter,
     },
     {
       provide: WorkoutRoutineRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutRoutineAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutRoutineAdapter,
     },
     {
       provide: WorkoutSessionRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutSessionAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutSessionAdapter,
     },
     {
       provide: WorkoutSuggestionRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutSuggestionAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutSuggestionAdapter,
     },
     {
       provide: WorkoutActivityRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutActivityAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutActivityAdapter,
     },
     {
       provide: WorkoutPersonalRecordRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutPersonalRecordAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutPersonalRecordAdapter,
     },
     {
       provide: WorkoutHistoryRepositoryPort,
-      useFactory: (database: DrizzleDatabase) =>
-        new DrizzleWorkoutHistoryAdapter(database.db),
-      inject: [DrizzleDatabase],
+      useClass: DrizzleWorkoutHistoryAdapter,
     },
     {
       provide: WorkoutUnitOfWorkPort,

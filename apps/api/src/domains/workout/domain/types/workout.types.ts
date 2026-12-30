@@ -257,11 +257,6 @@ export interface WorkoutHistoryRecord {
   readonly activityId: string | null;
 }
 
-export interface WorkoutHistoryPage {
-  readonly items: readonly WorkoutHistoryRecord[];
-  readonly nextCursor?: string;
-}
-
 export interface PlannedExerciseInput {
   readonly exerciseId?: string;
   readonly name: string;

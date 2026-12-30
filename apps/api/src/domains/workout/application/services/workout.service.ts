@@ -168,7 +168,7 @@ export class WorkoutService {
       },
     });
     return {
-      items: page.items.map(toHistoryContract),
+      items: page.items.map((item) => toHistoryContract(item.snapshot())),
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     };
   }

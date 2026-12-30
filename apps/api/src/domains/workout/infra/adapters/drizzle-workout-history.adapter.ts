@@ -1,25 +1,39 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { and, desc, eq, sql, type InferSelectModel } from "drizzle-orm";
 import { workoutHistory } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutHistoryEntity } from "../../domain/entities/workout-history.entity";
 import {
   type FindManyWorkoutHistoryOptions,
+  type WorkoutHistoryList,
   WorkoutHistoryRepositoryPort,
 } from "../../domain/ports/workout-history-repository.port";
-import type { WorkoutHistoryPage } from "../../domain/types/workout.types";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
 
 type HistoryRow = InferSelectModel<typeof workoutHistory>;
 
 @Injectable()
 export class DrizzleWorkoutHistoryAdapter extends WorkoutHistoryRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutHistoryAdapter {
+    const bound = new DrizzleWorkoutHistoryAdapter(this.connection.database);
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findMany({
     where,
-  }: FindManyWorkoutHistoryOptions): Promise<WorkoutHistoryPage> {
+  }: FindManyWorkoutHistoryOptions): Promise<WorkoutHistoryList> {
     const limit = where.limit ?? 50;
     const conditions = [eq(workoutHistory.seat, where.seat)];
     if (where.cursor) {
@@ -31,9 +45,7 @@ export class DrizzleWorkoutHistoryAdapter extends WorkoutHistoryRepositoryPort {
       .where(and(...conditions))
       .orderBy(desc(workoutHistory.seq))
       .limit(limit + 1);
-    const items = rows
-      .slice(0, limit)
-      .map((row) => this.toDomain(row).snapshot());
+    const items = rows.slice(0, limit).map((row) => this.toDomain(row));
     return {
       items,
       ...(rows.length > limit

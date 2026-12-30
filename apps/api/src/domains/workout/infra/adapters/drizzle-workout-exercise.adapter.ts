@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, eq, ilike, sql, type InferSelectModel } from "drizzle-orm";
 import { workoutExercises } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutExerciseEntity } from "../../domain/entities/workout-exercise.entity";
 import { StaleWorkoutRevisionError } from "../../domain/errors/workout.error";
 import {
@@ -12,14 +13,27 @@ import type {
   DomainEffortKind,
   DomainLoadUnit,
 } from "../../domain/types/workout.types";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
 
 type ExerciseRow = InferSelectModel<typeof workoutExercises>;
 
 @Injectable()
 export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutExerciseAdapter {
+    const bound = new DrizzleWorkoutExerciseAdapter(this.connection.database);
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findOne({

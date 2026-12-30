@@ -1,19 +1,33 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, type InferSelectModel } from "drizzle-orm";
 import { workoutProgressionSuggestions } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutSuggestionEntity } from "../../domain/entities/workout-suggestion.entity";
 import {
   type FindOneWorkoutSuggestionOptions,
   WorkoutSuggestionRepositoryPort,
 } from "../../domain/ports/workout-suggestion-repository.port";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
 
 type SuggestionRow = InferSelectModel<typeof workoutProgressionSuggestions>;
 
 @Injectable()
 export class DrizzleWorkoutSuggestionAdapter extends WorkoutSuggestionRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutSuggestionAdapter {
+    const bound = new DrizzleWorkoutSuggestionAdapter(this.connection.database);
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findOne({

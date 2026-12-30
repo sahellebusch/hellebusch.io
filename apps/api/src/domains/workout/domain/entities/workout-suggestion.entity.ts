@@ -45,22 +45,30 @@ export class WorkoutSuggestionEntity {
   readonly seat: number;
   readonly routineId: string;
   readonly sessionId: string | null;
-  readonly historySummary: unknown;
-  readonly suggestedExercises: WorkoutSuggestionRecord["suggestedExercises"];
   readonly status: WorkoutSuggestionRecord["status"];
   readonly createdAt: string;
   readonly expiresAt: string;
+  private readonly storedHistorySummary: unknown;
+  private readonly storedSuggestedExercises: WorkoutSuggestionRecord["suggestedExercises"];
 
   private constructor(props: WorkoutSuggestionRecord) {
     this.id = props.id;
     this.seat = props.seat;
     this.routineId = props.routineId;
     this.sessionId = props.sessionId;
-    this.historySummary = structuredClone(props.historySummary);
-    this.suggestedExercises = structuredClone(props.suggestedExercises);
+    this.storedHistorySummary = structuredClone(props.historySummary);
+    this.storedSuggestedExercises = structuredClone(props.suggestedExercises);
     this.status = props.status;
     this.createdAt = props.createdAt;
     this.expiresAt = props.expiresAt;
+  }
+
+  get historySummary(): unknown {
+    return structuredClone(this.storedHistorySummary);
+  }
+
+  get suggestedExercises(): WorkoutSuggestionRecord["suggestedExercises"] {
+    return structuredClone(this.storedSuggestedExercises);
   }
 
   static create(props: {
@@ -109,8 +117,8 @@ export class WorkoutSuggestionEntity {
       seat: this.seat,
       routineId: this.routineId,
       sessionId: this.sessionId,
-      historySummary: structuredClone(this.historySummary),
-      suggestedExercises: structuredClone(this.suggestedExercises),
+      historySummary: this.historySummary,
+      suggestedExercises: this.suggestedExercises,
       status: this.status,
       createdAt: this.createdAt,
       expiresAt: this.expiresAt,

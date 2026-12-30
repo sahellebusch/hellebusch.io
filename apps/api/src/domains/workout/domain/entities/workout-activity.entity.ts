@@ -30,9 +30,9 @@ export class WorkoutActivityEntity {
   readonly nameKey: string;
   readonly performedOn: string;
   readonly durationSeconds: number | null;
-  readonly metrics: { distance?: number; rounds?: number } | null;
   readonly note: string | null;
   readonly createdAt: string;
+  private readonly storedMetrics: { distance?: number; rounds?: number } | null;
 
   private constructor(props: WorkoutActivityRecord) {
     this.id = props.id;
@@ -41,9 +41,13 @@ export class WorkoutActivityEntity {
     this.nameKey = props.nameKey;
     this.performedOn = props.performedOn;
     this.durationSeconds = props.durationSeconds;
-    this.metrics = props.metrics ? structuredClone(props.metrics) : null;
+    this.storedMetrics = props.metrics ? structuredClone(props.metrics) : null;
     this.note = props.note;
     this.createdAt = props.createdAt;
+  }
+
+  get metrics(): { distance?: number; rounds?: number } | null {
+    return this.storedMetrics ? structuredClone(this.storedMetrics) : null;
   }
 
   static create(props: {
@@ -72,7 +76,7 @@ export class WorkoutActivityEntity {
       nameKey: this.nameKey,
       performedOn: this.performedOn,
       durationSeconds: this.durationSeconds,
-      metrics: this.metrics ? structuredClone(this.metrics) : null,
+      metrics: this.metrics,
       note: this.note,
       createdAt: this.createdAt,
     };

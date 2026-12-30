@@ -1,11 +1,12 @@
-import { Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { Inject, Injectable } from "@nestjs/common";
+import { and, asc, eq, inArray, sql, type InferSelectModel } from "drizzle-orm";
 import {
   workoutExercises,
   workoutRoutineExercises,
   workoutRoutineGroups,
   workoutRoutines,
 } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutRoutineAggregate } from "../../domain/aggregates/workout-routine.aggregate";
 import { StaleWorkoutRevisionError } from "../../domain/errors/workout.error";
 import {
@@ -18,12 +19,30 @@ import type {
   DomainGroupKind,
   DomainLoadUnit,
 } from "../../domain/types/workout.types";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
+
+type RoutineRow = InferSelectModel<typeof workoutRoutines>;
+type RoutineGroupRow = InferSelectModel<typeof workoutRoutineGroups>;
+type RoutineExerciseRow = InferSelectModel<typeof workoutRoutineExercises>;
+type ExerciseRow = InferSelectModel<typeof workoutExercises>;
 
 @Injectable()
 export class DrizzleWorkoutRoutineAdapter extends WorkoutRoutineRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutRoutineAdapter {
+    const bound = new DrizzleWorkoutRoutineAdapter(this.connection.database);
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findOne({
@@ -136,73 +155,45 @@ export class DrizzleWorkoutRoutineAdapter extends WorkoutRoutineRepositoryPort {
             .select()
             .from(workoutExercises)
             .where(inArray(workoutExercises.id, exerciseIds));
-    const names = new Map(exercises.map((item) => [item.id, item]));
-    return this.toDomain({
-      id: row.id,
-      seat: row.seat,
-      name: row.name,
-      daysPerWeek: row.daysPerWeek,
-      revision: row.revision,
-      groups: groups.map((group) => ({
-        id: group.id,
-        kind: group.kind as DomainGroupKind,
-        sortOrder: group.sortOrder,
-        exercises: joins
-          .filter((join) => join.groupId === group.id)
-          .map((join) => ({
-            id: join.id,
-            exerciseId: join.exerciseId,
-            name: names.get(join.exerciseId)?.name ?? "Exercise",
-            sortOrder: join.sortOrder,
-            plannedWarmupSets: join.plannedWarmupSets,
-            plannedSets: join.plannedSets,
-            plannedReps: join.plannedReps,
-            plannedHoldSeconds: join.plannedHoldSeconds,
-            plannedLoad: join.plannedLoad,
-            loadUnit: join.loadUnit as DomainLoadUnit,
-            restSeconds: names.get(join.exerciseId)?.restSeconds ?? null,
-            effortKind: join.effortKind as DomainEffortKind,
-            untilFailure: join.untilFailure,
-          })),
-      })),
-    });
+    return this.toDomain({ row, groups, joins, exercises });
   }
 
   private toDomain(record: {
-    id: string;
-    seat: number;
-    name: string;
-    daysPerWeek: number;
-    revision: number;
-    groups: {
-      id: string;
-      kind: DomainGroupKind;
-      sortOrder: number;
-      exercises: {
-        id: string;
-        exerciseId: string;
-        name: string;
-        sortOrder: number;
-        plannedWarmupSets: number;
-        plannedSets: number;
-        plannedReps: number | null;
-        plannedHoldSeconds: number | null;
-        plannedLoad: number | null;
-        loadUnit: DomainLoadUnit;
-        restSeconds: number | null;
-        effortKind: DomainEffortKind;
-        untilFailure: boolean;
-      }[];
-    }[];
+    row: RoutineRow;
+    groups: RoutineGroupRow[];
+    joins: RoutineExerciseRow[];
+    exercises: ExerciseRow[];
   }): WorkoutRoutineAggregate {
+    const names = new Map(record.exercises.map((item) => [item.id, item]));
     return WorkoutRoutineAggregate.create({
-      seat: record.seat,
-      revision: record.revision,
+      seat: record.row.seat,
+      revision: record.row.revision,
       routine: {
-        id: record.id,
-        name: record.name,
-        daysPerWeek: record.daysPerWeek,
-        groups: record.groups,
+        id: record.row.id,
+        name: record.row.name,
+        daysPerWeek: record.row.daysPerWeek,
+        groups: record.groups.map((group) => ({
+          id: group.id,
+          kind: group.kind as DomainGroupKind,
+          sortOrder: group.sortOrder,
+          exercises: record.joins
+            .filter((join) => join.groupId === group.id)
+            .map((join) => ({
+              id: join.id,
+              exerciseId: join.exerciseId,
+              name: names.get(join.exerciseId)?.name ?? "Exercise",
+              sortOrder: join.sortOrder,
+              plannedWarmupSets: join.plannedWarmupSets,
+              plannedSets: join.plannedSets,
+              plannedReps: join.plannedReps,
+              plannedHoldSeconds: join.plannedHoldSeconds,
+              plannedLoad: join.plannedLoad,
+              loadUnit: join.loadUnit as DomainLoadUnit,
+              restSeconds: names.get(join.exerciseId)?.restSeconds ?? null,
+              effortKind: join.effortKind as DomainEffortKind,
+              untilFailure: join.untilFailure,
+            })),
+        })),
       },
     });
   }

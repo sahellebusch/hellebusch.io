@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   and,
   asc,
@@ -16,6 +16,7 @@ import {
   workoutSessions,
   workoutSetLogs,
 } from "../../../../db/schema";
+import { DrizzleDatabase } from "../../../../modules/database/database.module";
 import { WorkoutSessionAggregate } from "../../domain/aggregates/workout-session.aggregate";
 import { StaleWorkoutRevisionError } from "../../domain/errors/workout.error";
 import {
@@ -30,14 +31,31 @@ import type {
   DomainSessionStatus,
   DomainSource,
 } from "../../domain/types/workout.types";
-import type { WorkoutExecutor } from "./workout-db";
+import { WorkoutDb, type WorkoutExecutor } from "./workout-db";
 
 type SessionRow = InferSelectModel<typeof workoutSessions>;
+type SessionGroupRow = InferSelectModel<typeof workoutSessionGroups>;
+type SessionExerciseRow = InferSelectModel<typeof workoutSessionExercises>;
+type SetLogRow = InferSelectModel<typeof workoutSetLogs>;
+type ExerciseRow = InferSelectModel<typeof workoutExercises>;
 
 @Injectable()
 export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
-  constructor(private readonly db: WorkoutExecutor) {
+  private connection: WorkoutDb;
+
+  constructor(@Inject(DrizzleDatabase) database: DrizzleDatabase) {
     super();
+    this.connection = new WorkoutDb(database);
+  }
+
+  using(executor: WorkoutExecutor): DrizzleWorkoutSessionAdapter {
+    const bound = new DrizzleWorkoutSessionAdapter(this.connection.database);
+    bound.connection = this.connection.using(executor);
+    return bound;
+  }
+
+  private get db() {
+    return this.connection.db;
   }
 
   async findOne({
@@ -248,25 +266,35 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
             .select()
             .from(workoutExercises)
             .where(inArray(workoutExercises.id, exerciseIds));
-    const names = new Map(exercises.map((item) => [item.id, item.name]));
-    return this.toDomain({
-      seat: row.seat,
-      revision: row.revision,
+    return this.toDomain({ row, groups, joins, logs, exercises });
+  }
+
+  private toDomain(record: {
+    row: SessionRow;
+    groups: SessionGroupRow[];
+    joins: SessionExerciseRow[];
+    logs: SetLogRow[];
+    exercises: ExerciseRow[];
+  }): WorkoutSessionAggregate {
+    const names = new Map(record.exercises.map((item) => [item.id, item.name]));
+    return WorkoutSessionAggregate.create({
+      seat: record.row.seat,
+      revision: record.row.revision,
       session: {
-        id: row.id,
-        routineId: row.routineId,
-        routineName: row.routineName,
-        performedOn: row.performedOn,
-        status: row.status as DomainSessionStatus,
-        startedAt: row.startedAt,
-        finalizedAt: row.finalizedAt,
-        suggestionId: row.suggestionId,
-        groups: groups.map((group) => ({
+        id: record.row.id,
+        routineId: record.row.routineId,
+        routineName: record.row.routineName,
+        performedOn: record.row.performedOn,
+        status: record.row.status as DomainSessionStatus,
+        startedAt: record.row.startedAt,
+        finalizedAt: record.row.finalizedAt,
+        suggestionId: record.row.suggestionId,
+        groups: record.groups.map((group) => ({
           id: group.id,
           kind: group.kind as DomainGroupKind,
           sortOrder: group.sortOrder,
           source: group.source as DomainSource,
-          exercises: joins
+          exercises: record.joins
             .filter((join) => join.groupId === group.id)
             .map((join) => ({
               id: join.id,
@@ -285,7 +313,7 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
               source: join.source as DomainSource,
             })),
         })),
-        logs: logs.map((log) => ({
+        logs: record.logs.map((log) => ({
           id: log.id,
           groupId: log.groupId,
           exerciseId: log.exerciseId,
@@ -301,14 +329,6 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
         })),
       },
     });
-  }
-
-  private toDomain(record: {
-    seat: number;
-    revision: number;
-    session: unknown;
-  }): WorkoutSessionAggregate {
-    return WorkoutSessionAggregate.create(record);
   }
 
   private toRecord(aggregate: WorkoutSessionAggregate) {

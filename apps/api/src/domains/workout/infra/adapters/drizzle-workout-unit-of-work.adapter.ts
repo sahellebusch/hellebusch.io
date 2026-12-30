@@ -28,14 +28,16 @@ export class DrizzleWorkoutUnitOfWorkAdapter extends WorkoutUnitOfWorkPort {
 
   private repos(db: WorkoutExecutor): WorkoutRepositories {
     return {
-      preferences: new DrizzleWorkoutPreferencesAdapter(db),
-      exercises: new DrizzleWorkoutExerciseAdapter(db),
-      routines: new DrizzleWorkoutRoutineAdapter(db),
-      sessions: new DrizzleWorkoutSessionAdapter(db),
-      suggestions: new DrizzleWorkoutSuggestionAdapter(db),
-      activities: new DrizzleWorkoutActivityAdapter(db),
-      records: new DrizzleWorkoutPersonalRecordAdapter(db),
-      history: new DrizzleWorkoutHistoryAdapter(db),
+      preferences: new DrizzleWorkoutPreferencesAdapter(this.database).using(
+        db,
+      ),
+      exercises: new DrizzleWorkoutExerciseAdapter(this.database).using(db),
+      routines: new DrizzleWorkoutRoutineAdapter(this.database).using(db),
+      sessions: new DrizzleWorkoutSessionAdapter(this.database).using(db),
+      suggestions: new DrizzleWorkoutSuggestionAdapter(this.database).using(db),
+      activities: new DrizzleWorkoutActivityAdapter(this.database).using(db),
+      records: new DrizzleWorkoutPersonalRecordAdapter(this.database).using(db),
+      history: new DrizzleWorkoutHistoryAdapter(this.database).using(db),
     };
   }
 }
