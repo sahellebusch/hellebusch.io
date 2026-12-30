@@ -28,9 +28,15 @@ import {
   workoutSetLogs,
 } from "../../../../db/schema";
 import { DrizzleDatabase } from "../../../../modules/database/database.module";
+import { WorkoutActivityEntity } from "../../domain/entities/workout-activity.entity";
 import { WorkoutExerciseEntity } from "../../domain/entities/workout-exercise.entity";
+import { WorkoutHistoryEntity } from "../../domain/entities/workout-history.entity";
+import { WorkoutPersonalRecordEntity } from "../../domain/entities/workout-personal-record.entity";
+import { WorkoutPreferencesEntity } from "../../domain/entities/workout-preferences.entity";
 import { WorkoutRoutineEntity } from "../../domain/entities/workout-routine.entity";
 import { WorkoutSessionEntity } from "../../domain/entities/workout-session.entity";
+import { WorkoutSetLogEntity } from "../../domain/entities/workout-set-log.entity";
+import { WorkoutSuggestionEntity } from "../../domain/entities/workout-suggestion.entity";
 import {
   StaleWorkoutRevisionError,
   WorkoutNotFoundError,
@@ -48,10 +54,8 @@ import {
   DEFAULT_REST_SECONDS,
   type DomainEffortKind,
   type DomainGroupKind,
-  type DomainHistoryKind,
   type DomainLoadUnit,
   type DomainSessionStatus,
-  type DomainSetKind,
   type DomainSource,
   type WorkoutActivityRecord,
   type WorkoutHistoryPage,
@@ -972,79 +976,88 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
       });
     }
     if ("defaultRestSeconds" in input) {
-      return {
+      return WorkoutPreferencesEntity.create({
         seat: input.seat,
-        defaultRestSeconds: input.defaultRestSeconds,
         revision: input.revision,
-      };
+        defaultRestSeconds: input.defaultRestSeconds,
+      }).snapshot();
     }
     if ("suggestedExercises" in input) {
-      return {
-        id: input.id,
+      return WorkoutSuggestionEntity.create({
         seat: input.seat,
-        routineId: input.routineId,
-        sessionId: input.sessionId,
-        historySummary: input.historySummary,
-        suggestedExercises: input.suggestedExercises,
-        status: input.status as WorkoutSuggestionRecord["status"],
-        createdAt: input.createdAt,
-        expiresAt: input.expiresAt,
-      };
+        suggestion: {
+          id: input.id,
+          routineId: input.routineId,
+          sessionId: input.sessionId,
+          historySummary: input.historySummary,
+          suggestedExercises: input.suggestedExercises,
+          status: input.status,
+          createdAt: input.createdAt,
+          expiresAt: input.expiresAt,
+        },
+      }).snapshot();
     }
     if ("setIndex" in input) {
-      return {
-        id: input.id,
+      return WorkoutSetLogEntity.create({
         seat: input.seat,
-        sessionId: input.sessionId,
-        groupId: input.groupId,
-        exerciseId: input.exerciseId,
-        setIndex: input.setIndex,
-        setKind: input.setKind as DomainSetKind,
-        reps: input.reps,
-        holdSeconds: input.holdSeconds,
-        load: input.load,
-        loadUnit: input.loadUnit as DomainLoadUnit,
-        note: input.note,
-        loggedAt: input.loggedAt,
-        correctsLogId: input.correctsLogId,
-        voidedAt: input.voidedAt,
-      };
+        log: {
+          id: input.id,
+          sessionId: input.sessionId,
+          groupId: input.groupId,
+          exerciseId: input.exerciseId,
+          setIndex: input.setIndex,
+          setKind: input.setKind,
+          reps: input.reps,
+          holdSeconds: input.holdSeconds,
+          load: input.load,
+          loadUnit: input.loadUnit,
+          note: input.note,
+          loggedAt: input.loggedAt,
+          correctsLogId: input.correctsLogId,
+          voidedAt: input.voidedAt,
+        },
+      }).snapshot();
     }
     if ("durationSeconds" in input) {
-      return {
-        id: input.id,
+      return WorkoutActivityEntity.create({
         seat: input.seat,
-        name: input.name,
-        nameKey: input.nameKey,
-        performedOn: input.performedOn,
-        durationSeconds: input.durationSeconds,
-        metrics: input.metrics ?? null,
-        note: input.note,
-        createdAt: input.createdAt,
-      };
+        activity: {
+          id: input.id,
+          name: input.name,
+          performedOn: input.performedOn,
+          durationSeconds: input.durationSeconds,
+          metrics: input.metrics ?? null,
+          note: input.note,
+          createdAt: input.createdAt,
+        },
+      }).snapshot();
     }
     if ("summary" in input) {
-      return {
-        id: input.id,
+      return WorkoutHistoryEntity.create({
         seat: input.seat,
-        kind: input.kind as DomainHistoryKind,
-        at: input.at,
-        summary: input.summary,
-        exerciseId: input.exerciseId,
-        routineId: input.routineId,
-        sessionId: input.sessionId,
-        activityId: input.activityId,
-      };
+        event: {
+          id: input.id,
+          kind: input.kind,
+          at: input.at,
+          summary: input.summary,
+          exerciseId: input.exerciseId,
+          routineId: input.routineId,
+          sessionId: input.sessionId,
+          activityId: input.activityId,
+        },
+      }).snapshot();
     }
-    return {
-      id: input.id,
+    return WorkoutPersonalRecordEntity.create({
       seat: input.seat,
-      kind: input.kind as WorkoutPersonalRecord["kind"],
-      exerciseId: input.exerciseId,
-      sessionId: input.sessionId,
-      value: input.value,
-      achievedAt: input.achievedAt,
-    };
+      record: {
+        id: input.id,
+        kind: input.kind,
+        exerciseId: input.exerciseId,
+        sessionId: input.sessionId,
+        value: input.value,
+        achievedAt: input.achievedAt,
+      },
+    }).snapshot();
   }
 
   private toRecord(entity: WorkoutExerciseEntity): {

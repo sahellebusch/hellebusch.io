@@ -19,9 +19,15 @@ import {
   StagePreviewCommand,
   StagePreviewCommandHandler,
 } from "../../../previews/application/cqrs/commands/stage-preview.command";
+import { WorkoutActivityEntity } from "../../domain/entities/workout-activity.entity";
 import { WorkoutExerciseEntity } from "../../domain/entities/workout-exercise.entity";
+import { WorkoutHistoryEntity } from "../../domain/entities/workout-history.entity";
+import { WorkoutPersonalRecordEntity } from "../../domain/entities/workout-personal-record.entity";
+import { WorkoutPreferencesEntity } from "../../domain/entities/workout-preferences.entity";
 import { WorkoutRoutineEntity } from "../../domain/entities/workout-routine.entity";
 import { WorkoutSessionEntity } from "../../domain/entities/workout-session.entity";
+import { WorkoutSetLogEntity } from "../../domain/entities/workout-set-log.entity";
+import { WorkoutSuggestionEntity } from "../../domain/entities/workout-suggestion.entity";
 import {
   WorkoutNotFoundError,
   WorkoutSuggestionFailedError,
@@ -337,14 +343,15 @@ export class WorkoutService {
         });
         return;
       }
-      case "updatePreferences":
+      case "updatePreferences": {
+        const preferences = WorkoutPreferencesEntity.create({
+          seat,
+          revision: expectedRevision,
+          defaultRestSeconds: payload.defaultRestSeconds,
+        });
         await this.repository.save({
           kind: "preferences",
-          record: {
-            seat,
-            defaultRestSeconds: payload.defaultRestSeconds,
-            revision: expectedRevision,
-          },
+          record: preferences.snapshot(),
           expectedRevision,
         });
         await this.repository.save({
@@ -357,6 +364,7 @@ export class WorkoutService {
             {},
           ),
         });
+      }
     }
   }
 
@@ -391,17 +399,19 @@ export class WorkoutService {
       );
     }
     const { stamp } = await this.clock(seat);
-    const record: WorkoutSuggestionRecord = {
-      id: createUlid(),
+    const record = WorkoutSuggestionEntity.create({
       seat,
-      routineId: routine.id,
-      sessionId: null,
-      historySummary: history,
-      suggestedExercises: groups,
-      status: "pending",
-      createdAt: stamp,
-      expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
-    };
+      suggestion: {
+        id: createUlid(),
+        routineId: routine.id,
+        sessionId: null,
+        historySummary: history,
+        suggestedExercises: groups,
+        status: "pending",
+        createdAt: stamp,
+        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      },
+    }).snapshot();
     await this.repository.save({
       kind: "suggestion",
       record,
@@ -571,23 +581,49 @@ export class WorkoutService {
         log.setKind === input.setKind &&
         log.voidedAt === null,
     ).length;
-    const record = {
-      id: createUlid(),
+    const record = WorkoutSetLogEntity.create({
       seat,
-      sessionId: session.id,
-      groupId: input.groupId,
-      exerciseId: input.exerciseId,
-      setIndex,
-      setKind: input.setKind,
-      reps: logged.reps,
-      holdSeconds: logged.holdSeconds,
-      load: input.load,
-      loadUnit: input.loadUnit,
-      note: input.note ?? "",
-      loggedAt: stamp,
-      correctsLogId: null,
-      voidedAt: null,
-    };
+      log: {
+        id: createUlid(),
+        sessionId: session.id,
+        groupId: input.groupId,
+        exerciseId: input.exerciseId,
+        setIndex,
+        setKind: input.setKind,
+        reps: logged.reps,
+        holdSeconds: logged.holdSeconds,
+        load: input.load,
+        loadUnit: input.loadUnit,
+        note: input.note ?? "",
+        loggedAt: stamp,
+        correctsLogId: null,
+        voidedAt: null,
+      },
+    }).snapshot();
+    WorkoutSessionEntity.create({
+      seat,
+      revision: session.revision,
+      session: {
+        ...this.sessionProps(session),
+        logs: [
+          ...this.sessionProps(session).logs,
+          {
+            id: record.id,
+            groupId: record.groupId,
+            exerciseId: record.exerciseId,
+            setIndex: record.setIndex,
+            setKind: record.setKind,
+            reps: record.reps,
+            holdSeconds: record.holdSeconds,
+            load: record.load,
+            loadUnit: record.loadUnit,
+            note: record.note,
+            loggedAt: record.loggedAt,
+            voidedAt: record.voidedAt,
+          },
+        ],
+      },
+    });
     await this.repository.save({
       kind: "setLog",
       record,
@@ -772,17 +808,18 @@ export class WorkoutService {
 
   async logActivity(seat: number, input: ContractInput<"logActivity">) {
     const { today, stamp } = await this.clock(seat);
-    const record = {
-      id: createUlid(),
+    const record = WorkoutActivityEntity.create({
       seat,
-      name: input.name.trim(),
-      nameKey: nameKey(input.name),
-      performedOn: input.performedOn ?? today,
-      durationSeconds: input.durationSeconds ?? null,
-      metrics: input.metrics ?? null,
-      note: input.note ?? null,
-      createdAt: stamp,
-    };
+      activity: {
+        id: createUlid(),
+        name: input.name.trim(),
+        performedOn: input.performedOn ?? today,
+        durationSeconds: input.durationSeconds ?? null,
+        metrics: input.metrics ?? null,
+        note: input.note ?? null,
+        createdAt: stamp,
+      },
+    }).snapshot();
     await this.repository.save({
       kind: "activity",
       record,
@@ -818,9 +855,20 @@ export class WorkoutService {
       createId: createUlid,
     });
     for (const record of result.records) {
+      const entity = WorkoutPersonalRecordEntity.create({
+        seat,
+        record: {
+          id: record.id,
+          kind: record.kind,
+          exerciseId: record.exerciseId,
+          sessionId: record.sessionId,
+          value: record.value,
+          achievedAt: record.achievedAt,
+        },
+      });
       await this.repository.save({
         kind: "record",
-        record,
+        record: entity.snapshot(),
         history: this.history(
           seat,
           "record",
@@ -866,9 +914,20 @@ export class WorkoutService {
       (row) => row.kind === "session_volume",
     );
     for (const record of sessionRecords) {
+      const entity = WorkoutPersonalRecordEntity.create({
+        seat,
+        record: {
+          id: record.id,
+          kind: record.kind,
+          exerciseId: record.exerciseId,
+          sessionId: record.sessionId,
+          value: record.value,
+          achievedAt: record.achievedAt,
+        },
+      });
       await this.repository.save({
         kind: "record",
-        record,
+        record: entity.snapshot(),
         history: this.history(
           seat,
           "record",
@@ -1181,16 +1240,18 @@ export class WorkoutService {
       activityId?: string | null;
     },
   ) {
-    return {
-      id: createUlid(),
+    return WorkoutHistoryEntity.create({
       seat,
-      kind,
-      at,
-      summary,
-      exerciseId: ids.exerciseId ?? null,
-      routineId: ids.routineId ?? null,
-      sessionId: ids.sessionId ?? null,
-      activityId: ids.activityId ?? null,
-    };
+      event: {
+        id: createUlid(),
+        kind,
+        at,
+        summary,
+        exerciseId: ids.exerciseId ?? null,
+        routineId: ids.routineId ?? null,
+        sessionId: ids.sessionId ?? null,
+        activityId: ids.activityId ?? null,
+      },
+    }).snapshot();
   }
 }

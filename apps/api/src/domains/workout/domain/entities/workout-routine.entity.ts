@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { WorkoutRuleViolationError } from "../errors/workout.error";
 import {
+  assertWorkoutRevision,
+  assertWorkoutSeat,
   domainEffortKinds,
   domainEntityId,
   domainGroupKinds,
@@ -95,6 +97,8 @@ export class WorkoutRoutineEntity {
     revision: number;
     routine: unknown;
   }): WorkoutRoutineEntity {
+    assertWorkoutSeat(props.seat);
+    assertWorkoutRevision(props.revision);
     const parsed = routineSchema.safeParse(props.routine);
     if (!parsed.success) {
       throw new WorkoutRuleViolationError(

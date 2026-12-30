@@ -1,5 +1,5 @@
 {
-  "id": "a80aa277-c768-4310-b172-e6177e63d5ab",
+  "id": "964a8d00-8fe7-43e5-b794-be40a4dd95c3",
   "prevId": "c0c39de7-ff77-4f77-98de-dfddae3992ff",
   "version": "7",
   "dialect": "postgresql",
@@ -1739,12 +1739,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_activity_logs_seat_check": {
-          "name": "workout_activity_logs_seat_check",
-          "value": "\"workout_activity_logs\".\"seat\" in (1, 2)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_exercises": {
@@ -1794,6 +1789,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_hold_seconds": {
+          "name": "default_hold_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "default_load": {
           "name": "default_load",
           "type": "double precision",
@@ -1811,6 +1812,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "effort_kind": {
+          "name": "effort_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'reps'"
         },
         "revision": {
           "name": "revision",
@@ -1878,16 +1886,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_exercises_seat_check": {
-          "name": "workout_exercises_seat_check",
-          "value": "\"workout_exercises\".\"seat\" in (1, 2)"
-        },
-        "workout_exercises_revision_check": {
-          "name": "workout_exercises_revision_check",
-          "value": "\"workout_exercises\".\"revision\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_history": {
@@ -2007,12 +2006,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_history_seat_check": {
-          "name": "workout_history_seat_check",
-          "value": "\"workout_history\".\"seat\" in (1, 2)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_personal_records": {
@@ -2158,16 +2152,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_personal_records_seat_check": {
-          "name": "workout_personal_records_seat_check",
-          "value": "\"workout_personal_records\".\"seat\" in (1, 2)"
-        },
-        "workout_personal_records_kind_check": {
-          "name": "workout_personal_records_kind_check",
-          "value": "\"workout_personal_records\".\"kind\" in ('exercise_volume', 'session_volume')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_preferences": {
@@ -2214,20 +2199,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_preferences_seat_check": {
-          "name": "workout_preferences_seat_check",
-          "value": "\"workout_preferences\".\"seat\" in (1, 2)"
-        },
-        "workout_preferences_rest_check": {
-          "name": "workout_preferences_rest_check",
-          "value": "\"workout_preferences\".\"default_rest_seconds\" >= 15 and \"workout_preferences\".\"default_rest_seconds\" <= 600"
-        },
-        "workout_preferences_revision_check": {
-          "name": "workout_preferences_revision_check",
-          "value": "\"workout_preferences\".\"revision\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_progression_suggestions": {
@@ -2343,16 +2315,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_progression_suggestions_seat_check": {
-          "name": "workout_progression_suggestions_seat_check",
-          "value": "\"workout_progression_suggestions\".\"seat\" in (1, 2)"
-        },
-        "workout_progression_suggestions_status_check": {
-          "name": "workout_progression_suggestions_status_check",
-          "value": "\"workout_progression_suggestions\".\"status\" in ('pending', 'accepted', 'discarded', 'failed')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_routine_exercises": {
@@ -2412,19 +2375,39 @@
           "name": "planned_reps",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "planned_hold_seconds": {
+          "name": "planned_hold_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "planned_load": {
           "name": "planned_load",
           "type": "double precision",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "load_unit": {
           "name": "load_unit",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "effort_kind": {
+          "name": "effort_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'reps'"
+        },
+        "until_failure": {
+          "name": "until_failure",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "revision": {
           "name": "revision",
@@ -2535,12 +2518,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_routine_exercises_seat_check": {
-          "name": "workout_routine_exercises_seat_check",
-          "value": "\"workout_routine_exercises\".\"seat\" in (1, 2)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_routine_groups": {
@@ -2639,16 +2617,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_routine_groups_seat_check": {
-          "name": "workout_routine_groups_seat_check",
-          "value": "\"workout_routine_groups\".\"seat\" in (1, 2)"
-        },
-        "workout_routine_groups_kind_check": {
-          "name": "workout_routine_groups_kind_check",
-          "value": "\"workout_routine_groups\".\"kind\" in ('straight', 'superset')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_routines": {
@@ -2679,29 +2648,11 @@
           "primaryKey": false,
           "notNull": true
         },
-        "weekdays": {
-          "name": "weekdays",
-          "type": "jsonb",
+        "days_per_week": {
+          "name": "days_per_week",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "times": {
-          "name": "times",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "start_date": {
-          "name": "start_date",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "end_date": {
-          "name": "end_date",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "revision": {
           "name": "revision",
@@ -2769,16 +2720,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_routines_seat_check": {
-          "name": "workout_routines_seat_check",
-          "value": "\"workout_routines\".\"seat\" in (1, 2)"
-        },
-        "workout_routines_revision_check": {
-          "name": "workout_routines_revision_check",
-          "value": "\"workout_routines\".\"revision\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_session_exercises": {
@@ -2838,13 +2780,19 @@
           "name": "planned_reps",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "planned_hold_seconds": {
+          "name": "planned_hold_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "planned_load": {
           "name": "planned_load",
           "type": "double precision",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "load_unit": {
           "name": "load_unit",
@@ -2857,6 +2805,20 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "effort_kind": {
+          "name": "effort_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'reps'"
+        },
+        "until_failure": {
+          "name": "until_failure",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "source": {
           "name": "source",
@@ -2973,12 +2935,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_session_exercises_seat_check": {
-          "name": "workout_session_exercises_seat_check",
-          "value": "\"workout_session_exercises\".\"seat\" in (1, 2)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_session_groups": {
@@ -3083,16 +3040,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_session_groups_seat_check": {
-          "name": "workout_session_groups_seat_check",
-          "value": "\"workout_session_groups\".\"seat\" in (1, 2)"
-        },
-        "workout_session_groups_kind_check": {
-          "name": "workout_session_groups_kind_check",
-          "value": "\"workout_session_groups\".\"kind\" in ('straight', 'superset')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_sessions": {
@@ -3123,14 +3071,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "due_on": {
-          "name": "due_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "time": {
-          "name": "time",
+        "performed_on": {
+          "name": "performed_on",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -3185,8 +3127,8 @@
         }
       },
       "indexes": {
-        "workout_sessions_slot_idx": {
-          "name": "workout_sessions_slot_idx",
+        "workout_sessions_seat_performed_idx": {
+          "name": "workout_sessions_seat_performed_idx",
           "columns": [
             {
               "expression": "seat",
@@ -3195,40 +3137,7 @@
               "nulls": "last"
             },
             {
-              "expression": "routine_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "due_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "time",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "workout_sessions_seat_due_idx": {
-          "name": "workout_sessions_seat_due_idx",
-          "columns": [
-            {
-              "expression": "seat",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "due_on",
+              "expression": "performed_on",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3284,20 +3193,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_sessions_seat_check": {
-          "name": "workout_sessions_seat_check",
-          "value": "\"workout_sessions\".\"seat\" in (1, 2)"
-        },
-        "workout_sessions_status_check": {
-          "name": "workout_sessions_status_check",
-          "value": "\"workout_sessions\".\"status\" in ('due', 'suggested', 'in_progress', 'done', 'skipped', 'missed')"
-        },
-        "workout_sessions_revision_check": {
-          "name": "workout_sessions_revision_check",
-          "value": "\"workout_sessions\".\"revision\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workout_set_logs": {
@@ -3350,7 +3246,13 @@
           "name": "reps",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "hold_seconds": {
+          "name": "hold_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "load": {
           "name": "load",
@@ -3487,16 +3389,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "workout_set_logs_seat_check": {
-          "name": "workout_set_logs_seat_check",
-          "value": "\"workout_set_logs\".\"seat\" in (1, 2)"
-        },
-        "workout_set_logs_kind_check": {
-          "name": "workout_set_logs_kind_check",
-          "value": "\"workout_set_logs\".\"set_kind\" in ('warmup', 'working')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },

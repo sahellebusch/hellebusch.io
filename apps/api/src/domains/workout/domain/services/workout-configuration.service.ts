@@ -1,5 +1,6 @@
 import { createUlid } from "../../../../shared/ddd/ulid";
 import { WorkoutExerciseEntity } from "../entities/workout-exercise.entity";
+import { WorkoutPreferencesEntity } from "../entities/workout-preferences.entity";
 import { WorkoutRoutineEntity } from "../entities/workout-routine.entity";
 import { WorkoutRuleViolationError } from "../errors/workout.error";
 import type {
@@ -440,6 +441,11 @@ export class WorkoutConfigurationDomainService {
     current: WorkoutPreferencesRecord,
     defaultRestSeconds: number,
   ) {
+    WorkoutPreferencesEntity.create({
+      seat: current.seat,
+      revision: current.revision,
+      defaultRestSeconds,
+    });
     return {
       action: "updatePreferences",
       expectedRevision: current.revision,

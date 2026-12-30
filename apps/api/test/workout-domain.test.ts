@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { WorkoutExerciseEntity } from "../src/domains/workout/domain/entities/workout-exercise.entity";
+import { WorkoutPreferencesEntity } from "../src/domains/workout/domain/entities/workout-preferences.entity";
+import { WorkoutRoutineEntity } from "../src/domains/workout/domain/entities/workout-routine.entity";
+import { WorkoutSessionEntity } from "../src/domains/workout/domain/entities/workout-session.entity";
+import { WorkoutSetLogEntity } from "../src/domains/workout/domain/entities/workout-set-log.entity";
 import { WorkoutCalendarDomainService } from "../src/domains/workout/domain/services/workout-calendar.service";
 import { WorkoutEffortDomainService } from "../src/domains/workout/domain/services/workout-effort.service";
 import { WorkoutRecapDomainService } from "../src/domains/workout/domain/services/workout-recap.service";
@@ -286,6 +291,158 @@ test("suggestions cannot flip until-failure or invent a count", () => {
             ],
           },
         ],
+      }),
+    WorkoutRuleViolationError,
+  );
+});
+
+const exerciseId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const routineId = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+const groupId = "01ARZ3NDEKTSV4RRFFQ69G5FAX";
+const sessionId = "01ARZ3NDEKTSV4RRFFQ69G5FAY";
+const logId = "01ARZ3NDEKTSV4RRFFQ69G5FAZ";
+
+test("workout entities own seat, rest, frequency, and effort constraints", () => {
+  assert.throws(
+    () =>
+      WorkoutPreferencesEntity.create({
+        seat: 3,
+        revision: 0,
+        defaultRestSeconds: 90,
+      }),
+    WorkoutRuleViolationError,
+  );
+  assert.throws(
+    () =>
+      WorkoutPreferencesEntity.create({
+        seat: 1,
+        revision: 0,
+        defaultRestSeconds: 10,
+      }),
+    WorkoutRuleViolationError,
+  );
+  assert.throws(
+    () =>
+      WorkoutExerciseEntity.create({
+        seat: 1,
+        revision: -1,
+        exercise: {
+          id: exerciseId,
+          name: "Squat",
+          notes: "",
+          effortKind: "reps",
+          defaultSets: 3,
+          defaultReps: 5,
+          defaultHoldSeconds: null,
+          defaultLoad: null,
+          loadUnit: "lb",
+          restSeconds: null,
+        },
+      }),
+    WorkoutRuleViolationError,
+  );
+  assert.throws(
+    () =>
+      WorkoutRoutineEntity.create({
+        seat: 1,
+        revision: 0,
+        routine: {
+          id: routineId,
+          name: "Lower",
+          daysPerWeek: 8,
+          groups: [
+            {
+              id: groupId,
+              kind: "straight",
+              sortOrder: 0,
+              exercises: [
+                {
+                  id: exerciseId,
+                  exerciseId,
+                  name: "Squat",
+                  sortOrder: 0,
+                  plannedWarmupSets: 0,
+                  plannedSets: 3,
+                  plannedReps: 5,
+                  plannedHoldSeconds: null,
+                  plannedLoad: null,
+                  loadUnit: "lb",
+                  restSeconds: null,
+                  effortKind: "reps",
+                  untilFailure: false,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    WorkoutRuleViolationError,
+  );
+  assert.throws(
+    () =>
+      WorkoutSetLogEntity.create({
+        seat: 1,
+        log: {
+          id: logId,
+          sessionId,
+          groupId,
+          exerciseId,
+          setIndex: 0,
+          setKind: "working",
+          reps: 5,
+          holdSeconds: 20,
+          load: 100,
+          loadUnit: "lb",
+          note: "",
+          loggedAt: "2026-12-29T10:00:00",
+          correctsLogId: null,
+          voidedAt: null,
+        },
+      }),
+    WorkoutRuleViolationError,
+  );
+  assert.throws(
+    () =>
+      WorkoutSessionEntity.create({
+        seat: 1,
+        revision: 0,
+        session: {
+          id: sessionId,
+          routineId,
+          routineName: "Lower",
+          performedOn: "2026-12-29",
+          status: "in_progress",
+          startedAt: "2026-12-29T10:00:00",
+          finalizedAt: null,
+          suggestionId: null,
+          groups: [
+            {
+              id: groupId,
+              kind: "straight",
+              sortOrder: 0,
+              source: "routine",
+              exercises: [
+                {
+                  id: exerciseId,
+                  exerciseId,
+                  name: "Squat",
+                  sortOrder: 0,
+                  plannedWarmupSets: 0,
+                  plannedSets: 3,
+                  plannedReps: 5,
+                  plannedHoldSeconds: 20,
+                  plannedLoad: null,
+                  loadUnit: "lb",
+                  restSeconds: null,
+                  effortKind: "reps",
+                  untilFailure: false,
+                  source: "routine",
+                },
+              ],
+            },
+          ],
+          logs: [],
+        },
       }),
     WorkoutRuleViolationError,
   );

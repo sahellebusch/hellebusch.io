@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { WorkoutRuleViolationError } from "../errors/workout.error";
 import {
+  assertWorkoutRevision,
+  assertWorkoutSeat,
   domainEffortKinds,
   domainEntityId,
   domainGroupKinds,
@@ -139,6 +141,8 @@ export class WorkoutSessionEntity {
     revision: number;
     session: unknown;
   }): WorkoutSessionEntity {
+    assertWorkoutSeat(props.seat);
+    assertWorkoutRevision(props.revision);
     const parsed = sessionSchema.safeParse(props.session);
     if (!parsed.success) {
       throw new WorkoutRuleViolationError(

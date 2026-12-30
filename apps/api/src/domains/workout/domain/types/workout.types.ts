@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkoutRuleViolationError } from "../errors/workout.error";
 
 export const domainEntityId = z.ulid();
 
@@ -50,6 +51,18 @@ export const DEFAULT_REST_SECONDS = 90;
 
 export function nameKey(name: string): string {
   return name.trim().toLowerCase();
+}
+
+export function assertWorkoutSeat(seat: number): void {
+  if (seat !== 1 && seat !== 2) {
+    throw new WorkoutRuleViolationError("Unknown household member.");
+  }
+}
+
+export function assertWorkoutRevision(revision: number): void {
+  if (!Number.isInteger(revision) || revision < 0) {
+    throw new WorkoutRuleViolationError("Invalid workout revision.");
+  }
 }
 
 export interface WorkoutPreferencesRecord {

@@ -360,24 +360,13 @@ export const chatTurns = pgTable(
   ],
 );
 
-export const workoutPreferences = pgTable(
-  "workout_preferences",
-  {
-    seat: integer("seat")
-      .primaryKey()
-      .references(() => members.seat, { onDelete: "cascade" }),
-    defaultRestSeconds: integer("default_rest_seconds").notNull().default(90),
-    revision: integer("revision").notNull().default(0),
-  },
-  (table) => [
-    check("workout_preferences_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_preferences_rest_check",
-      sql`${table.defaultRestSeconds} >= 15 and ${table.defaultRestSeconds} <= 600`,
-    ),
-    check("workout_preferences_revision_check", sql`${table.revision} >= 0`),
-  ],
-);
+export const workoutPreferences = pgTable("workout_preferences", {
+  seat: integer("seat")
+    .primaryKey()
+    .references(() => members.seat, { onDelete: "cascade" }),
+  defaultRestSeconds: integer("default_rest_seconds").notNull().default(90),
+  revision: integer("revision").notNull().default(0),
+});
 
 export const workoutExercises = pgTable(
   "workout_exercises",
@@ -404,12 +393,6 @@ export const workoutExercises = pgTable(
       table.seat,
       table.nameKey,
     ),
-    check("workout_exercises_seat_check", sql`${table.seat} in (1, 2)`),
-    check("workout_exercises_revision_check", sql`${table.revision} >= 0`),
-    check(
-      "workout_exercises_effort_kind_check",
-      sql`${table.effortKind} in ('reps', 'hold')`,
-    ),
   ],
 );
 
@@ -431,12 +414,6 @@ export const workoutRoutines = pgTable(
       table.seat,
       table.nameKey,
     ),
-    check("workout_routines_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_routines_days_per_week_check",
-      sql`${table.daysPerWeek} >= 1 and ${table.daysPerWeek} <= 7`,
-    ),
-    check("workout_routines_revision_check", sql`${table.revision} >= 0`),
   ],
 );
 
@@ -458,11 +435,6 @@ export const workoutRoutineGroups = pgTable(
     uniqueIndex("workout_routine_groups_routine_sort_idx").on(
       table.routineId,
       table.sortOrder,
-    ),
-    check("workout_routine_groups_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_routine_groups_kind_check",
-      sql`${table.kind} in ('straight', 'superset')`,
     ),
   ],
 );
@@ -503,29 +475,6 @@ export const workoutRoutineExercises = pgTable(
       table.groupId,
       table.sortOrder,
     ),
-    check("workout_routine_exercises_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_routine_exercises_effort_kind_check",
-      sql`${table.effortKind} in ('reps', 'hold')`,
-    ),
-    check(
-      "workout_routine_exercises_target_check",
-      sql`(
-        ${table.untilFailure} = true
-        and ${table.plannedReps} is null
-        and ${table.plannedHoldSeconds} is null
-      ) or (
-        ${table.untilFailure} = false
-        and ${table.effortKind} = 'reps'
-        and ${table.plannedReps} is not null
-        and ${table.plannedHoldSeconds} is null
-      ) or (
-        ${table.untilFailure} = false
-        and ${table.effortKind} = 'hold'
-        and ${table.plannedHoldSeconds} is not null
-        and ${table.plannedReps} is null
-      )`,
-    ),
   ],
 );
 
@@ -552,14 +501,6 @@ export const workoutProgressionSuggestions = pgTable(
     index("workout_progression_suggestions_seat_routine_idx").on(
       table.seat,
       table.routineId,
-    ),
-    check(
-      "workout_progression_suggestions_seat_check",
-      sql`${table.seat} in (1, 2)`,
-    ),
-    check(
-      "workout_progression_suggestions_status_check",
-      sql`${table.status} in ('pending', 'accepted', 'discarded', 'failed')`,
     ),
   ],
 );
@@ -591,12 +532,6 @@ export const workoutSessions = pgTable(
       table.seat,
       table.performedOn,
     ),
-    check("workout_sessions_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_sessions_status_check",
-      sql`${table.status} in ('in_progress', 'done')`,
-    ),
-    check("workout_sessions_revision_check", sql`${table.revision} >= 0`),
   ],
 );
 
@@ -619,11 +554,6 @@ export const workoutSessionGroups = pgTable(
     uniqueIndex("workout_session_groups_session_sort_idx").on(
       table.sessionId,
       table.sortOrder,
-    ),
-    check("workout_session_groups_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_session_groups_kind_check",
-      sql`${table.kind} in ('straight', 'superset')`,
     ),
   ],
 );
@@ -666,29 +596,6 @@ export const workoutSessionExercises = pgTable(
       table.groupId,
       table.sortOrder,
     ),
-    check("workout_session_exercises_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_session_exercises_effort_kind_check",
-      sql`${table.effortKind} in ('reps', 'hold')`,
-    ),
-    check(
-      "workout_session_exercises_target_check",
-      sql`(
-        ${table.untilFailure} = true
-        and ${table.plannedReps} is null
-        and ${table.plannedHoldSeconds} is null
-      ) or (
-        ${table.untilFailure} = false
-        and ${table.effortKind} = 'reps'
-        and ${table.plannedReps} is not null
-        and ${table.plannedHoldSeconds} is null
-      ) or (
-        ${table.untilFailure} = false
-        and ${table.effortKind} = 'hold'
-        and ${table.plannedHoldSeconds} is not null
-        and ${table.plannedReps} is null
-      )`,
-    ),
   ],
 );
 
@@ -722,19 +629,6 @@ export const workoutSetLogs = pgTable(
   },
   (table) => [
     index("workout_set_logs_session_idx").on(table.sessionId, table.seq),
-    check("workout_set_logs_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_set_logs_kind_check",
-      sql`${table.setKind} in ('warmup', 'working')`,
-    ),
-    check(
-      "workout_set_logs_effort_check",
-      sql`(
-        ${table.reps} is not null and ${table.holdSeconds} is null
-      ) or (
-        ${table.reps} is null and ${table.holdSeconds} is not null
-      )`,
-    ),
   ],
 );
 
@@ -760,7 +654,6 @@ export const workoutActivityLogs = pgTable(
       table.seat,
       table.performedOn,
     ),
-    check("workout_activity_logs_seat_check", sql`${table.seat} in (1, 2)`),
   ],
 );
 
@@ -788,11 +681,6 @@ export const workoutPersonalRecords = pgTable(
     uniqueIndex("workout_personal_records_session_idx")
       .on(table.seat, table.kind)
       .where(sql`${table.exerciseId} is null`),
-    check("workout_personal_records_seat_check", sql`${table.seat} in (1, 2)`),
-    check(
-      "workout_personal_records_kind_check",
-      sql`${table.kind} in ('exercise_volume', 'session_volume')`,
-    ),
   ],
 );
 
@@ -812,8 +700,5 @@ export const workoutHistory = pgTable(
     activityId: text("activity_id"),
     seq: integer("seq").generatedAlwaysAsIdentity(),
   },
-  (table) => [
-    index("workout_history_seat_seq_idx").on(table.seat, table.seq),
-    check("workout_history_seat_check", sql`${table.seat} in (1, 2)`),
-  ],
+  (table) => [index("workout_history_seat_seq_idx").on(table.seat, table.seq)],
 );
