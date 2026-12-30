@@ -95,7 +95,7 @@ const sessionSchema = z.strictObject({
   logs: z.array(setLogSchema),
 });
 
-export class WorkoutSessionEntity {
+export class WorkoutSessionAggregate {
   readonly id: string;
   readonly seat: number;
   readonly routineId: string;
@@ -140,7 +140,7 @@ export class WorkoutSessionEntity {
     seat: number;
     revision: number;
     session: unknown;
-  }): WorkoutSessionEntity {
+  }): WorkoutSessionAggregate {
     assertWorkoutSeat(props.seat);
     assertWorkoutRevision(props.revision);
     const parsed = sessionSchema.safeParse(props.session);
@@ -149,7 +149,7 @@ export class WorkoutSessionEntity {
         parsed.error.issues[0]?.message ?? "Invalid session.",
       );
     }
-    return new WorkoutSessionEntity({
+    return new WorkoutSessionAggregate({
       seat: props.seat,
       revision: props.revision,
       session: parsed.data,
@@ -181,7 +181,7 @@ export class WorkoutSessionEntity {
 
   withGroups(
     groups: z.infer<typeof sessionSchema>["groups"],
-  ): WorkoutSessionEntity {
+  ): WorkoutSessionAggregate {
     const logs = this.logs.map((log) => {
       const nextGroup =
         groups.find((group) =>
@@ -191,7 +191,7 @@ export class WorkoutSessionEntity {
         ) ?? groups[0];
       return nextGroup ? { ...log, groupId: nextGroup.id } : log;
     });
-    return WorkoutSessionEntity.create({
+    return WorkoutSessionAggregate.create({
       seat: this.seat,
       revision: this.revision,
       session: {
@@ -209,6 +209,88 @@ export class WorkoutSessionEntity {
     });
   }
 
+  logSet(input: {
+    id: string;
+    groupId: string;
+    exerciseId: string;
+    setKind: "warmup" | "working";
+    reps: number | null;
+    holdSeconds: number | null;
+    load: number;
+    loadUnit: "lb" | "kg";
+    note: string;
+    loggedAt: string;
+  }): WorkoutSessionAggregate {
+    this.assertMutable();
+    this.plannedExercise(input.groupId, input.exerciseId);
+    return WorkoutSessionAggregate.create({
+      seat: this.seat,
+      revision: this.revision,
+      session: {
+        ...this.sessionState(),
+        logs: [
+          ...this.logs,
+          {
+            id: input.id,
+            groupId: input.groupId,
+            exerciseId: input.exerciseId,
+            setIndex: this.nextSetIndex(input.exerciseId, input.setKind),
+            setKind: input.setKind,
+            reps: input.reps,
+            holdSeconds: input.holdSeconds,
+            load: input.load,
+            loadUnit: input.loadUnit,
+            note: input.note,
+            loggedAt: input.loggedAt,
+            voidedAt: null,
+          },
+        ],
+      },
+    });
+  }
+
+  reclassifySet(
+    logId: string,
+    setKind: "warmup" | "working",
+  ): WorkoutSessionAggregate {
+    this.assertMutable();
+    const current = this.logs.find(
+      (log) => log.id === logId && log.voidedAt === null,
+    );
+    if (!current) {
+      throw new WorkoutRuleViolationError("That set was not found.");
+    }
+    return WorkoutSessionAggregate.create({
+      seat: this.seat,
+      revision: this.revision,
+      session: {
+        ...this.sessionState(),
+        logs: this.logs.map((log) =>
+          log.id === logId
+            ? {
+                ...log,
+                setKind,
+                setIndex: this.nextSetIndex(log.exerciseId, setKind),
+              }
+            : log,
+        ),
+      },
+    });
+  }
+
+  finalize(finalizedAt: string): WorkoutSessionAggregate {
+    this.assertMutable();
+    return WorkoutSessionAggregate.create({
+      seat: this.seat,
+      revision: this.revision,
+      session: {
+        ...this.sessionState(),
+        status: "done",
+        finalizedAt,
+      },
+    });
+  }
+
   plannedExercise(groupId: string, exerciseId: string) {
     const planned = this.groups
       .find((group) => group.id === groupId)
@@ -219,6 +301,21 @@ export class WorkoutSessionEntity {
       );
     }
     return planned;
+  }
+
+  private sessionState() {
+    return {
+      id: this.id,
+      routineId: this.routineId,
+      routineName: this.routineName,
+      performedOn: this.performedOn,
+      status: this.status,
+      startedAt: this.startedAt,
+      finalizedAt: this.finalizedAt,
+      suggestionId: this.suggestionId,
+      groups: this.groups,
+      logs: this.logs,
+    };
   }
 
   snapshot(): WorkoutSessionRecord {

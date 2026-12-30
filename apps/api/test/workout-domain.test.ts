@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { WorkoutExerciseEntity } from "../src/domains/workout/domain/entities/workout-exercise.entity";
 import { WorkoutPreferencesEntity } from "../src/domains/workout/domain/entities/workout-preferences.entity";
-import { WorkoutRoutineEntity } from "../src/domains/workout/domain/entities/workout-routine.entity";
-import { WorkoutSessionEntity } from "../src/domains/workout/domain/entities/workout-session.entity";
+import { WorkoutRoutineAggregate } from "../src/domains/workout/domain/aggregates/workout-routine.aggregate";
+import { WorkoutSessionAggregate } from "../src/domains/workout/domain/aggregates/workout-session.aggregate";
 import { WorkoutSetLogEntity } from "../src/domains/workout/domain/entities/workout-set-log.entity";
 import { WorkoutCalendarDomainService } from "../src/domains/workout/domain/services/workout-calendar.service";
 import { WorkoutEffortDomainService } from "../src/domains/workout/domain/services/workout-effort.service";
@@ -220,6 +220,56 @@ test("hold and reps logs reject mixed payloads", () => {
   });
 });
 
+test("suggestions must keep the current routine grouping and exercises", () => {
+  const routine = {
+    groups: [
+      {
+        kind: "straight",
+        exercises: [
+          {
+            exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            name: "Squat",
+            plannedWarmupSets: 1,
+            plannedSets: 3,
+            plannedReps: 5,
+            plannedHoldSeconds: null,
+            plannedLoad: 135,
+            loadUnit: "lb",
+            effortKind: "reps",
+            untilFailure: false,
+          },
+        ],
+      },
+    ],
+  } as unknown as WorkoutRoutineRecord;
+  assert.throws(
+    () =>
+      suggestions.validateOutput(routine, {
+        groups: [
+          {
+            kind: "straight",
+            exercises: [
+              {
+                exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAW",
+                name: "Bench",
+                plannedWarmupSets: 1,
+                plannedSets: 3,
+                plannedReps: 5,
+                plannedHoldSeconds: null,
+                plannedLoad: 135,
+                loadUnit: "lb",
+                effortKind: "reps",
+                untilFailure: false,
+                rationale: "swap",
+              },
+            ],
+          },
+        ],
+      }),
+    WorkoutRuleViolationError,
+  );
+});
+
 test("suggestions cannot flip until-failure or invent a count", () => {
   const routine = {
     groups: [
@@ -343,7 +393,7 @@ test("workout entities own seat, rest, frequency, and effort constraints", () =>
   );
   assert.throws(
     () =>
-      WorkoutRoutineEntity.create({
+      WorkoutRoutineAggregate.create({
         seat: 1,
         revision: 0,
         routine: {
@@ -403,7 +453,7 @@ test("workout entities own seat, rest, frequency, and effort constraints", () =>
   );
   assert.throws(
     () =>
-      WorkoutSessionEntity.create({
+      WorkoutSessionAggregate.create({
         seat: 1,
         revision: 0,
         session: {
@@ -446,4 +496,64 @@ test("workout entities own seat, rest, frequency, and effort constraints", () =>
       }),
     WorkoutRuleViolationError,
   );
+});
+
+test("session aggregate logs and reclassifies sets", () => {
+  const session = WorkoutSessionAggregate.create({
+    seat: 1,
+    revision: 1,
+    session: {
+      id: sessionId,
+      routineId,
+      routineName: "Lower",
+      performedOn: "2026-12-29",
+      status: "in_progress",
+      startedAt: "2026-12-29T10:00:00",
+      finalizedAt: null,
+      suggestionId: null,
+      groups: [
+        {
+          id: groupId,
+          kind: "straight",
+          sortOrder: 0,
+          source: "routine",
+          exercises: [
+            {
+              id: exerciseId,
+              exerciseId,
+              name: "Squat",
+              sortOrder: 0,
+              plannedWarmupSets: 0,
+              plannedSets: 3,
+              plannedReps: 5,
+              plannedHoldSeconds: null,
+              plannedLoad: 135,
+              loadUnit: "lb",
+              restSeconds: null,
+              effortKind: "reps",
+              untilFailure: false,
+              source: "routine",
+            },
+          ],
+        },
+      ],
+      logs: [],
+    },
+  });
+  const logged = session.logSet({
+    id: logId,
+    groupId,
+    exerciseId,
+    setKind: "warmup",
+    reps: 5,
+    holdSeconds: null,
+    load: 95,
+    loadUnit: "lb",
+    note: "",
+    loggedAt: "2026-12-29T10:05:00",
+  });
+  assert.equal(logged.logs[0]?.setIndex, 0);
+  const working = logged.reclassifySet(logId, "working");
+  assert.equal(working.logs[0]?.setKind, "working");
+  assert.equal(working.logs[0]?.setIndex, 0);
 });

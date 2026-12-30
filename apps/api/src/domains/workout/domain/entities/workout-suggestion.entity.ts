@@ -80,6 +80,29 @@ export class WorkoutSuggestionEntity {
     });
   }
 
+  accept(sessionId: string): WorkoutSuggestionEntity {
+    const { seat: _, ...suggestion } = this.snapshot();
+    return WorkoutSuggestionEntity.create({
+      seat: this.seat,
+      suggestion: {
+        ...suggestion,
+        status: "accepted",
+        sessionId,
+      },
+    });
+  }
+
+  discard(): WorkoutSuggestionEntity {
+    const { seat: _, ...suggestion } = this.snapshot();
+    return WorkoutSuggestionEntity.create({
+      seat: this.seat,
+      suggestion: {
+        ...suggestion,
+        status: "discarded",
+      },
+    });
+  }
+
   snapshot(): WorkoutSuggestionRecord {
     return {
       id: this.id,

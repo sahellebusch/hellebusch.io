@@ -1,7 +1,7 @@
 import { createUlid } from "../../../../shared/ddd/ulid";
+import { WorkoutRoutineAggregate } from "../aggregates/workout-routine.aggregate";
 import { WorkoutExerciseEntity } from "../entities/workout-exercise.entity";
 import { WorkoutPreferencesEntity } from "../entities/workout-preferences.entity";
-import { WorkoutRoutineEntity } from "../entities/workout-routine.entity";
 import { WorkoutRuleViolationError } from "../errors/workout.error";
 import type {
   DomainEffortKind,
@@ -272,7 +272,7 @@ export class WorkoutConfigurationDomainService {
       daysPerWeek: input.daysPerWeek ?? match!.daysPerWeek,
       groups,
     };
-    WorkoutRoutineEntity.create({
+    WorkoutRoutineAggregate.create({
       seat,
       revision: match?.revision ?? 0,
       routine,

@@ -65,7 +65,7 @@ const routineSchema = z.strictObject({
   groups: z.array(routineGroupSchema).min(1).max(20),
 });
 
-export class WorkoutRoutineEntity {
+export class WorkoutRoutineAggregate {
   readonly id: string;
   readonly seat: number;
   readonly name: string;
@@ -96,7 +96,7 @@ export class WorkoutRoutineEntity {
     seat: number;
     revision: number;
     routine: unknown;
-  }): WorkoutRoutineEntity {
+  }): WorkoutRoutineAggregate {
     assertWorkoutSeat(props.seat);
     assertWorkoutRevision(props.revision);
     const parsed = routineSchema.safeParse(props.routine);
@@ -105,7 +105,7 @@ export class WorkoutRoutineEntity {
         parsed.error.issues[0]?.message ?? "Invalid routine.",
       );
     }
-    return new WorkoutRoutineEntity({
+    return new WorkoutRoutineAggregate({
       seat: props.seat,
       revision: props.revision,
       routine: parsed.data,

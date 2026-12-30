@@ -109,15 +109,21 @@ export class WorkoutSuggestionDomainService {
         "The suggestion did not include any exercises.",
       );
     }
-    const known = new Map(
-      routine.groups.flatMap((group) =>
-        group.exercises.map((exercise) => [exercise.exerciseId, exercise]),
-      ),
-    );
-    return output.groups.map((group) => {
+    if (output.groups.length !== routine.groups.length) {
+      throw new WorkoutRuleViolationError(
+        "Suggestions must keep the current routine grouping.",
+      );
+    }
+    return output.groups.map((group, groupIndex) => {
+      const plannedGroup = routine.groups[groupIndex];
       const kind = group.kind as DomainGroupKind;
       if (kind !== "straight" && kind !== "superset") {
         throw new WorkoutRuleViolationError("Invalid group kind.");
+      }
+      if (kind !== plannedGroup.kind) {
+        throw new WorkoutRuleViolationError(
+          "Suggestions must keep the current routine grouping.",
+        );
       }
       if (kind === "straight" && group.exercises.length !== 1) {
         throw new WorkoutRuleViolationError("A straight set has one exercise.");
@@ -127,13 +133,23 @@ export class WorkoutSuggestionDomainService {
           "A superset has two or more exercises.",
         );
       }
+      if (group.exercises.length !== plannedGroup.exercises.length) {
+        throw new WorkoutRuleViolationError(
+          "Suggestions must keep the current routine exercises.",
+        );
+      }
       return {
         kind,
-        exercises: group.exercises.map((exercise) => {
-          const planned = known.get(exercise.exerciseId);
-          if (!planned) {
+        exercises: group.exercises.map((exercise, exerciseIndex) => {
+          const planned = plannedGroup.exercises[exerciseIndex];
+          if (exercise.exerciseId !== planned.exerciseId) {
             throw new WorkoutRuleViolationError(
               "Suggestions can only change volume for exercises already on the routine.",
+            );
+          }
+          if (exercise.loadUnit !== planned.loadUnit) {
+            throw new WorkoutRuleViolationError(
+              "Suggestions must keep the current load unit.",
             );
           }
           const loadUnit = exercise.loadUnit as DomainLoadUnit;

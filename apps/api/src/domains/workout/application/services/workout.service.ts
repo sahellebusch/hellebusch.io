@@ -19,21 +19,28 @@ import {
   StagePreviewCommand,
   StagePreviewCommandHandler,
 } from "../../../previews/application/cqrs/commands/stage-preview.command";
+import { WorkoutRoutineAggregate } from "../../domain/aggregates/workout-routine.aggregate";
+import { WorkoutSessionAggregate } from "../../domain/aggregates/workout-session.aggregate";
 import { WorkoutActivityEntity } from "../../domain/entities/workout-activity.entity";
 import { WorkoutExerciseEntity } from "../../domain/entities/workout-exercise.entity";
 import { WorkoutHistoryEntity } from "../../domain/entities/workout-history.entity";
 import { WorkoutPersonalRecordEntity } from "../../domain/entities/workout-personal-record.entity";
 import { WorkoutPreferencesEntity } from "../../domain/entities/workout-preferences.entity";
-import { WorkoutRoutineEntity } from "../../domain/entities/workout-routine.entity";
-import { WorkoutSessionEntity } from "../../domain/entities/workout-session.entity";
-import { WorkoutSetLogEntity } from "../../domain/entities/workout-set-log.entity";
 import { WorkoutSuggestionEntity } from "../../domain/entities/workout-suggestion.entity";
 import {
   WorkoutNotFoundError,
   WorkoutSuggestionFailedError,
 } from "../../domain/errors/workout.error";
-import { WorkoutRepositoryPort } from "../../domain/ports/workout-repository.port";
+import { WorkoutActivityRepositoryPort } from "../../domain/ports/workout-activity-repository.port";
+import { WorkoutExerciseRepositoryPort } from "../../domain/ports/workout-exercise-repository.port";
+import { WorkoutHistoryRepositoryPort } from "../../domain/ports/workout-history-repository.port";
+import { WorkoutPersonalRecordRepositoryPort } from "../../domain/ports/workout-personal-record-repository.port";
+import { WorkoutPreferencesRepositoryPort } from "../../domain/ports/workout-preferences-repository.port";
+import { WorkoutRoutineRepositoryPort } from "../../domain/ports/workout-routine-repository.port";
+import { WorkoutSessionRepositoryPort } from "../../domain/ports/workout-session-repository.port";
 import { WorkoutSuggestionPort } from "../../domain/ports/workout-suggestion.port";
+import { WorkoutSuggestionRepositoryPort } from "../../domain/ports/workout-suggestion-repository.port";
+import { WorkoutUnitOfWorkPort } from "../../domain/ports/workout-unit-of-work.port";
 import { WorkoutCalendarDomainService } from "../../domain/services/workout-calendar.service";
 import { WorkoutEffortDomainService } from "../../domain/services/workout-effort.service";
 import {
@@ -46,13 +53,11 @@ import { WorkoutVolumeDomainService } from "../../domain/services/workout-volume
 import {
   nameKey,
   type DomainEffortKind,
+  type DomainHistoryKind,
   type DomainLoadUnit,
   type PlannedGroupInput,
-  type WorkoutHistoryPage,
-  type WorkoutPreferencesRecord,
   type WorkoutRoutineRecord,
   type WorkoutSessionRecord,
-  type WorkoutSuggestionRecord,
 } from "../../domain/types/workout.types";
 import {
   toExerciseContract,
@@ -73,8 +78,24 @@ export interface WorkoutSessionScope {
 @Injectable()
 export class WorkoutService {
   constructor(
-    @Inject(WorkoutRepositoryPort)
-    private readonly repository: WorkoutRepositoryPort,
+    @Inject(WorkoutPreferencesRepositoryPort)
+    private readonly preferencesRepo: WorkoutPreferencesRepositoryPort,
+    @Inject(WorkoutExerciseRepositoryPort)
+    private readonly exercises: WorkoutExerciseRepositoryPort,
+    @Inject(WorkoutRoutineRepositoryPort)
+    private readonly routines: WorkoutRoutineRepositoryPort,
+    @Inject(WorkoutSessionRepositoryPort)
+    private readonly sessions: WorkoutSessionRepositoryPort,
+    @Inject(WorkoutSuggestionRepositoryPort)
+    private readonly suggestionRepo: WorkoutSuggestionRepositoryPort,
+    @Inject(WorkoutActivityRepositoryPort)
+    private readonly activities: WorkoutActivityRepositoryPort,
+    @Inject(WorkoutPersonalRecordRepositoryPort)
+    private readonly records: WorkoutPersonalRecordRepositoryPort,
+    @Inject(WorkoutHistoryRepositoryPort)
+    private readonly historyRepo: WorkoutHistoryRepositoryPort,
+    @Inject(WorkoutUnitOfWorkPort)
+    private readonly unitOfWork: WorkoutUnitOfWorkPort,
     @Inject(WorkoutSuggestionPort)
     private readonly suggestions: WorkoutSuggestionPort,
     @Inject(GetMemberSettingsQueryHandler)
@@ -96,35 +117,31 @@ export class WorkoutService {
   ) {}
 
   async getPreferences(seat: number) {
-    return toPreferencesContract(await this.preferences(seat));
+    return toPreferencesContract((await this.preferences(seat)).snapshot());
   }
 
   async listExercises(seat: number, query?: string) {
-    const items = (await this.repository.findMany({
-      where: { collection: "exercise", seat, query },
-    })) as WorkoutExerciseEntity[];
+    const items = await this.exercises.findMany({
+      where: { seat, query },
+    });
     return { items: items.map((item) => toExerciseContract(item.snapshot())) };
   }
 
   async listRoutines(seat: number) {
-    const items = (await this.repository.findMany({
-      where: { collection: "routine", seat },
-    })) as WorkoutRoutineEntity[];
+    const items = await this.routines.findMany({ where: { seat } });
     return { items: items.map((item) => toRoutineContract(item.snapshot())) };
   }
 
   async getToday(seat: number) {
     const { today } = await this.clock(seat);
-    const routines = (
-      (await this.repository.findMany({
-        where: { collection: "routine", seat },
-      })) as WorkoutRoutineEntity[]
-    ).map((routine) => routine.snapshot());
+    const routines = (await this.routines.findMany({ where: { seat } })).map(
+      (routine) => routine.snapshot(),
+    );
     const weekStart = this.calendar.weekStart(today);
     const weekSessions = (
-      (await this.repository.findMany({
-        where: { collection: "session", seat, from: weekStart, to: today },
-      })) as WorkoutSessionEntity[]
+      await this.sessions.findMany({
+        where: { seat, from: weekStart, to: today },
+      })
     ).map((session) => session.snapshot());
     const sessions = weekSessions.filter(
       (session) => session.performedOn === today,
@@ -143,14 +160,13 @@ export class WorkoutService {
   }
 
   async listHistory(seat: number, input: { cursor?: string; limit?: number }) {
-    const page = (await this.repository.findMany({
+    const page = await this.historyRepo.findMany({
       where: {
-        collection: "history",
         seat,
         cursor: input.cursor,
         limit: input.limit ?? 50,
       },
-    })) as WorkoutHistoryPage;
+    });
     return {
       items: page.items.map(toHistoryContract),
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
@@ -208,9 +224,7 @@ export class WorkoutService {
     input: Input<"saveExercise">,
   ): Promise<Preview> {
     const exercises = (
-      (await this.repository.findMany({
-        where: { collection: "exercise", seat: scope.seat },
-      })) as WorkoutExerciseEntity[]
+      await this.exercises.findMany({ where: { seat: scope.seat } })
     ).map((exercise) => exercise.snapshot());
     return this.stage(
       scope,
@@ -223,16 +237,12 @@ export class WorkoutService {
     input: Input<"saveRoutine">,
   ): Promise<Preview> {
     const [exercises, routines] = await Promise.all([
-      (
-        this.repository.findMany({
-          where: { collection: "exercise", seat: scope.seat },
-        }) as Promise<WorkoutExerciseEntity[]>
-      ).then((rows) => rows.map((row) => row.snapshot())),
-      (
-        this.repository.findMany({
-          where: { collection: "routine", seat: scope.seat },
-        }) as Promise<WorkoutRoutineEntity[]>
-      ).then((rows) => rows.map((row) => row.snapshot())),
+      this.exercises
+        .findMany({ where: { seat: scope.seat } })
+        .then((rows) => rows.map((row) => row.snapshot())),
+      this.routines
+        .findMany({ where: { seat: scope.seat } })
+        .then((rows) => rows.map((row) => row.snapshot())),
     ]);
     return this.stage(
       scope,
@@ -250,7 +260,7 @@ export class WorkoutService {
     return this.stage(
       scope,
       this.configuration.previewPreferences(
-        await this.preferences(scope.seat),
+        (await this.preferences(scope.seat)).snapshot(),
         input.defaultRestSeconds,
       ),
     );
@@ -291,25 +301,25 @@ export class WorkoutService {
           revision: expectedRevision,
           exercise: payload.exercise,
         });
-        await this.repository.save({
-          kind: "exercise",
-          entity,
-          isNew: payload.isNew,
-          expectedRevision,
-          history: this.history(
-            seat,
-            "exercise",
-            stamp,
-            payload.historySummary,
-            {
-              exerciseId: entity.id,
-            },
-          ),
+        await this.unitOfWork.run(async (repos) => {
+          await repos.exercises.save(
+            entity,
+            payload.isNew ? 0 : expectedRevision,
+          );
+          await repos.history.save(
+            this.historyEntity(
+              seat,
+              "exercise",
+              stamp,
+              payload.historySummary,
+              { exerciseId: entity.id },
+            ),
+          );
         });
         return;
       }
       case "saveRoutine": {
-        const entity = WorkoutRoutineEntity.create({
+        const entity = WorkoutRoutineAggregate.create({
           seat,
           revision: expectedRevision,
           routine: {
@@ -319,27 +329,26 @@ export class WorkoutService {
             groups: payload.groups,
           },
         });
-        await this.repository.save({
-          kind: "routine",
-          entity,
-          isNew: payload.isNew,
-          expectedRevision,
-          newExercises: payload.newExercises.map((exercise) =>
-            WorkoutExerciseEntity.create({
-              seat,
-              revision: 0,
-              exercise,
-            }),
-          ),
-          history: this.history(
-            seat,
-            "routine",
-            stamp,
-            payload.historySummary,
-            {
+        await this.unitOfWork.run(async (repos) => {
+          for (const exercise of payload.newExercises) {
+            await repos.exercises.save(
+              WorkoutExerciseEntity.create({
+                seat,
+                revision: 0,
+                exercise,
+              }),
+              0,
+            );
+          }
+          await repos.routines.save(
+            entity,
+            payload.isNew ? 0 : expectedRevision,
+          );
+          await repos.history.save(
+            this.historyEntity(seat, "routine", stamp, payload.historySummary, {
               routineId: entity.id,
-            },
-          ),
+            }),
+          );
         });
         return;
       }
@@ -349,20 +358,17 @@ export class WorkoutService {
           revision: expectedRevision,
           defaultRestSeconds: payload.defaultRestSeconds,
         });
-        await this.repository.save({
-          kind: "preferences",
-          record: preferences.snapshot(),
-          expectedRevision,
-        });
-        await this.repository.save({
-          kind: "history",
-          record: this.history(
-            seat,
-            "routine",
-            stamp,
-            payload.historySummary,
-            {},
-          ),
+        await this.unitOfWork.run(async (repos) => {
+          await repos.preferences.save(preferences, expectedRevision);
+          await repos.history.save(
+            this.historyEntity(
+              seat,
+              "routine",
+              stamp,
+              payload.historySummary,
+              {},
+            ),
+          );
         });
       }
     }
@@ -377,9 +383,9 @@ export class WorkoutService {
     }
     const routine = await this.resolveRoutine(seat, input);
     const sessions = (
-      (await this.repository.findMany({
-        where: { collection: "session", seat, routineId: routine.id },
-      })) as WorkoutSessionEntity[]
+      await this.sessions.findMany({
+        where: { seat, routineId: routine.id },
+      })
     ).map((session) => session.snapshot());
     const history = this.suggestionRules.assembleHistory(sessions);
     const current = this.suggestionRules.currentPlan(routine);
@@ -399,7 +405,7 @@ export class WorkoutService {
       );
     }
     const { stamp } = await this.clock(seat);
-    const record = WorkoutSuggestionEntity.create({
+    const entity = WorkoutSuggestionEntity.create({
       seat,
       suggestion: {
         id: createUlid(),
@@ -411,20 +417,21 @@ export class WorkoutService {
         createdAt: stamp,
         expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
       },
-    }).snapshot();
-    await this.repository.save({
-      kind: "suggestion",
-      record,
-      history: this.history(
-        seat,
-        "suggestion",
-        stamp,
-        `Suggested volume for ${routine.name}`,
-        { routineId: routine.id },
-      ),
+    });
+    await this.unitOfWork.run(async (repos) => {
+      await repos.suggestions.save(entity);
+      await repos.history.save(
+        this.historyEntity(
+          seat,
+          "suggestion",
+          stamp,
+          `Suggested volume for ${routine.name}`,
+          { routineId: routine.id },
+        ),
+      );
     });
     return toSuggestionContract(
-      record,
+      entity.snapshot(),
       routine,
       current.map((group) => ({
         kind: group.kind,
@@ -454,9 +461,9 @@ export class WorkoutService {
   async startSession(seat: number, routineId: string): Promise<WorkoutSession> {
     const routine = await this.requireRoutine(seat, routineId);
     const sessions = (
-      (await this.repository.findMany({
-        where: { collection: "session", seat, routineId: routine.id },
-      })) as WorkoutSessionEntity[]
+      await this.sessions.findMany({
+        where: { seat, routineId: routine.id },
+      })
     ).map((session) => session.snapshot());
     this.suggestionRules.assertReadyToStart(sessions);
     return this.openSession(seat, routine, {
@@ -484,8 +491,11 @@ export class WorkoutService {
     seat: number,
     input: ContractInput<"acceptSuggestion">,
   ): Promise<WorkoutSession> {
-    const suggestion = await this.requireSuggestion(seat, input.id);
-    this.suggestionRules.assertAcceptable(suggestion, new Date().toISOString());
+    const suggestion = await this.requireSuggestionEntity(seat, input.id);
+    this.suggestionRules.assertAcceptable(
+      suggestion.snapshot(),
+      new Date().toISOString(),
+    );
     const routine = await this.requireRoutine(seat, suggestion.routineId);
     const groups = this.suggestionRules.validateOutput(routine, {
       groups: (input.groups ?? suggestion.suggestedExercises).map((group) => ({
@@ -496,30 +506,23 @@ export class WorkoutService {
         })),
       })),
     });
-    const started = await this.openSession(seat, routine, {
-      suggestionId: suggestion.id,
-      source: "suggestion",
-      groups,
-    });
-    await this.repository.save({
-      kind: "suggestionStatus",
+    const started = await this.openSession(
       seat,
-      id: suggestion.id,
-      status: "accepted",
-      sessionId: started.id,
-    });
+      routine,
+      {
+        suggestionId: suggestion.id,
+        source: "suggestion",
+        groups,
+      },
+      suggestion,
+    );
     return started;
   }
 
   async discardSuggestion(seat: number, id: string) {
-    const suggestion = await this.requireSuggestion(seat, id);
-    if (this.suggestionRules.shouldDiscard(suggestion)) {
-      await this.repository.save({
-        kind: "suggestionStatus",
-        seat,
-        id,
-        status: "discarded",
-      });
+    const suggestion = await this.requireSuggestionEntity(seat, id);
+    if (this.suggestionRules.shouldDiscard(suggestion.snapshot())) {
+      await this.suggestionRepo.save(suggestion.discard());
     }
     return {};
   }
@@ -536,93 +539,53 @@ export class WorkoutService {
   ): Promise<WorkoutSession> {
     const session = await this.requireSession(seat, input.id);
     this.mutableSession(seat, session);
-    const exercises = (
-      (await this.repository.findMany({
-        where: { collection: "exercise", seat },
-      })) as WorkoutExerciseEntity[]
-    ).map((exercise) => exercise.snapshot());
+    const exercises = (await this.exercises.findMany({ where: { seat } })).map(
+      (exercise) => exercise.snapshot(),
+    );
     const { groups, newExercises } = this.configuration.planSessionUpdate(
       seat,
       exercises,
       input.groups as PlannedGroupInput[],
     );
-    const entity = WorkoutSessionEntity.create({
+    const entity = WorkoutSessionAggregate.create({
       seat,
       revision: session.revision,
       session: this.sessionProps(session),
     }).withGroups(groups);
-    await this.repository.save({
-      kind: "session",
-      entity,
-      isNew: false,
-      expectedRevision: session.revision,
-      newExercises,
+    await this.unitOfWork.run(async (repos) => {
+      for (const exercise of newExercises) {
+        await repos.exercises.save(exercise, 0);
+      }
+      await repos.sessions.save(entity, session.revision);
     });
     return this.getSession(seat, session.id);
   }
 
   async logSet(seat: number, input: ContractInput<"logSet">) {
-    const session = await this.requireSession(seat, input.sessionId);
-    this.mutableSession(seat, session);
-    const current = WorkoutSessionEntity.create({
-      seat,
-      revision: session.revision,
-      session: this.sessionProps(session),
-    });
-    const planned = current.plannedExercise(input.groupId, input.exerciseId);
+    const session = await this.requireSessionAggregate(seat, input.sessionId);
+    const planned = session.plannedExercise(input.groupId, input.exerciseId);
     const logged = this.effort.assertLog(planned.effortKind, input);
     const { stamp } = await this.clock(seat);
-    const setIndex = current.nextSetIndex(input.exerciseId, input.setKind);
-    const record = WorkoutSetLogEntity.create({
-      seat,
-      log: {
-        id: createUlid(),
-        sessionId: session.id,
-        groupId: input.groupId,
-        exerciseId: input.exerciseId,
-        setIndex,
-        setKind: input.setKind,
-        reps: logged.reps,
-        holdSeconds: logged.holdSeconds,
-        load: input.load,
-        loadUnit: input.loadUnit,
-        note: input.note ?? "",
-        loggedAt: stamp,
-        correctsLogId: null,
-        voidedAt: null,
-      },
-    }).snapshot();
-    WorkoutSessionEntity.create({
-      seat,
-      revision: session.revision,
-      session: {
-        ...this.sessionProps(session),
-        logs: [
-          ...this.sessionProps(session).logs,
-          {
-            id: record.id,
-            groupId: record.groupId,
-            exerciseId: record.exerciseId,
-            setIndex: record.setIndex,
-            setKind: record.setKind,
-            reps: record.reps,
-            holdSeconds: record.holdSeconds,
-            load: record.load,
-            loadUnit: record.loadUnit,
-            note: record.note,
-            loggedAt: record.loggedAt,
-            voidedAt: record.voidedAt,
-          },
-        ],
-      },
+    const next = session.logSet({
+      id: createUlid(),
+      groupId: input.groupId,
+      exerciseId: input.exerciseId,
+      setKind: input.setKind,
+      reps: logged.reps,
+      holdSeconds: logged.holdSeconds,
+      load: input.load,
+      loadUnit: input.loadUnit,
+      note: input.note ?? "",
+      loggedAt: stamp,
     });
-    await this.repository.save({
-      kind: "setLog",
-      record,
-      history: this.history(seat, "set", stamp, `Logged ${input.setKind} set`, {
-        sessionId: session.id,
-        exerciseId: input.exerciseId,
-      }),
+    await this.unitOfWork.run(async (repos) => {
+      await repos.sessions.save(next, session.revision);
+      await repos.history.save(
+        this.historyEntity(seat, "set", stamp, `Logged ${input.setKind} set`, {
+          sessionId: session.id,
+          exerciseId: input.exerciseId,
+        }),
+      );
     });
     const records =
       input.setKind === "working"
@@ -637,66 +600,53 @@ export class WorkoutService {
   }
 
   async reclassifySet(seat: number, input: ContractInput<"reclassifySet">) {
-    const log = (await this.repository.findOne({
-      where: { setLog: { collection: "setLog", seat, id: input.logId } },
-    })) as { sessionId: string; exerciseId: string } | null;
-    if (!log) throw new WorkoutNotFoundError();
-    const session = await this.requireSession(seat, log.sessionId);
-    this.mutableSession(seat, session);
+    const sessions = await this.sessions.findMany({ where: { seat } });
+    const session = sessions.find((row) =>
+      row.logs.some((log) => log.id === input.logId && log.voidedAt === null),
+    );
+    if (!session) throw new WorkoutNotFoundError();
+    const next = session.reclassifySet(input.logId, input.setKind);
     const { stamp } = await this.clock(seat);
-    await this.repository.save({
-      kind: "reclassifySet",
-      seat,
-      id: input.logId,
-      setKind: input.setKind,
-      history: this.history(seat, "corrected", stamp, "Reclassified a set", {
-        sessionId: session.id,
-      }),
+    await this.unitOfWork.run(async (repos) => {
+      await repos.sessions.save(next, session.revision);
+      await repos.history.save(
+        this.historyEntity(seat, "corrected", stamp, "Reclassified a set", {
+          sessionId: session.id,
+        }),
+      );
     });
+    const exerciseId = session.logs.find(
+      (log) => log.id === input.logId,
+    )?.exerciseId;
     const records =
-      input.setKind === "working"
-        ? await this.checkExerciseRecord(
-            seat,
-            session.id,
-            log.exerciseId,
-            stamp,
-          )
+      input.setKind === "working" && exerciseId
+        ? await this.checkExerciseRecord(seat, session.id, exerciseId, stamp)
         : [];
     return { session: await this.getSession(seat, session.id), records };
   }
 
   async finalizeSession(scope: WorkoutSessionScope, id: string) {
     const seat = scope.seat;
-    const session = await this.requireSession(seat, id);
-    this.mutableSession(seat, session);
+    const session = await this.requireSessionAggregate(seat, id);
     const { stamp } = await this.clock(seat);
-    const entity = WorkoutSessionEntity.create({
-      seat,
-      revision: session.revision,
-      session: {
-        ...this.sessionProps(session),
-        status: "done",
-        finalizedAt: stamp,
-      },
-    });
-    await this.repository.save({
-      kind: "session",
-      entity,
-      isNew: false,
-      expectedRevision: session.revision,
-      history: this.history(
-        seat,
-        "session",
-        stamp,
-        `Finished ${session.routineName}`,
-        {
-          sessionId: session.id,
-          routineId: session.routineId,
-        },
-      ),
+    const entity = session.finalize(stamp);
+    await this.unitOfWork.run(async (repos) => {
+      await repos.sessions.save(entity, session.revision);
+      await repos.history.save(
+        this.historyEntity(
+          seat,
+          "session",
+          stamp,
+          `Finished ${session.routineName}`,
+          {
+            sessionId: session.id,
+            routineId: session.routineId,
+          },
+        ),
+      );
     });
     const records = await this.checkSessionRecord(seat, session.id, stamp);
-    const preview = await this.learnRoutineLoads(scope, session);
+    const preview = await this.learnRoutineLoads(scope, session.snapshot());
     return {
       recap: await this.getSessionRecap(seat, id),
       records,
@@ -706,15 +656,17 @@ export class WorkoutService {
 
   async getSessionRecap(seat: number, id: string): Promise<SessionRecap> {
     const session = await this.requireSession(seat, id);
-    WorkoutSessionEntity.create({
+    WorkoutSessionAggregate.create({
       seat,
       revision: session.revision,
       session: this.sessionProps(session),
     }).assertFinalized();
     const prefs = await this.preferences(seat);
-    const records = (await this.repository.findMany({
-      where: { collection: "record", seat, sessionId: id },
-    })) as import("../../domain/types/workout.types").WorkoutPersonalRecord[];
+    const records = (
+      await this.records.findMany({
+        where: { seat, sessionId: id },
+      })
+    ).map((row) => row.snapshot());
     const summary = this.recap.sessionRecap(session, records);
     return {
       session: toSessionContract(session, prefs.defaultRestSeconds),
@@ -740,41 +692,25 @@ export class WorkoutService {
     const priorEnd = this.calendar.addDays(start, -1);
     const [sessions, activities, records, priorSessions, priorActivities] =
       await Promise.all([
-        (
-          this.repository.findMany({
-            where: { collection: "session", seat, from: start, to: end },
-          }) as Promise<WorkoutSessionEntity[]>
-        ).then((rows) => rows.map((row) => row.snapshot())),
-        this.repository.findMany({
-          where: { collection: "activity", seat, from: start, to: end },
-        }) as Promise<
-          import("../../domain/types/workout.types").WorkoutActivityRecord[]
-        >,
-        this.repository.findMany({
-          where: { collection: "record", seat },
-        }) as Promise<
-          import("../../domain/types/workout.types").WorkoutPersonalRecord[]
-        >,
-        (
-          this.repository.findMany({
-            where: {
-              collection: "session",
-              seat,
-              from: priorStart,
-              to: priorEnd,
-            },
-          }) as Promise<WorkoutSessionEntity[]>
-        ).then((rows) => rows.map((row) => row.snapshot())),
-        this.repository.findMany({
-          where: {
-            collection: "activity",
-            seat,
-            from: priorStart,
-            to: priorEnd,
-          },
-        }) as Promise<
-          import("../../domain/types/workout.types").WorkoutActivityRecord[]
-        >,
+        this.sessions
+          .findMany({ where: { seat, from: start, to: end } })
+          .then((rows) => rows.map((row) => row.snapshot())),
+        this.activities
+          .findMany({ where: { seat, from: start, to: end } })
+          .then((rows) => rows.map((row) => row.snapshot())),
+        this.records
+          .findMany({ where: { seat } })
+          .then((rows) => rows.map((row) => row.snapshot())),
+        this.sessions
+          .findMany({
+            where: { seat, from: priorStart, to: priorEnd },
+          })
+          .then((rows) => rows.map((row) => row.snapshot())),
+        this.activities
+          .findMany({
+            where: { seat, from: priorStart, to: priorEnd },
+          })
+          .then((rows) => rows.map((row) => row.snapshot())),
       ]);
     const weekly = this.recap.weekly({
       weekStart: start,
@@ -792,15 +728,13 @@ export class WorkoutService {
   }
 
   async listActivityNames(seat: number) {
-    const names = (await this.repository.findMany({
-      where: { collection: "activityName", seat },
-    })) as string[];
-    return { names };
+    const rows = await this.activities.findMany({ where: { seat } });
+    return { names: [...new Set(rows.map((row) => row.name))] };
   }
 
   async logActivity(seat: number, input: ContractInput<"logActivity">) {
     const { today, stamp } = await this.clock(seat);
-    const record = WorkoutActivityEntity.create({
+    const entity = WorkoutActivityEntity.create({
       seat,
       activity: {
         id: createUlid(),
@@ -811,18 +745,19 @@ export class WorkoutService {
         note: input.note ?? null,
         createdAt: stamp,
       },
-    }).snapshot();
-    await this.repository.save({
-      kind: "activity",
-      record,
-      history: this.history(seat, "activity", stamp, `Logged ${record.name}`, {
-        activityId: record.id,
-      }),
+    });
+    await this.unitOfWork.run(async (repos) => {
+      await repos.activities.save(entity);
+      await repos.history.save(
+        this.historyEntity(seat, "activity", stamp, `Logged ${entity.name}`, {
+          activityId: entity.id,
+        }),
+      );
     });
     return {
-      id: record.id,
-      name: record.name,
-      performedOn: record.performedOn,
+      id: entity.id,
+      name: entity.name,
+      performedOn: entity.performedOn,
     };
   }
 
@@ -833,9 +768,9 @@ export class WorkoutService {
     stamp: string,
   ): Promise<PersonalRecord[]> {
     const session = await this.requireSession(seat, sessionId);
-    const existing = (await this.repository.findMany({
-      where: { collection: "record", seat },
-    })) as import("../../domain/types/workout.types").WorkoutPersonalRecord[];
+    const existing = (await this.records.findMany({ where: { seat } })).map(
+      (row) => row.snapshot(),
+    );
     const exerciseVolume = this.volume.exerciseVolume(session.logs, exerciseId);
     const result = this.volume.newlyBrokenRecords({
       seat,
@@ -858,16 +793,17 @@ export class WorkoutService {
           achievedAt: record.achievedAt,
         },
       });
-      await this.repository.save({
-        kind: "record",
-        record: entity.snapshot(),
-        history: this.history(
-          seat,
-          "record",
-          stamp,
-          `New ${record.kind} record`,
-          { sessionId, exerciseId: record.exerciseId },
-        ),
+      await this.unitOfWork.run(async (repos) => {
+        await repos.records.save(entity);
+        await repos.history.save(
+          this.historyEntity(
+            seat,
+            "record",
+            stamp,
+            `New ${record.kind} record`,
+            { sessionId, exerciseId: record.exerciseId },
+          ),
+        );
       });
     }
     const name =
@@ -889,9 +825,9 @@ export class WorkoutService {
     stamp: string,
   ): Promise<PersonalRecord[]> {
     const session = await this.requireSession(seat, sessionId);
-    const existing = (await this.repository.findMany({
-      where: { collection: "record", seat },
-    })) as import("../../domain/types/workout.types").WorkoutPersonalRecord[];
+    const existing = (await this.records.findMany({ where: { seat } })).map(
+      (row) => row.snapshot(),
+    );
     const result = this.volume.newlyBrokenRecords({
       seat,
       sessionId,
@@ -917,18 +853,19 @@ export class WorkoutService {
           achievedAt: record.achievedAt,
         },
       });
-      await this.repository.save({
-        kind: "record",
-        record: entity.snapshot(),
-        history: this.history(
-          seat,
-          "record",
-          stamp,
-          "New session volume record",
-          {
-            sessionId,
-          },
-        ),
+      await this.unitOfWork.run(async (repos) => {
+        await repos.records.save(entity);
+        await repos.history.save(
+          this.historyEntity(
+            seat,
+            "record",
+            stamp,
+            "New session volume record",
+            {
+              sessionId,
+            },
+          ),
+        );
       });
     }
     return result.celebrations
@@ -966,10 +903,8 @@ export class WorkoutService {
     );
   }
 
-  private async preferences(seat: number) {
-    return (await this.repository.findOne({
-      where: { preferences: { collection: "preferences", seat } },
-    })) as WorkoutPreferencesRecord;
+  private preferences(seat: number) {
+    return this.preferencesRepo.findOne({ where: { seat } });
   }
 
   private async openSession(
@@ -994,19 +929,16 @@ export class WorkoutService {
         }[];
       }[];
     },
+    suggestion?: WorkoutSuggestionEntity,
   ): Promise<WorkoutSession> {
     const { today, stamp } = await this.clock(seat);
     const active = (
-      (await this.repository.findMany({
-        where: {
-          collection: "session",
-          seat,
-          status: "in_progress",
-        },
-      })) as WorkoutSessionEntity[]
+      await this.sessions.findMany({
+        where: { seat, status: "in_progress" },
+      })
     ).map((session) => session.snapshot());
     this.configuration.assertNoActiveSession(active);
-    const entity = WorkoutSessionEntity.create({
+    const entity = WorkoutSessionAggregate.create({
       seat,
       revision: 0,
       session: {
@@ -1048,15 +980,17 @@ export class WorkoutService {
         logs: [],
       },
     });
-    await this.repository.save({
-      kind: "session",
-      entity,
-      isNew: true,
-      expectedRevision: 0,
-      history: this.history(seat, "session", stamp, `Started ${routine.name}`, {
-        routineId: routine.id,
-        sessionId: entity.id,
-      }),
+    await this.unitOfWork.run(async (repos) => {
+      await repos.sessions.save(entity, 0);
+      if (suggestion) {
+        await repos.suggestions.save(suggestion.accept(entity.id));
+      }
+      await repos.history.save(
+        this.historyEntity(seat, "session", stamp, `Started ${routine.name}`, {
+          routineId: routine.id,
+          sessionId: entity.id,
+        }),
+      );
     });
     return this.getSession(seat, entity.id);
   }
@@ -1072,7 +1006,7 @@ export class WorkoutService {
       session,
     );
     if (!changed) return;
-    WorkoutRoutineEntity.create({
+    WorkoutRoutineAggregate.create({
       seat,
       revision: routine.revision,
       routine: {
@@ -1107,25 +1041,29 @@ export class WorkoutService {
   }
 
   private async requireRoutine(seat: number, id: string) {
-    const routine = (await this.repository.findOne({
-      where: { routine: { collection: "routine", seat, id } },
-    })) as WorkoutRoutineEntity | null;
+    const routine = await this.routines.findOne({ where: { seat, id } });
     if (!routine) throw new WorkoutNotFoundError("That routine was not found.");
     return routine.snapshot();
   }
 
   private async requireSession(seat: number, id: string) {
-    const session = (await this.repository.findOne({
-      where: { session: { collection: "session", seat, id } },
-    })) as WorkoutSessionEntity | null;
+    return (await this.requireSessionAggregate(seat, id)).snapshot();
+  }
+
+  private async requireSessionAggregate(seat: number, id: string) {
+    const session = await this.sessions.findOne({ where: { seat, id } });
     if (!session) throw new WorkoutNotFoundError("That session was not found.");
-    return session.snapshot();
+    return session;
   }
 
   private async requireSuggestion(seat: number, id: string) {
-    const suggestion = (await this.repository.findOne({
-      where: { suggestion: { collection: "suggestion", seat, id } },
-    })) as WorkoutSuggestionRecord | null;
+    return (await this.requireSuggestionEntity(seat, id)).snapshot();
+  }
+
+  private async requireSuggestionEntity(seat: number, id: string) {
+    const suggestion = await this.suggestionRepo.findOne({
+      where: { seat, id },
+    });
     if (!suggestion) {
       throw new WorkoutNotFoundError("That suggestion was not found.");
     }
@@ -1139,15 +1077,9 @@ export class WorkoutService {
     this.suggestionRules.requireRoutineChoice(input);
     if (input.routineId) return this.requireRoutine(seat, input.routineId);
     if (input.name) {
-      const routine = (await this.repository.findOne({
-        where: {
-          routineName: {
-            collection: "routine",
-            seat,
-            nameKey: nameKey(input.name),
-          },
-        },
-      })) as WorkoutRoutineEntity | null;
+      const routine = await this.routines.findOne({
+        where: { seat, nameKey: nameKey(input.name) },
+      });
       if (routine) return routine.snapshot();
     }
     throw new WorkoutNotFoundError("That routine was not found.");
@@ -1213,16 +1145,16 @@ export class WorkoutService {
   }
 
   private mutableSession(seat: number, session: WorkoutSessionRecord) {
-    WorkoutSessionEntity.create({
+    WorkoutSessionAggregate.create({
       seat,
       revision: session.revision,
       session: this.sessionProps(session),
     }).assertMutable();
   }
 
-  private history(
+  private historyEntity(
     seat: number,
-    kind: import("../../domain/types/workout.types").DomainHistoryKind,
+    kind: DomainHistoryKind,
     at: string,
     summary: string,
     ids: {
@@ -1244,6 +1176,6 @@ export class WorkoutService {
         sessionId: ids.sessionId ?? null,
         activityId: ids.activityId ?? null,
       },
-    }).snapshot();
+    });
   }
 }
