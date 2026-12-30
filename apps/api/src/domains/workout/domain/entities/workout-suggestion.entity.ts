@@ -56,7 +56,7 @@ export class WorkoutSuggestionEntity {
     this.seat = props.seat;
     this.routineId = props.routineId;
     this.sessionId = props.sessionId;
-    this.historySummary = props.historySummary;
+    this.historySummary = structuredClone(props.historySummary);
     this.suggestedExercises = structuredClone(props.suggestedExercises);
     this.status = props.status;
     this.createdAt = props.createdAt;
@@ -86,7 +86,7 @@ export class WorkoutSuggestionEntity {
       seat: this.seat,
       routineId: this.routineId,
       sessionId: this.sessionId,
-      historySummary: this.historySummary,
+      historySummary: structuredClone(this.historySummary),
       suggestedExercises: structuredClone(this.suggestedExercises),
       status: this.status,
       createdAt: this.createdAt,

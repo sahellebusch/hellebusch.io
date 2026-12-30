@@ -170,6 +170,45 @@ export class WorkoutSessionEntity {
     }
   }
 
+  nextSetIndex(exerciseId: string, setKind: "warmup" | "working"): number {
+    return this.logs.filter(
+      (log) =>
+        log.exerciseId === exerciseId &&
+        log.setKind === setKind &&
+        log.voidedAt === null,
+    ).length;
+  }
+
+  withGroups(
+    groups: z.infer<typeof sessionSchema>["groups"],
+  ): WorkoutSessionEntity {
+    const logs = this.logs.map((log) => {
+      const nextGroup =
+        groups.find((group) =>
+          group.exercises.some(
+            (exercise) => exercise.exerciseId === log.exerciseId,
+          ),
+        ) ?? groups[0];
+      return nextGroup ? { ...log, groupId: nextGroup.id } : log;
+    });
+    return WorkoutSessionEntity.create({
+      seat: this.seat,
+      revision: this.revision,
+      session: {
+        id: this.id,
+        routineId: this.routineId,
+        routineName: this.routineName,
+        performedOn: this.performedOn,
+        status: this.status,
+        startedAt: this.startedAt,
+        finalizedAt: this.finalizedAt,
+        suggestionId: this.suggestionId,
+        groups,
+        logs,
+      },
+    });
+  }
+
   plannedExercise(groupId: string, exerciseId: string) {
     const planned = this.groups
       .find((group) => group.id === groupId)

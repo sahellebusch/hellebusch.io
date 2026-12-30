@@ -278,7 +278,16 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
   async save(command: WorkoutSaveCommand): Promise<void> {
     switch (command.kind) {
       case "preferences":
-        await this.savePreferences(command.record, command.expectedRevision);
+        await this.savePreferences(
+          this.toRecord(
+            WorkoutPreferencesEntity.create({
+              seat: command.record.seat,
+              revision: command.record.revision,
+              defaultRestSeconds: command.record.defaultRestSeconds,
+            }),
+          ),
+          command.expectedRevision,
+        );
         return;
       case "exercise":
         await this.saveExercise(command);
@@ -288,24 +297,27 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
         return;
       case "suggestion":
         await this.database.db.transaction(async (tx) => {
-          await tx.insert(workoutProgressionSuggestions).values({
-            id: command.record.id,
-            seat: command.record.seat,
-            routineId: command.record.routineId,
-            sessionId: command.record.sessionId,
-            historySummary: command.record.historySummary,
-            suggestedExercises: command.record.suggestedExercises.map(
-              (group) => ({
-                kind: group.kind,
-                exercises: group.exercises.map((exercise) => ({ ...exercise })),
+          await tx.insert(workoutProgressionSuggestions).values(
+            this.toRecord(
+              WorkoutSuggestionEntity.create({
+                seat: command.record.seat,
+                suggestion: {
+                  id: command.record.id,
+                  routineId: command.record.routineId,
+                  sessionId: command.record.sessionId,
+                  historySummary: command.record.historySummary,
+                  suggestedExercises: command.record.suggestedExercises,
+                  status: command.record.status,
+                  createdAt: command.record.createdAt,
+                  expiresAt: command.record.expiresAt,
+                },
               }),
             ),
-            status: command.record.status,
-            createdAt: command.record.createdAt,
-            expiresAt: command.record.expiresAt,
-          });
+          );
           if (command.history) {
-            await tx.insert(workoutHistory).values(command.history);
+            await tx
+              .insert(workoutHistory)
+              .values(this.toRecord(this.historyEntity(command.history)));
           }
         });
         return;
@@ -314,8 +326,32 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
         return;
       case "setLog":
         await this.database.db.transaction(async (tx) => {
-          await tx.insert(workoutSetLogs).values(command.record);
-          await tx.insert(workoutHistory).values(command.history);
+          await tx.insert(workoutSetLogs).values(
+            this.toRecord(
+              WorkoutSetLogEntity.create({
+                seat: command.record.seat,
+                log: {
+                  id: command.record.id,
+                  sessionId: command.record.sessionId,
+                  groupId: command.record.groupId,
+                  exerciseId: command.record.exerciseId,
+                  setIndex: command.record.setIndex,
+                  setKind: command.record.setKind,
+                  reps: command.record.reps,
+                  holdSeconds: command.record.holdSeconds,
+                  load: command.record.load,
+                  loadUnit: command.record.loadUnit,
+                  note: command.record.note,
+                  loggedAt: command.record.loggedAt,
+                  correctsLogId: command.record.correctsLogId,
+                  voidedAt: command.record.voidedAt,
+                },
+              }),
+            ),
+          );
+          await tx
+            .insert(workoutHistory)
+            .values(this.toRecord(this.historyEntity(command.history)));
         });
         return;
       case "reclassifySet":
@@ -332,7 +368,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
             )
             .returning({ id: workoutSetLogs.id });
           if (updated.length !== 1) throw new WorkoutNotFoundError();
-          await tx.insert(workoutHistory).values(command.history);
+          await tx
+            .insert(workoutHistory)
+            .values(this.toRecord(this.historyEntity(command.history)));
         });
         return;
       case "suggestionStatus":
@@ -353,24 +391,51 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
         return;
       case "activity":
         await this.database.db.transaction(async (tx) => {
-          await tx.insert(workoutActivityLogs).values(command.record);
-          await tx.insert(workoutHistory).values(command.history);
+          await tx.insert(workoutActivityLogs).values(
+            this.toRecord(
+              WorkoutActivityEntity.create({
+                seat: command.record.seat,
+                activity: {
+                  id: command.record.id,
+                  name: command.record.name,
+                  performedOn: command.record.performedOn,
+                  durationSeconds: command.record.durationSeconds,
+                  metrics: command.record.metrics,
+                  note: command.record.note,
+                  createdAt: command.record.createdAt,
+                },
+              }),
+            ),
+          );
+          await tx
+            .insert(workoutHistory)
+            .values(this.toRecord(this.historyEntity(command.history)));
         });
         return;
-      case "record":
+      case "record": {
+        const record = this.toRecord(
+          WorkoutPersonalRecordEntity.create({
+            seat: command.record.seat,
+            record: {
+              id: command.record.id,
+              kind: command.record.kind,
+              exerciseId: command.record.exerciseId,
+              sessionId: command.record.sessionId,
+              value: command.record.value,
+              achievedAt: command.record.achievedAt,
+            },
+          }),
+        );
         await this.database.db.transaction(async (tx) => {
           const existing = await tx
             .select()
             .from(workoutPersonalRecords)
             .where(
               and(
-                eq(workoutPersonalRecords.seat, command.record.seat),
-                eq(workoutPersonalRecords.kind, command.record.kind),
-                command.record.exerciseId
-                  ? eq(
-                      workoutPersonalRecords.exerciseId,
-                      command.record.exerciseId,
-                    )
+                eq(workoutPersonalRecords.seat, record.seat),
+                eq(workoutPersonalRecords.kind, record.kind),
+                record.exerciseId
+                  ? eq(workoutPersonalRecords.exerciseId, record.exerciseId)
                   : isNull(workoutPersonalRecords.exerciseId),
               ),
             )
@@ -379,19 +444,24 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
             await tx
               .update(workoutPersonalRecords)
               .set({
-                sessionId: command.record.sessionId,
-                value: command.record.value,
-                achievedAt: command.record.achievedAt,
+                sessionId: record.sessionId,
+                value: record.value,
+                achievedAt: record.achievedAt,
               })
               .where(eq(workoutPersonalRecords.id, existing[0].id));
           } else {
-            await tx.insert(workoutPersonalRecords).values(command.record);
+            await tx.insert(workoutPersonalRecords).values(record);
           }
-          await tx.insert(workoutHistory).values(command.history);
+          await tx
+            .insert(workoutHistory)
+            .values(this.toRecord(this.historyEntity(command.history)));
         });
         return;
+      }
       case "history":
-        await this.database.db.insert(workoutHistory).values(command.record);
+        await this.database.db
+          .insert(workoutHistory)
+          .values(this.toRecord(this.historyEntity(command.record)));
         return;
     }
   }
@@ -419,8 +489,13 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
     await this.database.db
       .insert(workoutPreferences)
       .values({
-        seat,
-        defaultRestSeconds: DEFAULT_REST_SECONDS,
+        ...this.toRecord(
+          WorkoutPreferencesEntity.create({
+            seat,
+            revision: 0,
+            defaultRestSeconds: DEFAULT_REST_SECONDS,
+          }),
+        ),
         revision: 0,
       })
       .onConflictDoNothing();
@@ -432,7 +507,7 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
   }
 
   private async savePreferences(
-    record: WorkoutPreferencesRecord,
+    record: { seat: number; defaultRestSeconds: number },
     expectedRevision: number,
   ) {
     await this.loadPreferences(record.seat);
@@ -479,7 +554,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
           .returning({ id: workoutExercises.id });
         if (updated.length !== 1) throw new StaleWorkoutRevisionError();
       }
-      await tx.insert(workoutHistory).values(command.history);
+      await tx
+        .insert(workoutHistory)
+        .values(this.toRecord(this.historyEntity(command.history)));
     });
   }
 
@@ -540,7 +617,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
           revision: 1,
         });
       }
-      await tx.insert(workoutHistory).values(command.history);
+      await tx
+        .insert(workoutHistory)
+        .values(this.toRecord(this.historyEntity(command.history)));
     });
   }
 
@@ -584,10 +663,6 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
           .returning({ id: workoutSessions.id });
         if (updated.length !== 1) throw new StaleWorkoutRevisionError();
         if (entity.groups.length > 0) {
-          const logs = await tx
-            .select()
-            .from(workoutSetLogs)
-            .where(eq(workoutSetLogs.sessionId, entity.id));
           const oldGroups = await tx
             .select()
             .from(workoutSessionGroups)
@@ -598,7 +673,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
             entity.groups.every((group) => oldIds.has(group.id));
           if (sameGroups) {
             if (command.history) {
-              await tx.insert(workoutHistory).values(command.history);
+              await tx
+                .insert(workoutHistory)
+                .values(this.toRecord(this.historyEntity(command.history)));
             }
             return;
           }
@@ -620,19 +697,11 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
               revision: 1,
             });
           }
-          for (const log of logs) {
-            const nextGroup =
-              entity.groups.find((group) =>
-                group.exercises.some(
-                  (exercise) => exercise.exerciseId === log.exerciseId,
-                ),
-              ) ?? entity.groups[0];
-            if (nextGroup) {
-              await tx
-                .update(workoutSetLogs)
-                .set({ groupId: nextGroup.id })
-                .where(eq(workoutSetLogs.id, log.id));
-            }
+          for (const log of entity.logs) {
+            await tx
+              .update(workoutSetLogs)
+              .set({ groupId: log.groupId })
+              .where(eq(workoutSetLogs.id, log.id));
           }
           await tx.delete(workoutSessionExercises).where(
             and(
@@ -652,7 +721,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
             );
           }
           if (command.history) {
-            await tx.insert(workoutHistory).values(command.history);
+            await tx
+              .insert(workoutHistory)
+              .values(this.toRecord(this.historyEntity(command.history)));
           }
           return;
         }
@@ -670,7 +741,9 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
         });
       }
       if (command.history) {
-        await tx.insert(workoutHistory).values(command.history);
+        await tx
+          .insert(workoutHistory)
+          .values(this.toRecord(this.historyEntity(command.history)));
       }
     });
   }
@@ -1060,6 +1133,22 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
     }).snapshot();
   }
 
+  private historyEntity(record: WorkoutHistoryRecord): WorkoutHistoryEntity {
+    return WorkoutHistoryEntity.create({
+      seat: record.seat,
+      event: {
+        id: record.id,
+        kind: record.kind,
+        at: record.at,
+        summary: record.summary,
+        exerciseId: record.exerciseId,
+        routineId: record.routineId,
+        sessionId: record.sessionId,
+        activityId: record.activityId,
+      },
+    });
+  }
+
   private toRecord(entity: WorkoutExerciseEntity): {
     id: string;
     seat: number;
@@ -1073,6 +1162,72 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
     defaultLoad: number | null;
     loadUnit: WorkoutExerciseEntity["loadUnit"];
     restSeconds: number | null;
+  };
+  private toRecord(entity: WorkoutPreferencesEntity): {
+    seat: number;
+    defaultRestSeconds: number;
+  };
+  private toRecord(entity: WorkoutSuggestionEntity): {
+    id: string;
+    seat: number;
+    routineId: string;
+    sessionId: string | null;
+    historySummary: unknown;
+    suggestedExercises: {
+      kind: WorkoutSuggestionEntity["suggestedExercises"][number]["kind"];
+      exercises: WorkoutSuggestionEntity["suggestedExercises"][number]["exercises"][number][];
+    }[];
+    status: WorkoutSuggestionEntity["status"];
+    createdAt: string;
+    expiresAt: string;
+  };
+  private toRecord(entity: WorkoutSetLogEntity): {
+    id: string;
+    seat: number;
+    sessionId: string;
+    groupId: string;
+    exerciseId: string;
+    setIndex: number;
+    setKind: WorkoutSetLogEntity["setKind"];
+    reps: number | null;
+    holdSeconds: number | null;
+    load: number;
+    loadUnit: WorkoutSetLogEntity["loadUnit"];
+    note: string;
+    loggedAt: string;
+    correctsLogId: string | null;
+    voidedAt: string | null;
+  };
+  private toRecord(entity: WorkoutActivityEntity): {
+    id: string;
+    seat: number;
+    name: string;
+    nameKey: string;
+    performedOn: string;
+    durationSeconds: number | null;
+    metrics: WorkoutActivityEntity["metrics"];
+    note: string | null;
+    createdAt: string;
+  };
+  private toRecord(entity: WorkoutPersonalRecordEntity): {
+    id: string;
+    seat: number;
+    kind: WorkoutPersonalRecordEntity["kind"];
+    exerciseId: string | null;
+    sessionId: string;
+    value: number;
+    achievedAt: string;
+  };
+  private toRecord(entity: WorkoutHistoryEntity): {
+    id: string;
+    seat: number;
+    kind: WorkoutHistoryEntity["kind"];
+    at: string;
+    summary: string;
+    exerciseId: string | null;
+    routineId: string | null;
+    sessionId: string | null;
+    activityId: string | null;
   };
   private toRecord(entity: WorkoutRoutineEntity): {
     routine: {
@@ -1146,8 +1301,95 @@ export class DrizzleWorkoutAdapter extends WorkoutRepositoryPort {
     }[];
   };
   private toRecord(
-    entity: WorkoutExerciseEntity | WorkoutRoutineEntity | WorkoutSessionEntity,
+    entity:
+      | WorkoutExerciseEntity
+      | WorkoutRoutineEntity
+      | WorkoutSessionEntity
+      | WorkoutPreferencesEntity
+      | WorkoutSuggestionEntity
+      | WorkoutSetLogEntity
+      | WorkoutActivityEntity
+      | WorkoutPersonalRecordEntity
+      | WorkoutHistoryEntity,
   ) {
+    if (entity instanceof WorkoutPreferencesEntity) {
+      return {
+        seat: entity.seat,
+        defaultRestSeconds: entity.defaultRestSeconds,
+      };
+    }
+    if (entity instanceof WorkoutSuggestionEntity) {
+      return {
+        id: entity.id,
+        seat: entity.seat,
+        routineId: entity.routineId,
+        sessionId: entity.sessionId,
+        historySummary: entity.historySummary,
+        suggestedExercises: entity.suggestedExercises.map((group) => ({
+          kind: group.kind,
+          exercises: group.exercises.map((exercise) => ({ ...exercise })),
+        })),
+        status: entity.status,
+        createdAt: entity.createdAt,
+        expiresAt: entity.expiresAt,
+      };
+    }
+    if (entity instanceof WorkoutSetLogEntity) {
+      return {
+        id: entity.id,
+        seat: entity.seat,
+        sessionId: entity.sessionId,
+        groupId: entity.groupId,
+        exerciseId: entity.exerciseId,
+        setIndex: entity.setIndex,
+        setKind: entity.setKind,
+        reps: entity.reps,
+        holdSeconds: entity.holdSeconds,
+        load: entity.load,
+        loadUnit: entity.loadUnit,
+        note: entity.note,
+        loggedAt: entity.loggedAt,
+        correctsLogId: entity.correctsLogId,
+        voidedAt: entity.voidedAt,
+      };
+    }
+    if (entity instanceof WorkoutActivityEntity) {
+      return {
+        id: entity.id,
+        seat: entity.seat,
+        name: entity.name,
+        nameKey: entity.nameKey,
+        performedOn: entity.performedOn,
+        durationSeconds: entity.durationSeconds,
+        metrics: entity.metrics,
+        note: entity.note,
+        createdAt: entity.createdAt,
+      };
+    }
+    if (entity instanceof WorkoutPersonalRecordEntity) {
+      return {
+        id: entity.id,
+        seat: entity.seat,
+        kind: entity.kind,
+        exerciseId: entity.exerciseId,
+        sessionId: entity.sessionId,
+        value: entity.value,
+        achievedAt: entity.achievedAt,
+      };
+    }
+    if (entity instanceof WorkoutHistoryEntity) {
+      return {
+        id: entity.id,
+        seat: entity.seat,
+        kind: entity.kind,
+        at: entity.at,
+        summary: entity.summary,
+        exerciseId: entity.exerciseId,
+        routineId: entity.routineId,
+        sessionId: entity.sessionId,
+        activityId: entity.activityId,
+      };
+    }
     if (entity instanceof WorkoutExerciseEntity) {
       return {
         id: entity.id,

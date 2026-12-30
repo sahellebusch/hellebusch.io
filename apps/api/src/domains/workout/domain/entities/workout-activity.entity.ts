@@ -41,7 +41,7 @@ export class WorkoutActivityEntity {
     this.nameKey = props.nameKey;
     this.performedOn = props.performedOn;
     this.durationSeconds = props.durationSeconds;
-    this.metrics = props.metrics;
+    this.metrics = props.metrics ? structuredClone(props.metrics) : null;
     this.note = props.note;
     this.createdAt = props.createdAt;
   }
@@ -72,7 +72,7 @@ export class WorkoutActivityEntity {
       nameKey: this.nameKey,
       performedOn: this.performedOn,
       durationSeconds: this.durationSeconds,
-      metrics: this.metrics,
+      metrics: this.metrics ? structuredClone(this.metrics) : null,
       note: this.note,
       createdAt: this.createdAt,
     };

@@ -549,12 +549,8 @@ export class WorkoutService {
     const entity = WorkoutSessionEntity.create({
       seat,
       revision: session.revision,
-      session: {
-        ...this.sessionProps(session),
-        groups,
-        logs: this.sessionProps(session).logs,
-      },
-    });
+      session: this.sessionProps(session),
+    }).withGroups(groups);
     await this.repository.save({
       kind: "session",
       entity,
@@ -568,19 +564,15 @@ export class WorkoutService {
   async logSet(seat: number, input: ContractInput<"logSet">) {
     const session = await this.requireSession(seat, input.sessionId);
     this.mutableSession(seat, session);
-    const planned = WorkoutSessionEntity.create({
+    const current = WorkoutSessionEntity.create({
       seat,
       revision: session.revision,
       session: this.sessionProps(session),
-    }).plannedExercise(input.groupId, input.exerciseId);
+    });
+    const planned = current.plannedExercise(input.groupId, input.exerciseId);
     const logged = this.effort.assertLog(planned.effortKind, input);
     const { stamp } = await this.clock(seat);
-    const setIndex = session.logs.filter(
-      (log) =>
-        log.exerciseId === input.exerciseId &&
-        log.setKind === input.setKind &&
-        log.voidedAt === null,
-    ).length;
+    const setIndex = current.nextSetIndex(input.exerciseId, input.setKind);
     const record = WorkoutSetLogEntity.create({
       seat,
       log: {
