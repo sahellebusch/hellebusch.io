@@ -2,8 +2,9 @@
 name: ddd-pr-review
 description: >-
   Locally run the comment-only DDD pull request reviewer, then address its
-  findings. Use after a pull request is opened or updated, when the user asks
-  to review a PR against the DDD rules, or after send-it ships a branch.
+  findings. Use once per bulk of work after a pull request is opened or
+  updated, when the user asks to review a PR against the DDD rules, or after
+  send-it ships a new bulk of work.
 ---
 
 # DDD PR review
@@ -12,7 +13,11 @@ Run the local reviewer in `agents/pr-reviewer`. Do not deploy it. Hosted Agent S
 
 ## When to run
 
-Run this after a pull request is open, including right after `/send-it`. Skip drafts. Skip when the user asked only to open the PR and not review it.
+Run this once per bulk of work after a pull request is open, including after `/send-it` ships that bulk. Also run it when the user asks.
+
+A bulk of work is a feature, refactor, or other substantial change set shipped together. After that bulk has been reviewed, skip later follow-up commits and later `/send-it` updates of the same bulk unless the user asks.
+
+Skip drafts. Skip when the user asked not to review.
 
 ## Review
 
@@ -35,7 +40,7 @@ If the review reports DDD findings:
 2. Fix only the cited DDD violations.
 3. Run `pnpm run check`.
 4. Commit the fixes with a Conventional Commit and push to the same branch.
-5. Run the local reviewer once more on the updated PR.
+5. Stop after the fixes are pushed. Do not re-run the reviewer unless the user asks.
 
 If the review finds no DDD violation, stop. Do not invent extra refactors.
 

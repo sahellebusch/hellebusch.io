@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowUp,
   ArrowUpRight,
   Calculator,
   CalendarDays,
@@ -9,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
+  Dumbbell,
   Flame,
   FlaskConical,
   History,
@@ -26,7 +26,6 @@ import {
   Search,
   Wrench,
   Plus,
-  ShieldCheck,
   SlidersHorizontal,
   Sun,
   X,
@@ -57,18 +56,13 @@ import {
 } from "@house/ui/components/trace";
 import { Input } from "@house/ui/components/input";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@house/ui/components/input-group";
-import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@house/ui/components/tabs";
 import { cn } from "@house/ui/lib/utils";
+import { ChatComposer } from "./chat-composer";
 import { ChatMarkdown } from "./chat-markdown";
 import { presentReply, sourceLabel } from "./chat-reply";
 import { repository } from "./model";
@@ -84,9 +78,11 @@ import { CyclesView } from "./domains/health/view/cycles";
 import { HistoryView } from "./domains/health/view/history";
 import { StreaksView } from "./domains/health/view/streaks";
 import { TodayView } from "./domains/health/view/today";
+import { WorkoutWorkspace } from "./domains/workout/view/workspace";
 import {
   headings,
   healthGroups,
+  workoutViews,
   promptTopics,
   sections,
   useHousehold,
@@ -317,6 +313,30 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             );
           })}
         </SidebarDomain>
+        <SidebarDomain
+          label="Workouts"
+          open={vm.workoutOpen}
+          onOpenChange={vm.setWorkoutOpen}
+        >
+          {workoutViews.map((entry) => (
+            <Link
+              key={entry.to}
+              to={entry.to}
+              data-active={
+                window.location.pathname === entry.to ||
+                (entry.to === "/workouts/today" &&
+                  window.location.pathname === "/workouts")
+                  ? true
+                  : undefined
+              }
+              onClick={() => vm.setMenu(false)}
+            >
+              <Dumbbell />
+              {entry.label}
+              <ChevronRight />
+            </Link>
+          ))}
+        </SidebarDomain>
         <nav aria-label="My settings">
           <h2>My settings</h2>
           {sections.map((section) => {
@@ -437,32 +457,12 @@ function HealthWorkspace({
   );
 }
 
-function Welcome({ vm, data }: { vm: HouseholdVm; data: Settings }) {
+function Welcome({ data }: { data: Settings }) {
   return (
     <div className="welcome">
       <img className="valley" src="/valley.svg" alt="" />
       <h1>Hello, {data.preferences.displayName}.</h1>
       <p>Ask anything, or tell me what you’d like to change.</p>
-      <div className="examples">
-        {promptTopics.map((topic) => {
-          const Icon = icons[topic];
-          const prompt = vm.examples![topic][0];
-          return (
-            <button
-              type="button"
-              key={topic}
-              className={cn("example", topic)}
-              onClick={() => vm.ask(prompt)}
-            >
-              <span className="symbol">
-                <Icon />
-              </span>
-              <span>{prompt}</span>
-              <ArrowUpRight />
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -763,7 +763,9 @@ function UserTurn({ text }: { text: string }) {
     <Message align="end">
       <MessageContent>
         <Bubble align="end" variant="muted">
-          <BubbleContent>{text}</BubbleContent>
+          <BubbleContent>
+            <ChatMarkdown>{text}</ChatMarkdown>
+          </BubbleContent>
         </Bubble>
       </MessageContent>
     </Message>
@@ -922,65 +924,7 @@ function Sources({ sources }: { sources: NonNullable<Reply["sources"]> }) {
 }
 
 function Composer({ vm }: { vm: HouseholdVm }) {
-  return (
-    <form
-      className="composer"
-      onSubmit={(event) => {
-        event.preventDefault();
-        vm.ask(vm.draft);
-      }}
-    >
-      {vm.ideas && <Ideas vm={vm} />}
-      <InputGroup>
-        <InputGroupTextarea
-          rows={1}
-          aria-label="Message"
-          maxLength={500}
-          ref={vm.input}
-          placeholder="Ask anything, or change your settings…"
-          value={vm.draft}
-          onChange={(event) => vm.setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              vm.ask(vm.draft);
-            }
-          }}
-        />
-        <InputGroupAddon align="block-end">
-          <InputGroupButton
-            size="sm"
-            aria-expanded={vm.ideas}
-            onClick={() => vm.setIdeas(!vm.ideas)}
-          >
-            {vm.ideas ? (
-              <X data-icon="inline-start" />
-            ) : (
-              <Lightbulb data-icon="inline-start" />
-            )}
-            Prompt ideas
-          </InputGroupButton>
-          <InputGroupButton
-            type="submit"
-            size="icon-sm"
-            variant="default"
-            aria-label="Send"
-            disabled={vm.busy || !vm.draft.trim()}
-          >
-            <ArrowUp />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-      <p>
-        <ShieldCheck />
-        You’ll review every change before it’s saved.
-      </p>
-    </form>
-  );
+  return <ChatComposer vm={vm} ideas={vm.ideas ? <Ideas vm={vm} /> : null} />;
 }
 
 export function Household({ sessionKey }: { sessionKey: string }) {
@@ -1038,6 +982,10 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           <div className="scroll">
             <HealthWorkspace vm={vm} sessionKey={sessionKey} />
           </div>
+        ) : vm.workoutBoard ? (
+          <div className="scroll">
+            <WorkoutWorkspace sessionKey={sessionKey} />
+          </div>
         ) : vm.section ? (
           <div className="scroll">
             <section className="manage">
@@ -1053,7 +1001,7 @@ export function Household({ sessionKey }: { sessionKey: string }) {
               {vm.turns.length || vm.pending ? (
                 <Transcript vm={vm} />
               ) : (
-                <Welcome vm={vm} data={data} />
+                <Welcome data={data} />
               )}
             </div>
             <Composer vm={vm} />

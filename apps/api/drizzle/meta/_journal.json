@@ -29,6 +29,13 @@
       "when": 1798571840881,
       "tag": "0003_add_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798583894835,
+      "tag": "0004_add_workout_tables",
+      "breakpoints": true
     }
   ]
 }

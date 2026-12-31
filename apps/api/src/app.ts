@@ -9,6 +9,8 @@ import { HealthModule } from "./domains/health/health.module";
 import { IdentityModule } from "./domains/identity/identity.module";
 import { PreviewsModule } from "./domains/previews/previews.module";
 import { SettingsModule } from "./domains/settings/settings.module";
+import type { WorkoutSuggestionPort } from "./domains/workout/domain/ports/workout-suggestion.port";
+import { registerWorkoutModule } from "./domains/workout/workout.module";
 import { registerDatabaseModule } from "./modules/database/database.module";
 import { HealthProbeModule } from "./modules/health/health.module";
 import { orpcDomainErrorInterceptor } from "./shared/ddd/domain-error";
@@ -19,6 +21,7 @@ export type DatabaseSource =
 export async function createApp(
   database: DatabaseSource,
   model?: LanguageModelV4,
+  suggestions?: WorkoutSuggestionPort,
 ) {
   const connection =
     database instanceof DatabaseConnection ? database : database.connection;
@@ -34,7 +37,8 @@ export async function createApp(
       PreviewsModule,
       SettingsModule,
       HealthModule,
-      registerChatModule(model),
+      registerWorkoutModule(suggestions),
+      registerChatModule(model, suggestions),
     ],
   })
   class AppModule {}

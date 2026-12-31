@@ -26,7 +26,7 @@ Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/D
 
 1. Each Domain sits in one tier of a strict DAG. From top to bottom in `apps/api`:
    - Agent (`chat`)
-   - Product (`health`)
+   - Product (`health`, `workout`)
    - Foundation (`settings`)
    - System (`identity`, `previews`)
 2. Commands and queries go down. A Domain calls, imports the Nest module of, and catches errors from strictly lower-tier Domains only. The graph has no cycles.
@@ -46,7 +46,7 @@ Detail: [guide § Tiers and the call flow](../../../documentation/Architecture/D
 
 ## Data ownership
 
-1. Each table has a single owning Domain in `apps/api/src/db/schema.ts`: `identity` owns `members` (`seat`, `password`) and `sessions`; `settings` owns `member_settings`, `push_subscriptions`, and `checkin_sends`; `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`; `chat` owns `chat_conversations` and `chat_turns`.
+1. Each table has a single owning Domain in `apps/api/src/db/schema.ts`: `identity` owns `members` (`seat`, `password`) and `sessions`; `settings` owns `member_settings`, `push_subscriptions`, and `checkin_sends`; `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`; `workout` owns `workout_preferences`, `workout_exercises`, `workout_routines`, `workout_routine_groups`, `workout_routine_exercises`, `workout_sessions`, `workout_session_groups`, `workout_session_exercises`, `workout_set_logs`, `workout_progression_suggestions`, `workout_activity_logs`, `workout_personal_records`, and `workout_history`; `chat` owns `chat_conversations` and `chat_turns`.
 2. Domains never import Drizzle to read or write another Domain's tables directly; cross-domain access flows exclusively through lower-tier `application/cqrs/` handlers.
 
 ## Between workspace apps

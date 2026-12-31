@@ -17,8 +17,9 @@ Module composition, placement, and tier dependency checks for Domains under `app
    - Repository ports use `findOne`, `findMany`, `save`, and `delete({ where })` rather than use-case names such as `deleteExpired`.
    - `health-repository.port.ts` is the multi-aggregate exception (`findManyItems`, `saveCycle`, `deleteCycle({ where })`).
 5. **Acyclic tier direction:**
-   - `chat` -> `health`, `settings`, `previews` (and `import type` from `identity`)
+   - `chat` -> `health`, `workout`, `settings`, `previews` (and `import type` from `identity`)
    - `health` -> `settings`, `previews`, `identity`
+   - `workout` -> `settings`, `previews`, `identity`
    - `settings` -> `previews`, `identity` (`domain/contracts` / types)
    - `identity` and `previews` -> no product Domains and never each other
 

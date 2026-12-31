@@ -13,7 +13,7 @@ The rules in `.cursor/rules/ddd/` apply across `apps/api/src/`. This file maps t
 Preserve these runtime entrypoints referenced by `package.json`, `Dockerfile`, and `drizzle.config.ts`:
 
 - `apps/api/src/main.ts` — HTTP server bootstrap, hosted env validation (`DATABASE_URL`, `APP_ORIGIN`), database readiness check, local setup gate, and graceful shutdown hooks.
-- `apps/api/src/app.ts` — `createApp(...)` Nest composition root wiring `ORPCModule`, `DatabaseModule`, `HealthProbeModule`, `IdentityModule`, `PreviewsModule`, `SettingsModule`, `HealthModule`, and `ChatModule`.
+- `apps/api/src/app.ts` — `createApp(...)` Nest composition root wiring `ORPCModule`, `DatabaseModule`, `HealthProbeModule`, `IdentityModule`, `PreviewsModule`, `SettingsModule`, `HealthModule`, `WorkoutModule`, and `ChatModule`.
 - `apps/api/src/setup.ts` — interactive TTY CLI setup delegating to `identity` provisioning so CLI and hosted `identity.setup` share one atomic code path.
 - `apps/api/src/db/{config,index,migrate,schema,generate,check-migrations,migration-name}.ts` — Drizzle config, connection pool/migration helpers, named migration generator/checker, migration runner, and domain-owned relational tables.
 
@@ -34,7 +34,7 @@ Preserve these runtime entrypoints referenced by `package.json`, `Dockerfile`, a
 ## Persistence and concurrency
 
 1. `DatabaseModule` (`src/modules/database/`) provides `DrizzleDatabase` and `DatabaseLifecyclePort` (closing the `pg.Pool` on `onModuleDestroy`).
-2. `members` (`src/db/schema.ts`) constrains `seat in (1, 2)` and stores only credential hashes; `sessions` stores SHA-256 hashes of household cookie tokens with the matching session key, seat, and expiry; domain-owned tables (`member_settings`, `push_subscriptions`, `checkin_sends`, `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, `health_history`, `chat_conversations`, `chat_turns`) hold application state with FK integrity to `members(seat)`.
+2. `members` (`src/db/schema.ts`) constrains `seat in (1, 2)` and stores only credential hashes; `sessions` stores SHA-256 hashes of household cookie tokens with the matching session key, seat, and expiry; domain-owned tables (`member_settings`, `push_subscriptions`, `checkin_sends`, `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, `health_history`, `chat_conversations`, `chat_turns`, `workout_preferences`, `workout_exercises`, `workout_routines`, `workout_routine_groups`, `workout_routine_exercises`, `workout_sessions`, `workout_session_groups`, `workout_session_exercises`, `workout_set_logs`, `workout_progression_suggestions`, `workout_activity_logs`, `workout_personal_records`, `workout_history`) hold application state with FK integrity to `members(seat)`.
 3. `DrizzleCredentialAdapter` (`domains/identity/`) acquires `pg_advisory_xact_lock(7_812_001)` to provision seats `1` (`sean`) and `2` (`kelly`) atomically and raises `PartialHouseholdStateError` if only 1 row exists.
 4. `DrizzleMemberSettingsAdapter` (`domains/settings/`) lazily initializes default settings for provisioned seats and commits updates with `WHERE seat = $1 AND revision = $2`, raising `StaleSettingsRevisionError` (`CONFLICT`) on mismatch.
 5. `DrizzleHealthAdapter` (`domains/health/`) persists relational items, mixes, cycles, occurrences, dose logs, and cursor-paginated history (`seq` identity), raising `StaleHealthRevisionError` (`CONFLICT`) on stale item/cycle revisions.

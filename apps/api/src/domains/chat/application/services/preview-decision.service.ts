@@ -12,6 +12,10 @@ import {
   ApplySettingsPreviewCommand,
   ApplySettingsPreviewCommandHandler,
 } from "../../../settings/application/cqrs/commands/apply-settings-preview.command";
+import {
+  ApplyWorkoutPreviewCommand,
+  ApplyWorkoutPreviewCommandHandler,
+} from "../../../workout/application/cqrs/commands/apply-workout-preview.command";
 
 export interface DecisionSessionScope {
   readonly seat: number;
@@ -27,6 +31,8 @@ export class PreviewDecisionService {
     private readonly applySettings: ApplySettingsPreviewCommandHandler,
     @Inject(ApplyHealthPreviewCommandHandler)
     private readonly applyHealth: ApplyHealthPreviewCommandHandler,
+    @Inject(ApplyWorkoutPreviewCommandHandler)
+    private readonly applyWorkout: ApplyWorkoutPreviewCommandHandler,
   ) {}
 
   // Deliberately not exposed as a chat tool. Only explicit user confirmation calls this.
@@ -60,6 +66,15 @@ export class PreviewDecisionService {
       case "health":
         await this.applyHealth.execute(
           new ApplyHealthPreviewCommand({
+            seat: scope.seat,
+            expectedRevision: draft.expectedRevision,
+            payload: draft.payload,
+          }),
+        );
+        break;
+      case "workout":
+        await this.applyWorkout.execute(
+          new ApplyWorkoutPreviewCommand({
             seat: scope.seat,
             expectedRevision: draft.expectedRevision,
             payload: draft.payload,

@@ -290,3 +290,37 @@ test("chat transcripts auto-save, reopen, continue, and stay seat-scoped", async
   );
   assert.equal(rejected.status, 400);
 });
+
+test("chat accepts markdown messages up to 10000 characters", async (t) => {
+  const model = mockChatModel({
+    doGenerate: [say("Saved that routine draft.")],
+  });
+  const { post, sean } = await signedIn(t, model);
+  const message = `## Push day\n${"- Bench press 3x8\n".repeat(40)}`.trim();
+  assert.ok(message.length > 500);
+  assert.ok(message.length <= 10_000);
+
+  const sent = await post("chat.send", { message }, sean);
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.text, "Saved that routine draft.");
+
+  const listed = await post("chat.listConversations", {}, sean);
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body.items[0].title, message.slice(0, 500).trim());
+  assert.ok(listed.body.items[0].title.length <= 500);
+
+  const opened = await post(
+    "chat.getConversation",
+    { id: sent.body.conversationId },
+    sean,
+  );
+  assert.equal(opened.status, 200);
+  assert.equal(opened.body.turns[0].question, message);
+
+  const tooLong = await post(
+    "chat.send",
+    { message: "a".repeat(10_001) },
+    sean,
+  );
+  assert.equal(tooLong.status, 400);
+});

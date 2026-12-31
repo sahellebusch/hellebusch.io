@@ -58,7 +58,7 @@ export type ChatTurnActivityRecord = z.infer<typeof chatTurnActivitySchema>;
 
 export const chatTranscriptTurnSchema = z.strictObject({
   id: domainEntityId,
-  question: z.string().trim().min(1).max(500),
+  question: z.string().trim().min(1).max(10_000),
   text: z.string().min(1).max(4000),
   preview: chatPreviewSchema.optional(),
   settings: chatSettingsSchema.optional(),

@@ -319,84 +319,33 @@ header span svg {
   color: var(--olive);
   margin-top: 12px;
 }
-.examples {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 44px;
-}
-.example {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 18px;
-  padding: 20px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--charcoal);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.45;
-  background: color-mix(in srgb, var(--cream) 25%, var(--surface));
-  transition:
-    background 0.2s ease-out,
-    border-color 0.2s ease-out;
-}
-.example:hover {
-  background: var(--cream);
-  border-color: var(--sage);
-}
-.example > svg {
-  position: absolute;
-  right: 16px;
-  top: 18px;
-  width: 17px;
-  color: var(--olive);
-}
-.example span:nth-child(2) {
-  max-width: 19ch;
-  text-wrap: balance;
-}
-.symbol {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--wash);
-  color: var(--olive);
-}
-.symbol svg {
-  width: 19px;
-}
-.reminders .symbol {
-  background: color-mix(in srgb, var(--taupe) 21%, var(--surface));
-  color: var(--clay);
-}
-.preferences .symbol {
-  background: color-mix(in srgb, var(--oak) 48%, var(--surface));
-  color: var(--charcoal);
-}
 .composer {
   width: min(calc(100% - 64px), 740px);
   position: relative;
   padding-bottom: clamp(20px, 4vh, 48px);
 }
 .composer [data-slot="input-group"] {
-  padding: 12px 12px 10px;
+  padding: 8px 12px 10px;
   border: 1px solid var(--ash);
   border-radius: 16px;
   box-shadow: 0 4px 20px color-mix(in srgb, var(--charcoal) 6%, transparent);
   background: var(--surface);
 }
+.composer-count {
+  margin-left: auto;
+  margin-right: 8px;
+  font-size: 11px;
+  color: var(--olive);
+}
 .composer textarea {
   font-size: 16px;
   min-height: 48px;
-  max-height: 15dvh;
+  max-height: 18dvh;
   padding: 7px 8px 8px;
+}
+.turn .chat-markdown {
+  font-size: 14px;
+  line-height: 1.5;
 }
 .composer [data-slot="input-group-addon"] {
   padding: 0;
@@ -612,13 +561,6 @@ header span svg {
   .composer {
     width: calc(100% - 40px);
   }
-  .examples {
-    gap: 10px;
-  }
-  .example {
-    padding: 16px;
-    font-size: 14px;
-  }
 }
 @media (max-width: 800px) {
   .mobile {
@@ -676,34 +618,6 @@ header span svg {
   .valley {
     width: min(75%, 255px);
   }
-  .examples {
-    grid-template-columns: 1fr;
-    gap: 9px;
-    margin-top: 24px;
-  }
-  .example {
-    padding: 11px 14px;
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-  }
-  .example > svg {
-    position: static;
-    flex: none;
-    margin-left: auto;
-  }
-  .example span:nth-child(2) {
-    max-width: none;
-    text-wrap: wrap;
-  }
-  .symbol {
-    width: 30px;
-    height: 30px;
-    flex: none;
-  }
-  .symbol svg {
-    width: 16px;
-  }
   .composer {
     width: calc(100% - 32px);
   }
@@ -740,5 +654,53 @@ header span svg {
   .composer .ideas {
     max-height: 34dvh;
     padding: 8px;
+  }
+}
+
+.workout,
+.workout-form,
+.workout-exercise,
+.workout-suggest-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.workout-actions,
+.workout-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.workout select {
+  height: 40px;
+}
+.workout-celebrate {
+  position: relative;
+  overflow: hidden;
+  padding: 16px;
+  border: 1px solid var(--oak);
+  background: var(--cream);
+}
+.workout-confetti span {
+  position: absolute;
+  top: -8px;
+  width: 8px;
+  height: 12px;
+  background: var(--taupe);
+  animation: workout-fall 1.6s linear infinite;
+}
+.workout-confetti span:nth-child(odd) {
+  background: var(--olive);
+}
+@keyframes workout-fall {
+  to {
+    transform: translateY(80px) rotate(180deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workout-confetti {
+    display: none;
   }
 }
