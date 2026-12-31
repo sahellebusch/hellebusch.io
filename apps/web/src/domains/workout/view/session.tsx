@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { WorkoutSession, WorkoutSuggestion } from "@house/contract";
+import type {
+  Preview,
+  WorkoutSession,
+  WorkoutSuggestion,
+} from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Button } from "@house/ui/components/button";
 import {
@@ -23,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@house/ui/components/table";
+import { PreviewCard } from "../../health/view/preview";
 import { repository } from "../../../model";
 import { workoutKeys } from "../model";
 import { celebrateRecord, RecordConfetti } from "./celebration";
@@ -316,15 +321,16 @@ export function LiveSessionView({
     queryFn: () => repo.getSession({ id }),
   });
   const [confetti, setConfetti] = useState(0);
+  const [preview, setPreview] = useState<Preview>();
   const [restExerciseId, setRestExerciseId] = useState<string>();
   const [restLeft, setRestLeft] = useState<number | null>(null);
   const [restPaused, setRestPaused] = useState(false);
   const data = session.data;
 
   useEffect(() => {
-    if (data?.status !== "done") return;
+    if (data?.status !== "done" || preview) return;
     void navigate({ to: `/workouts/session/${id}/recap` });
-  }, [data?.status, id, navigate]);
+  }, [data?.status, id, navigate, preview]);
 
   useEffect(() => {
     if (restLeft === null || restPaused) return;
@@ -407,16 +413,28 @@ export function LiveSessionView({
   const finalize = useMutation({
     mutationFn: () => repo.finalizeSession({ id }),
     onSuccess: async (result) => {
+      if (result.preview) {
+        setPreview(result.preview);
+      }
       await cache.invalidateQueries({ queryKey: ["workout"] });
       if (result.records[0]) {
         celebrateRecord(`Session volume ${result.records[0].value}`);
         setConfetti((value) => value + 1);
       }
+      if (result.preview) return;
+      void navigate({ to: `/workouts/session/${id}/recap` });
+    },
+  });
+  const decide = useMutation({
+    mutationFn: (confirm: boolean) => repo.decide({ id: preview!.id, confirm }),
+    onSuccess: async () => {
+      setPreview(undefined);
+      await cache.invalidateQueries({ queryKey: ["workout"] });
       void navigate({ to: `/workouts/session/${id}/recap` });
     },
   });
   if (!data) return <p>Loading session…</p>;
-  if (data.status === "done") return <p>Opening recap…</p>;
+  if (data.status === "done" && !preview) return <p>Opening recap…</p>;
   return (
     <section className="workout">
       <RecordConfetti burst={confetti} />
@@ -428,6 +446,14 @@ export function LiveSessionView({
         )}{" "}
         exercises. Log and adjust each set as you go.
       </p>
+      {preview && (
+        <PreviewCard
+          preview={preview}
+          busy={decide.isPending}
+          onConfirm={() => decide.mutate(true)}
+          onCancel={() => decide.mutate(false)}
+        />
+      )}
       {data.groups.map((group) =>
         group.kind === "superset" ? (
           <Card key={group.id} className="workout-session-card">

@@ -123,7 +123,7 @@ export class WorkoutService {
     return toPreferencesContract((await this.preferences(seat)).snapshot());
   }
 
-  async listExercises(query?: string) {
+  async listExercises(_scope: WorkoutSessionScope, query?: string) {
     const items = await this.exercises.findMany({
       where: query ? { query } : undefined,
     });
@@ -182,7 +182,10 @@ export class WorkoutService {
   ): Promise<WorkoutFacts> {
     switch (input.section) {
       case "exercises": {
-        const { items } = await this.listExercises(input.query);
+        const { items } = await this.listExercises(
+          { seat, key: "" },
+          input.query,
+        );
         return {
           section: "exercises",
           exercises: items.map((item) => ({
@@ -226,8 +229,8 @@ export class WorkoutService {
     scope: WorkoutSessionScope,
     input: Input<"saveExercise">,
   ): Promise<Preview> {
-    const exercises = (await this.exercises.findMany()).map((exercise) =>
-      exercise.snapshot(),
+    const exercises = (await this.exercises.findMany({ where: {} })).map(
+      (exercise) => exercise.snapshot(),
     );
     return this.stage(
       scope,
@@ -241,7 +244,7 @@ export class WorkoutService {
   ): Promise<Preview> {
     const [exercises, routines] = await Promise.all([
       this.exercises
-        .findMany()
+        .findMany({ where: {} })
         .then((rows) => rows.map((row) => row.snapshot())),
       this.routines
         .findMany({ where: { seat: scope.seat } })
@@ -541,8 +544,8 @@ export class WorkoutService {
   ): Promise<WorkoutSession> {
     const session = await this.requireSession(seat, input.id);
     this.mutableSession(seat, session);
-    const exercises = (await this.exercises.findMany()).map((exercise) =>
-      exercise.snapshot(),
+    const exercises = (await this.exercises.findMany({ where: {} })).map(
+      (exercise) => exercise.snapshot(),
     );
     const { groups, newExercises } = this.configuration.planSessionUpdate(
       seat,
@@ -692,10 +695,11 @@ export class WorkoutService {
       );
     });
     const records = await this.checkSessionRecord(seat, session.id, stamp);
-    await this.learnRoutineLoads(seat, session.snapshot());
+    const preview = await this.learnRoutineLoads(scope, session.snapshot());
     return {
       recap: await this.getSessionRecap(seat, id),
       records,
+      ...(preview ? { preview } : {}),
     };
   }
 
@@ -1126,22 +1130,48 @@ export class WorkoutService {
     return this.getSession(seat, entity.id);
   }
 
-  private async learnRoutineLoads(seat: number, session: WorkoutSessionRecord) {
+  private async learnRoutineLoads(
+    scope: WorkoutSessionScope,
+    session: WorkoutSessionRecord,
+  ) {
+    const seat = scope.seat;
     const routine = await this.requireRoutine(seat, session.routineId);
     const { changed, groups } = this.configuration.learnedRoutineLoads(
       routine,
       session,
     );
     if (!changed) return;
-    await this.applyStagedPreview(seat, routine.revision, {
-      type: "saveRoutine",
-      isNew: false,
-      id: routine.id,
-      name: routine.name,
-      daysPerWeek: routine.daysPerWeek,
-      groups,
-      newExercises: [],
-      historySummary: `Learned loads for ${routine.name}`,
+    WorkoutRoutineAggregate.create({
+      seat,
+      revision: routine.revision,
+      routine: {
+        id: routine.id,
+        name: routine.name,
+        daysPerWeek: routine.daysPerWeek,
+        groups,
+      },
+    });
+    return this.stage(scope, {
+      action: "saveRoutine",
+      expectedRevision: routine.revision,
+      title: `Save learned loads for ${routine.name}`,
+      changes: [
+        {
+          label: "Routine loads",
+          before: "Not set",
+          after: "Logged working-set loads",
+        },
+      ],
+      payload: {
+        type: "saveRoutine",
+        isNew: false,
+        id: routine.id,
+        name: routine.name,
+        daysPerWeek: routine.daysPerWeek,
+        groups,
+        newExercises: [],
+        historySummary: `Learned loads for ${routine.name}`,
+      },
     });
   }
 

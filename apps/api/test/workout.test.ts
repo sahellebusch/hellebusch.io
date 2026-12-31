@@ -392,6 +392,8 @@ test("a first session can start without loads and learn them from logged sets", 
     session,
   );
   assert.equal(finished.status, 200);
+  assert.equal(typeof finished.body.preview.id, "string");
+  await confirm(post, session, finished.body.preview);
   const learned = await post("workout.listRoutines", {}, session);
   assert.equal(learned.body.items[0].groups[0].exercises[0].plannedLoad, 115);
   const again = await post(

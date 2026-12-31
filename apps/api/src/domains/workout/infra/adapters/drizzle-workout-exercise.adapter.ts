@@ -51,10 +51,10 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
     return row ? this.toDomain(row) : null;
   }
 
-  async findMany(
-    options: FindManyWorkoutExerciseOptions = {},
-  ): Promise<WorkoutExerciseEntity[]> {
-    const query = options.where?.query;
+  async findMany({
+    where,
+  }: FindManyWorkoutExerciseOptions): Promise<WorkoutExerciseEntity[]> {
+    const query = where?.query;
     const rows = await this.db
       .select()
       .from(workoutExercises)

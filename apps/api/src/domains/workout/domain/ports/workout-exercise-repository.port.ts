@@ -26,7 +26,7 @@ export abstract class WorkoutExerciseRepositoryPort {
     options: FindOneWorkoutExerciseOptions,
   ): Promise<WorkoutExerciseEntity | null>;
   abstract findMany(
-    options?: FindManyWorkoutExerciseOptions,
+    options: FindManyWorkoutExerciseOptions,
   ): Promise<WorkoutExerciseEntity[]>;
   abstract save(
     entity: WorkoutExerciseEntity,

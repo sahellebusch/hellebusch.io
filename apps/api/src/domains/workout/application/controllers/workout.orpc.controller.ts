@@ -48,9 +48,9 @@ export class WorkoutOrpcController {
   }
 
   @Implement(contract.listExercises)
-  listExercises() {
+  listExercises(@MemberSession() session: Session) {
     return implement(contract.listExercises).handler(({ input }) =>
-      this.workout.listExercises(input.query),
+      this.workout.listExercises(session, input.query),
     );
   }
 
