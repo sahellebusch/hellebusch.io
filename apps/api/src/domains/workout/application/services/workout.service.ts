@@ -461,6 +461,7 @@ export class WorkoutService {
 
   async startSession(seat: number, routineId: string): Promise<WorkoutSession> {
     const routine = await this.requireRoutine(seat, routineId);
+    await this.assertCanStartToday(seat);
     const sessions = (
       await this.sessions.findMany({
         where: { seat, routineId: routine.id },
@@ -691,11 +692,10 @@ export class WorkoutService {
       );
     });
     const records = await this.checkSessionRecord(seat, session.id, stamp);
-    const preview = await this.learnRoutineLoads(scope, session.snapshot());
+    await this.learnRoutineLoads(seat, session.snapshot());
     return {
       recap: await this.getSessionRecap(seat, id),
       records,
-      ...(preview ? { preview } : {}),
     };
   }
 
@@ -1031,6 +1031,18 @@ export class WorkoutService {
     return this.preferencesRepo.findOne({ where: { seat } });
   }
 
+  private async assertCanStartToday(seat: number, today?: string) {
+    const date = today ?? (await this.clock(seat)).today;
+    const [todaySessions, active] = await Promise.all([
+      this.sessions.findMany({ where: { seat, performedOn: date } }),
+      this.sessions.findMany({ where: { seat, status: "in_progress" } }),
+    ]);
+    const sessions = [...todaySessions, ...active].map((session) =>
+      session.snapshot(),
+    );
+    this.configuration.assertOneSessionPerDay(sessions, date);
+  }
+
   private async openSession(
     seat: number,
     routine: WorkoutRoutineRecord,
@@ -1056,12 +1068,7 @@ export class WorkoutService {
     suggestion?: WorkoutSuggestionEntity,
   ): Promise<WorkoutSession> {
     const { today, stamp } = await this.clock(seat);
-    const active = (
-      await this.sessions.findMany({
-        where: { seat, status: "in_progress" },
-      })
-    ).map((session) => session.snapshot());
-    this.configuration.assertNoActiveSession(active);
+    await this.assertCanStartToday(seat, today);
     const entity = WorkoutSessionAggregate.create({
       seat,
       revision: 0,
@@ -1119,48 +1126,22 @@ export class WorkoutService {
     return this.getSession(seat, entity.id);
   }
 
-  private async learnRoutineLoads(
-    scope: WorkoutSessionScope,
-    session: WorkoutSessionRecord,
-  ) {
-    const seat = scope.seat;
+  private async learnRoutineLoads(seat: number, session: WorkoutSessionRecord) {
     const routine = await this.requireRoutine(seat, session.routineId);
     const { changed, groups } = this.configuration.learnedRoutineLoads(
       routine,
       session,
     );
     if (!changed) return;
-    WorkoutRoutineAggregate.create({
-      seat,
-      revision: routine.revision,
-      routine: {
-        id: routine.id,
-        name: routine.name,
-        daysPerWeek: routine.daysPerWeek,
-        groups,
-      },
-    });
-    return this.stage(scope, {
-      action: "saveRoutine",
-      expectedRevision: routine.revision,
-      title: `Save learned loads for ${routine.name}`,
-      changes: [
-        {
-          label: "Routine loads",
-          before: "Not set",
-          after: "Logged working-set loads",
-        },
-      ],
-      payload: {
-        type: "saveRoutine",
-        isNew: false,
-        id: routine.id,
-        name: routine.name,
-        daysPerWeek: routine.daysPerWeek,
-        groups,
-        newExercises: [],
-        historySummary: `Learned loads for ${routine.name}`,
-      },
+    await this.applyStagedPreview(seat, routine.revision, {
+      type: "saveRoutine",
+      isNew: false,
+      id: routine.id,
+      name: routine.name,
+      daysPerWeek: routine.daysPerWeek,
+      groups,
+      newExercises: [],
+      historySummary: `Learned loads for ${routine.name}`,
     });
   }
 

@@ -86,6 +86,7 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
   const finishedToday = today.data.sessions.filter(
     (session) => session.status === "done",
   );
+  const trainedToday = today.data.sessions.length > 0;
 
   return (
     <div className="workout-overview">
@@ -168,12 +169,18 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
         <Card>
           <CardHeader>
             <CardTitle>
-              {active ? "Workout in progress" : "Ready to train"}
+              {active
+                ? "Workout in progress"
+                : trainedToday
+                  ? "Done for today"
+                  : "Ready to train"}
             </CardTitle>
             <CardDescription>
               {active
                 ? `${active.routineName} is still open.`
-                : "Start a saved routine or log a one-off activity."}
+                : trainedToday
+                  ? "You already trained today."
+                  : "Start a saved routine or log a one-off activity."}
             </CardDescription>
           </CardHeader>
           <CardContent className="workout-actions">
@@ -187,9 +194,11 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
                 Continue
               </Button>
             ) : (
-              <Button type="button" onClick={() => setPicking(true)}>
-                Start workout
-              </Button>
+              !trainedToday && (
+                <Button type="button" onClick={() => setPicking(true)}>
+                  Start workout
+                </Button>
+              )
             )}
             <Button
               type="button"

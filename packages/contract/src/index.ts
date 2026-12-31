@@ -1357,7 +1357,6 @@ export const contract = {
       z.strictObject({
         recap: sessionRecap,
         records: z.array(personalRecord),
-        preview: preview.optional(),
       }),
     ),
   logActivity: post("workout.logActivity")

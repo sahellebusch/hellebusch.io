@@ -277,6 +277,7 @@ function WorkoutWidget({
     (session) => session.status === "done",
   );
   const nextRoutine = today.routines[0];
+  const trainedToday = today.sessions.length > 0;
 
   return (
     <Card className="today-widget today-workout" data-domain="workout">
@@ -347,6 +348,7 @@ function WorkoutWidget({
                 </ItemActions>
               </Item>
             ) : (
+              !trainedToday &&
               today.routines.length > 0 && (
                 <Item variant="outline" size="sm">
                   <ItemMedia variant="icon">

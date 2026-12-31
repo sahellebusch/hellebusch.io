@@ -55,6 +55,11 @@ export function RoutinesView({ sessionKey }: { sessionKey: string }) {
     queryKey: workoutKeys.routines(sessionKey),
     queryFn: () => repo.listRoutines({}),
   });
+  const today = useQuery({
+    queryKey: workoutKeys.today(sessionKey),
+    queryFn: () => repo.getWorkoutToday({}),
+  });
+  const canStart = today.data != null && today.data.sessions.length === 0;
   const library = useQuery({
     queryKey: workoutKeys.exercises(sessionKey, ""),
     queryFn: () => repo.listExercises({}),
@@ -140,16 +145,18 @@ export function RoutinesView({ sessionKey }: { sessionKey: string }) {
                 </p>
               ))}
             </CardContent>
-            <CardFooter>
-              <Button
-                type="button"
-                onClick={() =>
-                  void navigate({ to: `/workouts/start/${routine.id}` })
-                }
-              >
-                Start
-              </Button>
-            </CardFooter>
+            {canStart && (
+              <CardFooter>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    void navigate({ to: `/workouts/start/${routine.id}` })
+                  }
+                >
+                  Start
+                </Button>
+              </CardFooter>
+            )}
           </Card>
         ))
       )}

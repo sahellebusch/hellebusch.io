@@ -392,8 +392,6 @@ test("a first session can start without loads and learn them from logged sets", 
     session,
   );
   assert.equal(finished.status, 200);
-  assert.equal(typeof finished.body.preview.id, "string");
-  await confirm(post, session, finished.body.preview);
   const learned = await post("workout.listRoutines", {}, session);
   assert.equal(learned.body.items[0].groups[0].exercises[0].plannedLoad, 115);
   const again = await post(
@@ -402,7 +400,7 @@ test("a first session can start without loads and learn them from logged sets", 
     session,
   );
   assert.equal(again.status, 400);
-  assert.match(again.body.message, /Review volume suggestions/);
+  assert.match(again.body.message, /already trained today/);
 });
 
 test("hold and until-failure sets log actual seconds or reps and reject mixed payloads", async (t) => {

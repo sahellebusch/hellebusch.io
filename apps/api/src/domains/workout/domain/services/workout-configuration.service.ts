@@ -387,6 +387,16 @@ export class WorkoutConfigurationDomainService {
     }
   }
 
+  assertOneSessionPerDay(
+    sessions: readonly Pick<WorkoutSessionRecord, "status" | "performedOn">[],
+    today: string,
+  ): void {
+    this.assertNoActiveSession(sessions);
+    if (sessions.some((session) => session.performedOn === today)) {
+      throw new WorkoutRuleViolationError("You already trained today.");
+    }
+  }
+
   learnedRoutineLoads(
     routine: WorkoutRoutineRecord,
     session: WorkoutSessionRecord,
