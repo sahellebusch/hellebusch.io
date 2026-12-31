@@ -1,5 +1,5 @@
-import type { KeyboardEvent, ReactNode } from "react";
-import { ArrowUp, Lightbulb, ShieldCheck, X } from "lucide-react";
+import type { KeyboardEvent } from "react";
+import { ArrowUp, ShieldCheck } from "lucide-react";
 import { CHAT_MESSAGE_MAX } from "@house/contract";
 import {
   InputGroup,
@@ -9,13 +9,7 @@ import {
 } from "@house/ui/components/input-group";
 import type { HouseholdVm } from "./view-model";
 
-export function ChatComposer({
-  vm,
-  ideas,
-}: {
-  vm: HouseholdVm;
-  ideas?: ReactNode;
-}) {
+export function ChatComposer({ vm }: { vm: HouseholdVm }) {
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
@@ -35,7 +29,6 @@ export function ChatComposer({
         vm.ask(vm.draft);
       }}
     >
-      {ideas}
       <InputGroup>
         <InputGroupTextarea
           rows={1}
@@ -50,18 +43,6 @@ export function ChatComposer({
           onKeyDown={onKeyDown}
         />
         <InputGroupAddon align="block-end">
-          <InputGroupButton
-            size="sm"
-            aria-expanded={vm.ideas}
-            onClick={() => vm.setIdeas(!vm.ideas)}
-          >
-            {vm.ideas ? (
-              <X data-icon="inline-start" />
-            ) : (
-              <Lightbulb data-icon="inline-start" />
-            )}
-            Prompt ideas
-          </InputGroupButton>
           <span className="composer-count">
             {vm.draft.length}/{CHAT_MESSAGE_MAX.toLocaleString()}
           </span>

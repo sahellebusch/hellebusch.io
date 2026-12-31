@@ -89,7 +89,6 @@ export type StagedWorkoutPayload =
 
 export class WorkoutConfigurationDomainService {
   previewSaveExercise(
-    seat: number,
     existing: readonly WorkoutExerciseRecord[],
     input: {
       name: string;
@@ -130,7 +129,6 @@ export class WorkoutConfigurationDomainService {
           : input.restSeconds,
     };
     WorkoutExerciseEntity.create({
-      seat,
       revision: match?.revision ?? 0,
       exercise,
     });
@@ -240,7 +238,6 @@ export class WorkoutConfigurationDomainService {
           newExercises.push(created);
           library.push({
             ...created,
-            seat,
             nameKey: nameKey(created.name),
             revision: 0,
           });
@@ -303,7 +300,7 @@ export class WorkoutConfigurationDomainService {
   }
 
   planSessionUpdate(
-    seat: number,
+    _seat: number,
     exercises: readonly WorkoutExerciseRecord[],
     groups: readonly PlannedGroupInput[],
   ) {
@@ -340,7 +337,6 @@ export class WorkoutConfigurationDomainService {
         }
         if (!found) {
           const created = WorkoutExerciseEntity.create({
-            seat,
             revision: 0,
             exercise: {
               id: exerciseId,

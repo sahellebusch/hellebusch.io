@@ -12,7 +12,6 @@ import {
   Flame,
   FlaskConical,
   History,
-  Lightbulb,
   LockKeyhole,
   LogOut,
   Menu,
@@ -78,24 +77,21 @@ import { CyclesView } from "./domains/health/view/cycles";
 import { HistoryView } from "./domains/health/view/history";
 import { StreaksView } from "./domains/health/view/streaks";
 import { TodayView } from "./domains/health/view/today";
+import { HouseholdToday } from "./domains/today/view";
 import { WorkoutWorkspace } from "./domains/workout/view/workspace";
 import {
   headings,
   healthGroups,
-  workoutViews,
-  promptTopics,
   sections,
   useHousehold,
   type HealthView,
   type HouseholdVm,
-  type PromptTopic,
   type Section,
   type ToolStep,
   type TurnActivity,
 } from "./view-model";
 
-const icons: Record<PromptTopic, typeof CalendarDays> = {
-  schedules: CalendarDays,
+const icons: Record<Section, typeof CalendarDays> = {
   preferences: SlidersHorizontal,
 };
 
@@ -280,9 +276,9 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           New chat
         </Button>
         <SidebarDomain
-          label="Health"
-          open={vm.healthOpen}
-          onOpenChange={vm.setHealthOpen}
+          label="Wellness"
+          open={vm.wellnessOpen}
+          onOpenChange={vm.setWellnessOpen}
         >
           <Link
             to="/today"
@@ -312,30 +308,15 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
               </Link>
             );
           })}
-        </SidebarDomain>
-        <SidebarDomain
-          label="Workouts"
-          open={vm.workoutOpen}
-          onOpenChange={vm.setWorkoutOpen}
-        >
-          {workoutViews.map((entry) => (
-            <Link
-              key={entry.to}
-              to={entry.to}
-              data-active={
-                window.location.pathname === entry.to ||
-                (entry.to === "/workouts/today" &&
-                  window.location.pathname === "/workouts")
-                  ? true
-                  : undefined
-              }
-              onClick={() => vm.setMenu(false)}
-            >
-              <Dumbbell />
-              {entry.label}
-              <ChevronRight />
-            </Link>
-          ))}
+          <Link
+            to="/workouts"
+            data-active={vm.workoutBoard || undefined}
+            onClick={() => vm.setMenu(false)}
+          >
+            <Dumbbell />
+            Workouts
+            <ChevronRight />
+          </Link>
         </SidebarDomain>
         <nav aria-label="My settings">
           <h2>My settings</h2>
@@ -609,33 +590,6 @@ function Details({ data, section }: { data: Settings; section: Section }) {
           </div>
         ))}
       </dl>
-    </div>
-  );
-}
-
-function Ideas({ vm, section }: { vm: HouseholdVm; section?: Section }) {
-  const topics: readonly PromptTopic[] = section ? [section] : promptTopics;
-  return (
-    <div className="ideas">
-      <div>
-        <Lightbulb />
-        Choose a prompt to edit
-      </div>
-      {topics.map((key) => (
-        <div key={key}>
-          {!section && <h3>{headings[key]}</h3>}
-          {vm.examples![key].map((value) => (
-            <button
-              type="button"
-              key={value}
-              onClick={() => vm.go(vm.active, value)}
-            >
-              {value}
-              <ArrowUpRight />
-            </button>
-          ))}
-        </div>
-      ))}
     </div>
   );
 }
@@ -924,7 +878,7 @@ function Sources({ sources }: { sources: NonNullable<Reply["sources"]> }) {
 }
 
 function Composer({ vm }: { vm: HouseholdVm }) {
-  return <ChatComposer vm={vm} ideas={vm.ideas ? <Ideas vm={vm} /> : null} />;
+  return <ChatComposer vm={vm} />;
 }
 
 export function Household({ sessionKey }: { sessionKey: string }) {
@@ -969,14 +923,7 @@ export function Household({ sessionKey }: { sessionKey: string }) {
         {vm.error && <p role="alert">{vm.error}</p>}
         {vm.todayBoard ? (
           <div className="scroll">
-            <section className="peptide">
-              <h1>Today</h1>
-              <p className="lede">
-                Log today’s peptide and supplement actions.
-              </p>
-              <TodayView sessionKey={sessionKey} kind="peptide" />
-              <TodayView sessionKey={sessionKey} kind="supplement" />
-            </section>
+            <HouseholdToday sessionKey={sessionKey} />
           </div>
         ) : vm.regimen ? (
           <div className="scroll">
@@ -984,14 +931,13 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           </div>
         ) : vm.workoutBoard ? (
           <div className="scroll">
-            <WorkoutWorkspace sessionKey={sessionKey} />
+            <WorkoutWorkspace vm={vm} sessionKey={sessionKey} />
           </div>
         ) : vm.section ? (
           <div className="scroll">
             <section className="manage">
               <Details data={data} section={vm.section} />
               <NotificationSettings sessionKey={sessionKey} />
-              <Ideas vm={vm} section={vm.section} />
               <Link to="/">Back to chat</Link>
             </section>
           </div>

@@ -4,25 +4,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   CHAT_MESSAGE_MAX,
-  type Cycle,
   type Login,
   type RegimenKind,
   type ChatActivity,
   type ChatTranscriptTurn,
   type Reply,
-  type Settings,
 } from "@house/contract";
-import { healthKeys } from "./domains/health/model";
 import { identity, repository } from "./model";
 
 export const sections = ["preferences"] as const;
 export type Section = (typeof sections)[number];
 
-export const promptTopics = ["schedules", "preferences"] as const;
-export type PromptTopic = (typeof promptTopics)[number];
-
-export const headings: Record<PromptTopic, string> = {
-  schedules: "Schedules & cycles",
+export const headings: Record<Section, string> = {
   preferences: "Preferences",
 };
 
@@ -71,22 +64,38 @@ export const healthPaths = [
   ]),
 ];
 
+export type WorkoutView = "overview" | "routines" | "library";
+
 export const workoutViews = [
-  { view: "today", label: "Today", to: "/workouts/today" },
+  { view: "overview", label: "Overview", to: "/workouts" },
   { view: "routines", label: "Routines", to: "/workouts/routines" },
-  { view: "exercises", label: "Library", to: "/workouts/exercises" },
-  { view: "history", label: "History", to: "/workouts/history" },
-  { view: "week", label: "Week", to: "/workouts/week" },
+  { view: "library", label: "Library", to: "/workouts/exercises" },
 ] as const;
 
 export const workoutPaths = [
-  "/workouts",
+  "/workouts/today",
+  "/workouts/week",
+  "/workouts/history",
   ...workoutViews.map((entry) => entry.to),
   "/workouts/start/$routineId",
   "/workouts/suggestion/$id",
   "/workouts/session/$id",
   "/workouts/session/$id/recap",
 ];
+
+export function workoutViewFromPath(path: string): WorkoutView | undefined {
+  if (path === "/workouts/routines") return "routines";
+  if (path === "/workouts/exercises") return "library";
+  if (
+    path === "/workouts" ||
+    path === "/workouts/today" ||
+    path === "/workouts/week" ||
+    path === "/workouts/history"
+  ) {
+    return "overview";
+  }
+  return undefined;
+}
 
 export function useIdentity() {
   const setup = useQuery({
@@ -108,7 +117,7 @@ export function useIdentity() {
     setError("");
     try {
       await identity.login(input);
-      location.replace(location.pathname === "/today" ? "/today" : "/");
+      location.replace("/today");
     } catch (e) {
       if (e instanceof ORPCError && e.status === 429)
         setError("Too many attempts. Try again in a minute.");
@@ -127,7 +136,7 @@ export function useIdentity() {
     setError("");
     try {
       await identity.setup(input);
-      location.replace("/");
+      location.replace("/today");
     } catch (e) {
       if (e instanceof ORPCError && e.status === 429)
         setError("Too many attempts. Try again in a minute.");
@@ -162,38 +171,11 @@ export type TurnActivity = {
 type Turn = ChatTranscriptTurn;
 export type LiveTurn = TurnActivity & { question: string; text: string };
 
-function suggestions(data: Settings, cycles: readonly Cycle[]) {
-  const first = cycles[0];
-  const name = first?.name ?? "Morning";
-  const time = first?.times[0] === "07:30" ? "8 am" : "7:30 am";
-  const prefs = data.preferences;
-  return {
-    schedules: [
-      first ? `Move ${name} to ${time}` : `Schedule Morning daily at ${time}`,
-      `Schedule ${name} on Mon, Wed, Fri at 8 am`,
-      `Set ${name} to 5 days on, 2 days off${first ? "" : " at 8 am"}`,
-      `Schedule Evening every 2 days at 6 pm`,
-      `Schedule ${name} daily at 8 am and 5 pm`,
-      ...(first ? [`Set ${name} to continuous`] : []),
-      ...(first ? [`End schedule ${name}`] : []),
-    ],
-    preferences: [
-      `Use a ${prefs.clock === "12h" ? "24" : "12"}-hour clock`,
-      `Set my time zone to ${prefs.timeZone === "America/Boise" ? "America/Chicago" : "America/Boise"}`,
-      `Call me ${prefs.displayName}`,
-    ],
-  };
-}
-
 export function useHousehold(sessionKey: string) {
   const repo = useMemo(() => repository(sessionKey), [sessionKey]);
   const cache = useQueryClient();
   const queryKey = ["settings", sessionKey];
   const settings = useQuery({ queryKey, queryFn: () => repo.getSettings({}) });
-  const peptideCycles = useQuery({
-    queryKey: healthKeys.cycles("peptide", sessionKey),
-    queryFn: () => repo.listCycles({ kind: "peptide" }),
-  });
   const conversations = useQuery({
     queryKey: ["chats", sessionKey],
     queryFn: () => repo.listConversations({}),
@@ -204,15 +186,14 @@ export function useHousehold(sessionKey: string) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
-  const [ideas, setIdeas] = useState(false);
-  const [healthOpen, setHealthOpen] = useState(true);
-  const [workoutOpen, setWorkoutOpen] = useState(true);
+  const [wellnessOpen, setWellnessOpen] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === `/${name}`);
   const todayBoard = path === "/today";
   const workoutBoard = path === "/workouts" || path.startsWith("/workouts/");
+  const workoutView = workoutViewFromPath(path);
   const regimen = useMemo(() => {
     for (const group of healthGroups) {
       if (path === group.basePath) {
@@ -225,11 +206,8 @@ export function useHousehold(sessionKey: string) {
   }, [path]);
   const activeHealthKind = regimen?.kind;
   useEffect(() => {
-    if (activeHealthKind) setHealthOpen(true);
-  }, [activeHealthKind]);
-  useEffect(() => {
-    if (workoutBoard) setWorkoutOpen(true);
-  }, [workoutBoard]);
+    if (todayBoard || activeHealthKind || workoutBoard) setWellnessOpen(true);
+  }, [todayBoard, activeHealthKind, workoutBoard]);
   const navigate = useNavigate();
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [sending, setSending] = useState(false);
@@ -264,26 +242,24 @@ export function useHousehold(sessionKey: string) {
   }
   const busy = sending || decide.isPending;
   useEffect(() => {
-    void [active, turns, busy, section, ideas, live];
+    void [active, turns, busy, section, live];
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [active, turns, busy, section, ideas, live]);
+  }, [active, turns, busy, section, live]);
   useEffect(() => {
-    if (!menu && !ideas) return;
+    if (!menu) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setMenu(false);
-        setIdeas(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menu, ideas]);
-  function go(id: string, example = "") {
+  }, [menu]);
+  function go(id: string) {
     setMenu(false);
-    setIdeas(false);
     setError("");
     setActive(id);
-    setDraft(example);
+    setDraft("");
     if (!id) setTurns([]);
     else {
       void repo
@@ -312,6 +288,11 @@ export function useHousehold(sessionKey: string) {
     setError("");
     void navigate({ to: healthPathFor(kind, view) });
   }
+  function openWorkoutView(view: WorkoutView) {
+    setError("");
+    const match = workoutViews.find((entry) => entry.view === view);
+    void navigate({ to: match?.to ?? "/workouts" });
+  }
   function ask(value: string) {
     const message = value.trim();
     if (!message || busy) return;
@@ -321,7 +302,6 @@ export function useHousehold(sessionKey: string) {
     }
     setError("");
     setDraft("");
-    setIdeas(false);
     void sendMessage(message);
   }
   async function sendMessage(message: string) {
@@ -419,13 +399,13 @@ export function useHousehold(sessionKey: string) {
     section,
     todayBoard,
     workoutBoard,
+    workoutView,
     regimen,
-    healthOpen,
-    setHealthOpen,
-    workoutOpen,
-    setWorkoutOpen,
+    wellnessOpen,
+    setWellnessOpen,
     healthPathFor,
     openHealthView,
+    openWorkoutView,
     chats: conversations.data?.items ?? [],
     turns,
     active,
@@ -438,16 +418,11 @@ export function useHousehold(sessionKey: string) {
     input,
     menu,
     setMenu,
-    ideas,
-    setIdeas,
     draft,
     setDraft,
     error,
     pending: live?.question ?? null,
     live,
-    examples: settings.data
-      ? suggestions(settings.data, peptideCycles.data?.items ?? [])
-      : undefined,
     latestPreview,
   };
 }

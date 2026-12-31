@@ -372,9 +372,6 @@ export const workoutExercises = pgTable(
   "workout_exercises",
   {
     id: text("id").primaryKey(),
-    seat: integer("seat")
-      .notNull()
-      .references(() => members.seat, { onDelete: "cascade" }),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     notes: text("notes").notNull().default(""),
@@ -388,12 +385,7 @@ export const workoutExercises = pgTable(
     revision: integer("revision").notNull().default(0),
     seq: integer("seq").generatedAlwaysAsIdentity(),
   },
-  (table) => [
-    uniqueIndex("workout_exercises_seat_name_key_idx").on(
-      table.seat,
-      table.nameKey,
-    ),
-  ],
+  (table) => [uniqueIndex("workout_exercises_name_key_idx").on(table.nameKey)],
 );
 
 export const workoutRoutines = pgTable(

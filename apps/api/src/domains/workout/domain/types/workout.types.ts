@@ -73,7 +73,6 @@ export interface WorkoutPreferencesRecord {
 
 export interface WorkoutExerciseRecord {
   readonly id: string;
-  readonly seat: number;
   readonly name: string;
   readonly nameKey: string;
   readonly notes: string;

@@ -781,6 +781,31 @@ export const weeklyRecap = z.strictObject({
 });
 export type WeeklyRecap = z.infer<typeof weeklyRecap>;
 
+export const householdCalendarEntry = z.strictObject({
+  date: z.iso.date(),
+  seat: z.union([z.literal(1), z.literal(2)]),
+  displayName: z.string(),
+  kind: z.enum(["session", "activity"]),
+  title: workoutName,
+  sessionId: entityId.nullable(),
+  volume: z.number().nullable(),
+  durationSeconds: z.number().int().nullable(),
+});
+export type HouseholdCalendarEntry = z.infer<typeof householdCalendarEntry>;
+
+export const householdCalendar = z.strictObject({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  members: z.array(
+    z.strictObject({
+      seat: z.union([z.literal(1), z.literal(2)]),
+      displayName: z.string(),
+    }),
+  ),
+  entries: z.array(householdCalendarEntry),
+});
+export type HouseholdCalendar = z.infer<typeof householdCalendar>;
+
 export const workoutToday = z.strictObject({
   date: z.iso.date(),
   sessions: z.array(
@@ -1248,6 +1273,14 @@ export const contract = {
   getWeeklyRecap: post("workout.getWeeklyRecap")
     .input(z.strictObject({ weekStart: z.iso.date().optional() }))
     .output(weeklyRecap),
+  listHouseholdCalendar: post("workout.listHouseholdCalendar")
+    .input(
+      z.strictObject({
+        from: z.iso.date(),
+        to: z.iso.date(),
+      }),
+    )
+    .output(householdCalendar),
   listActivityNames: post("workout.listActivityNames")
     .input(empty)
     .output(z.strictObject({ names: z.array(workoutName) })),
@@ -1295,6 +1328,18 @@ export const contract = {
         load: z.number().min(0).max(10_000),
         loadUnit,
         note: z.string().trim().max(240).optional(),
+        setIndex: z.number().int().min(0).max(40).optional(),
+      }),
+    )
+    .output(logSetResult),
+  updateSet: post("workout.updateSet")
+    .input(
+      z.strictObject({
+        logId: entityId,
+        reps: z.number().int().min(0).max(200).optional(),
+        holdSeconds: holdSeconds.optional(),
+        load: z.number().min(0).max(10_000),
+        loadUnit,
       }),
     )
     .output(logSetResult),

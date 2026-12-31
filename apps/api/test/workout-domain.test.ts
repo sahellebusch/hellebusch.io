@@ -374,7 +374,6 @@ test("workout entities own seat, rest, frequency, and effort constraints", () =>
   assert.throws(
     () =>
       WorkoutExerciseEntity.create({
-        seat: 1,
         revision: -1,
         exercise: {
           id: exerciseId,
@@ -556,4 +555,27 @@ test("session aggregate logs and reclassifies sets", () => {
   const working = logged.reclassifySet(logId, "working");
   assert.equal(working.logs[0]?.setKind, "working");
   assert.equal(working.logs[0]?.setIndex, 0);
+  const updated = working.updateSet(logId, {
+    reps: 6,
+    holdSeconds: null,
+    load: 145,
+    loadUnit: "lb",
+  });
+  assert.equal(updated.logs[0]?.reps, 6);
+  assert.equal(updated.logs[0]?.load, 145);
+  const skipped = session.logSet({
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FB0",
+    groupId,
+    exerciseId,
+    setKind: "working",
+    setIndex: 2,
+    reps: 5,
+    holdSeconds: null,
+    load: 135,
+    loadUnit: "lb",
+    note: "",
+    loggedAt: "2026-12-29T10:06:00",
+  });
+  assert.equal(skipped.logs[0]?.setIndex, 2);
+  assert.equal(skipped.nextSetIndex(exerciseId, "working"), 0);
 });

@@ -9,6 +9,7 @@ import {
 import { Button } from "@house/ui/components/button";
 import { Field, FieldGroup, FieldLabel } from "@house/ui/components/field";
 import { Input } from "@house/ui/components/input";
+import { Toaster } from "@house/ui/components/sonner";
 import "@house/ui/styles/globals.css";
 import "streamdown/styles.css";
 import "./style.css";
@@ -185,5 +186,6 @@ const client = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <RouterProvider router={router} />
+    <Toaster position="top-center" duration={4000} />
   </QueryClientProvider>,
 );

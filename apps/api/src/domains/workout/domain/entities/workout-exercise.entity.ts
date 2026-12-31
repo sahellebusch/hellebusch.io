@@ -2,7 +2,6 @@ import { z } from "zod";
 import { WorkoutRuleViolationError } from "../errors/workout.error";
 import {
   assertWorkoutRevision,
-  assertWorkoutSeat,
   domainEffortKinds,
   domainEntityId,
   domainLoadUnits,
@@ -26,7 +25,6 @@ const exerciseSchema = z.strictObject({
 
 export class WorkoutExerciseEntity {
   readonly id: string;
-  readonly seat: number;
   readonly name: string;
   readonly nameKey: string;
   readonly notes: string;
@@ -40,12 +38,10 @@ export class WorkoutExerciseEntity {
   readonly revision: number;
 
   private constructor(props: {
-    seat: number;
     revision: number;
     exercise: z.infer<typeof exerciseSchema>;
   }) {
     this.id = props.exercise.id;
-    this.seat = props.seat;
     this.name = props.exercise.name;
     this.nameKey = nameKey(props.exercise.name);
     this.notes = props.exercise.notes;
@@ -60,11 +56,9 @@ export class WorkoutExerciseEntity {
   }
 
   static create(props: {
-    seat: number;
     revision: number;
     exercise: unknown;
   }): WorkoutExerciseEntity {
-    assertWorkoutSeat(props.seat);
     assertWorkoutRevision(props.revision);
     const parsed = exerciseSchema.safeParse(props.exercise);
     if (!parsed.success) {
@@ -73,7 +67,6 @@ export class WorkoutExerciseEntity {
       );
     }
     return new WorkoutExerciseEntity({
-      seat: props.seat,
       revision: props.revision,
       exercise: parsed.data,
     });
@@ -82,7 +75,6 @@ export class WorkoutExerciseEntity {
   snapshot(): WorkoutExerciseRecord {
     return {
       id: this.id,
-      seat: this.seat,
       name: this.name,
       nameKey: this.nameKey,
       notes: this.notes,

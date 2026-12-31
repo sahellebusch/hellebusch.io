@@ -7,6 +7,8 @@ export const workoutKeys = {
   history: (sessionKey: string) => ["workout", "history", sessionKey] as const,
   week: (sessionKey: string, weekStart?: string) =>
     ["workout", "week", sessionKey, weekStart ?? ""] as const,
+  calendar: (sessionKey: string, from: string, to: string) =>
+    ["workout", "calendar", sessionKey, from, to] as const,
   session: (sessionKey: string, id: string) =>
     ["workout", "session", sessionKey, id] as const,
   recap: (sessionKey: string, id: string) =>
