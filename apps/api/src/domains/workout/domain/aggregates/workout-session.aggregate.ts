@@ -171,12 +171,19 @@ export class WorkoutSessionAggregate {
   }
 
   nextSetIndex(exerciseId: string, setKind: "warmup" | "working"): number {
-    return this.logs.filter(
-      (log) =>
-        log.exerciseId === exerciseId &&
-        log.setKind === setKind &&
-        log.voidedAt === null,
-    ).length;
+    const used = new Set(
+      this.logs
+        .filter(
+          (log) =>
+            log.exerciseId === exerciseId &&
+            log.setKind === setKind &&
+            log.voidedAt === null,
+        )
+        .map((log) => log.setIndex),
+    );
+    let index = 0;
+    while (used.has(index)) index += 1;
+    return index;
   }
 
   withGroups(
@@ -220,9 +227,23 @@ export class WorkoutSessionAggregate {
     loadUnit: "lb" | "kg";
     note: string;
     loggedAt: string;
+    setIndex?: number;
   }): WorkoutSessionAggregate {
     this.assertMutable();
     this.plannedExercise(input.groupId, input.exerciseId);
+    const setIndex =
+      input.setIndex ?? this.nextSetIndex(input.exerciseId, input.setKind);
+    if (
+      this.logs.some(
+        (log) =>
+          log.exerciseId === input.exerciseId &&
+          log.setKind === input.setKind &&
+          log.setIndex === setIndex &&
+          log.voidedAt === null,
+      )
+    ) {
+      throw new WorkoutRuleViolationError("That set is already logged.");
+    }
     return WorkoutSessionAggregate.create({
       seat: this.seat,
       revision: this.revision,
@@ -234,7 +255,7 @@ export class WorkoutSessionAggregate {
             id: input.id,
             groupId: input.groupId,
             exerciseId: input.exerciseId,
-            setIndex: this.nextSetIndex(input.exerciseId, input.setKind),
+            setIndex,
             setKind: input.setKind,
             reps: input.reps,
             holdSeconds: input.holdSeconds,
@@ -245,6 +266,43 @@ export class WorkoutSessionAggregate {
             voidedAt: null,
           },
         ],
+      },
+    });
+  }
+
+  updateSet(
+    logId: string,
+    input: {
+      reps: number | null;
+      holdSeconds: number | null;
+      load: number;
+      loadUnit: "lb" | "kg";
+    },
+  ): WorkoutSessionAggregate {
+    this.assertMutable();
+    const current = this.logs.find(
+      (log) => log.id === logId && log.voidedAt === null,
+    );
+    if (!current) {
+      throw new WorkoutRuleViolationError("That set was not found.");
+    }
+    this.plannedExercise(current.groupId, current.exerciseId);
+    return WorkoutSessionAggregate.create({
+      seat: this.seat,
+      revision: this.revision,
+      session: {
+        ...this.sessionState(),
+        logs: this.logs.map((log) =>
+          log.id === logId
+            ? {
+                ...log,
+                reps: input.reps,
+                holdSeconds: input.holdSeconds,
+                load: input.load,
+                loadUnit: input.loadUnit,
+              }
+            : log,
+        ),
       },
     });
   }

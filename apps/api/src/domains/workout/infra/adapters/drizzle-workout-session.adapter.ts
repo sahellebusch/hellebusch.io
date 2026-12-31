@@ -231,6 +231,11 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
           groupId: log.groupId,
           setIndex: log.setIndex,
           setKind: log.setKind,
+          reps: log.reps,
+          holdSeconds: log.holdSeconds,
+          load: log.load,
+          loadUnit: log.loadUnit,
+          note: log.note,
           voidedAt: log.voidedAt,
         })
         .where(eq(workoutSetLogs.id, log.id));

@@ -50,7 +50,7 @@ export class WorkoutOrpcController {
   @Implement(contract.listExercises)
   listExercises(@MemberSession() session: Session) {
     return implement(contract.listExercises).handler(({ input }) =>
-      this.workout.listExercises(session.seat, input.query),
+      this.workout.listExercises(session, input.query),
     );
   }
 
@@ -103,6 +103,13 @@ export class WorkoutOrpcController {
     );
   }
 
+  @Implement(contract.listHouseholdCalendar)
+  listHouseholdCalendar(@MemberSession() session: Session) {
+    return implement(contract.listHouseholdCalendar).handler(({ input }) =>
+      this.workout.listHouseholdCalendar(session.seat, input),
+    );
+  }
+
   @Implement(contract.listActivityNames)
   listActivityNames(@MemberSession() session: Session) {
     return implement(contract.listActivityNames).handler(() =>
@@ -149,6 +156,13 @@ export class WorkoutOrpcController {
   logSet(@MemberSession() session: Session) {
     return implement(contract.logSet).handler(({ input }) =>
       this.workout.logSet(session.seat, input),
+    );
+  }
+
+  @Implement(contract.updateSet)
+  updateSet(@MemberSession() session: Session) {
+    return implement(contract.updateSet).handler(({ input }) =>
+      this.workout.updateSet(session.seat, input),
     );
   }
 

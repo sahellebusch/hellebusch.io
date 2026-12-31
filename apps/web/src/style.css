@@ -13,8 +13,7 @@ aside,
 .welcome,
 .profile > div,
 .review,
-.diff,
-.ideas {
+.diff {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -30,8 +29,6 @@ aside nav a,
 .composer p,
 .review > div:first-child,
 .review footer,
-.ideas > div:first-child,
-.ideas button,
 .details dl > div,
 .diff span {
   display: flex;
@@ -193,8 +190,7 @@ aside nav a,
 }
 aside nav svg,
 .recent svg,
-header svg,
-.ideas svg {
+header svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -220,8 +216,7 @@ aside nav a:hover,
 aside [aria-current="page"],
 aside nav a[data-active],
 .recent button[aria-current="true"],
-.profile button:hover,
-.ideas button:hover {
+.profile button:hover {
   background: color-mix(in srgb, var(--sage) 22%, transparent);
 }
 .profile {
@@ -380,53 +375,104 @@ header span svg {
   width: 15px;
   height: 15px;
 }
-.ideas {
-  font-size: 14px;
-  padding: 16px;
-  gap: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.composer .ideas {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  width: 100%;
-  max-height: 40dvh;
-  overflow: auto;
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--charcoal) 8%, transparent);
-}
-.ideas > div:first-child,
-.ideas h3 {
-  font: 600 14px var(--font-sans);
-  padding: 8px 12px;
-}
-.ideas h3 {
-  color: var(--olive);
-}
-.ideas button {
-  width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  justify-content: space-between;
-  border-radius: 8px;
-}
 .peptide,
-.health-panel {
+.health-panel,
+.workout {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-.peptide {
-  width: min(100%, 740px);
+.peptide,
+.workout {
+  width: min(100%, 860px);
   margin: 0 auto;
   padding: 36px 0 48px;
 }
-.peptide h1 {
+.peptide.today {
+  width: min(100%, 960px);
+}
+.today-widgets {
+  display: grid;
+  gap: 16px;
+}
+.today-widget {
+  --today-accent: var(--olive);
+  --today-wash: color-mix(in srgb, var(--olive) 14%, var(--surface));
+  overflow: hidden;
+  padding-top: 0;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--today-accent) 28%, var(--line));
+}
+.today-widget[data-domain="peptide"] {
+  --today-accent: var(--olive);
+  --today-wash: color-mix(in srgb, var(--olive) 16%, var(--surface));
+}
+.today-widget[data-domain="supplement"] {
+  --today-accent: var(--taupe);
+  --today-wash: color-mix(in srgb, var(--taupe) 18%, var(--surface));
+}
+.today-widget[data-domain="workout"] {
+  --today-accent: var(--charcoal);
+  --today-wash: color-mix(in srgb, var(--sage) 22%, var(--surface));
+}
+.today-widget [data-slot="card-header"] {
+  padding-top: 16px;
+  padding-bottom: 14px;
+  background: var(--today-wash);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--today-accent) 18%, var(--line));
+}
+.today-widget-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.today-widget-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--today-accent) 16%, var(--surface));
+  color: var(--today-accent);
+}
+.today-widget-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.today-widget [data-slot="badge"][data-variant="default"] {
+  background: var(--today-accent);
+  color: var(--surface);
+}
+.today-widget [data-slot="item"][data-variant="outline"] {
+  background: var(--cream);
+  border-color: color-mix(in srgb, var(--today-accent) 22%, var(--line));
+}
+.today-widget [data-slot="item"][data-variant="muted"] {
+  background: color-mix(in srgb, var(--today-accent) 8%, var(--cream));
+}
+.today-widget [data-slot="empty"] {
+  background: var(--cream);
+}
+.today-workout {
+  grid-column: 1 / -1;
+}
+@media (min-width: 760px) {
+  .today-widgets {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.peptide h1,
+.workout h1 {
   font-size: 32px;
 }
+.peptide h2 {
+  font-size: 20px;
+}
 .peptide .lede,
-.peptide .banner {
+.peptide .banner,
+.workout .lede {
   color: var(--olive);
 }
 .peptide .row,
@@ -651,36 +697,192 @@ header span svg {
     padding: 0 10px;
     height: 44px;
   }
-  .composer .ideas {
-    max-height: 34dvh;
-    padding: 8px;
-  }
 }
 
-.workout,
+.workout-stack,
 .workout-form,
 .workout-exercise,
-.workout-suggest-row {
+.workout-suggest-row,
+.workout-day-list,
+.workout-library-list,
+.workout-picker,
+.workout-draft-exercise {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+.workout-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.8fr);
+  gap: 16px;
+}
+.workout-overview-main,
+.workout-overview-side,
+.workout-week-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .workout-actions,
-.workout-rest {
+.workout-rest,
+.workout-log-buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
+.workout-session-card {
+  overflow: hidden;
+  padding-top: 0;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--charcoal) 18%, var(--line));
+}
+.workout-session-card [data-slot="card-header"] {
+  padding-top: 14px;
+  padding-bottom: 12px;
+  background: color-mix(in srgb, var(--sage) 22%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--charcoal) 12%, var(--line));
+}
+.workout-exercise-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.workout-exercise-head h3,
+.workout-exercise h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.workout-add-exercise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.workout-add-exercise [data-slot="field"] {
+  flex: 1 1 220px;
+}
+.workout-set-list {
+  display: grid;
+  grid-template-columns: 4.75rem 5.5rem 5.25rem;
+  column-gap: 10px;
+  row-gap: 8px;
+  width: max-content;
+  max-width: 100%;
+}
+.workout-set-head,
+.workout-set-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+.workout-set-head {
+  color: var(--olive);
+  font-size: 13px;
+}
+.workout-set-row > button,
+.workout-set-action {
+  width: 100%;
+  justify-self: stretch;
+}
+.workout-set-row[data-kind="warmup"] input {
+  background: color-mix(in srgb, var(--sage) 12%, var(--surface));
+}
+.workout-rest {
+  padding: 10px 0 0;
+}
+@media (max-width: 640px) {
+  .workout-set-list {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .workout-set-row {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .workout-set-action {
+    width: auto;
+    justify-self: end;
+  }
+}
 .workout select {
   height: 40px;
 }
-.workout-celebrate {
-  position: relative;
+.workout-calendar {
+  width: 100%;
+}
+.workout-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--olive);
+}
+.workout-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workout-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+.workout-swatch.seat1 {
+  background: var(--olive);
+}
+.workout-swatch.seat2 {
+  background: var(--taupe);
+}
+.workout-day-seat1 button {
+  background: color-mix(in srgb, var(--olive) 28%, var(--cream));
+}
+.workout-day-seat2 button {
+  background: color-mix(in srgb, var(--taupe) 32%, var(--cream));
+}
+.workout-day-both button {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--olive) 40%, var(--cream)) 50%,
+    color-mix(in srgb, var(--taupe) 42%, var(--cream)) 50%
+  );
+}
+.workout-day-activity button {
+  box-shadow: inset 0 0 0 1px var(--oak);
+}
+.workout-day-list > div,
+.workout-week-stats p {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.workout-week-stats span {
+  color: var(--olive);
+  font-size: 13px;
+}
+.workout-compare,
+.workout-suggest-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.workout-routine-groups p {
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .workout-overview {
+    grid-template-columns: 1fr;
+  }
+}
+.workout-confetti {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
-  padding: 16px;
-  border: 1px solid var(--oak);
-  background: var(--cream);
+  pointer-events: none;
 }
 .workout-confetti span {
   position: absolute;
@@ -688,14 +890,14 @@ header span svg {
   width: 8px;
   height: 12px;
   background: var(--taupe);
-  animation: workout-fall 1.6s linear infinite;
+  animation: workout-fall 1.6s linear forwards;
 }
 .workout-confetti span:nth-child(odd) {
   background: var(--olive);
 }
 @keyframes workout-fall {
   to {
-    transform: translateY(80px) rotate(180deg);
+    transform: translateY(100vh) rotate(180deg);
     opacity: 0;
   }
 }

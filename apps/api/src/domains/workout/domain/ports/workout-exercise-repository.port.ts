@@ -9,18 +9,16 @@ export type WorkoutExerciseWhereUnique = WhereUnique<{
   nameKey: string;
 }>;
 
-export type WorkoutExerciseWhere = {
-  readonly seat: number;
-} & Where<{
+export type WorkoutExerciseWhere = Where<{
   query: string;
 }>;
 
 export type FindOneWorkoutExerciseOptions = {
-  where: WorkoutExerciseWhereUnique & { seat: number };
+  where: WorkoutExerciseWhereUnique;
 };
 
 export type FindManyWorkoutExerciseOptions = {
-  where: WorkoutExerciseWhere;
+  where?: WorkoutExerciseWhere;
 };
 
 export abstract class WorkoutExerciseRepositoryPort {

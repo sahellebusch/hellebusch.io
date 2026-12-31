@@ -43,12 +43,9 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
       .select()
       .from(workoutExercises)
       .where(
-        and(
-          eq(workoutExercises.seat, where.seat),
-          where.id
-            ? eq(workoutExercises.id, where.id)
-            : eq(workoutExercises.nameKey, where.nameKey ?? ""),
-        ),
+        where.id
+          ? eq(workoutExercises.id, where.id)
+          : eq(workoutExercises.nameKey, where.nameKey ?? ""),
       )
       .limit(1);
     return row ? this.toDomain(row) : null;
@@ -57,14 +54,11 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
   async findMany({
     where,
   }: FindManyWorkoutExerciseOptions): Promise<WorkoutExerciseEntity[]> {
-    const conditions = [eq(workoutExercises.seat, where.seat)];
-    if (where.query) {
-      conditions.push(ilike(workoutExercises.name, `%${where.query}%`));
-    }
+    const query = where?.query;
     const rows = await this.db
       .select()
       .from(workoutExercises)
-      .where(and(...conditions))
+      .where(query ? ilike(workoutExercises.name, `%${query}%`) : undefined)
       .orderBy(asc(workoutExercises.seq));
     return rows.map((row) => this.toDomain(row));
   }
@@ -92,7 +86,6 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
       .where(
         and(
           eq(workoutExercises.id, entity.id),
-          eq(workoutExercises.seat, entity.seat),
           eq(workoutExercises.revision, expectedRevision),
         ),
       )
@@ -103,7 +96,6 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
 
   private toDomain(row: ExerciseRow): WorkoutExerciseEntity {
     return WorkoutExerciseEntity.create({
-      seat: row.seat,
       revision: row.revision,
       exercise: {
         id: row.id,
@@ -123,7 +115,6 @@ export class DrizzleWorkoutExerciseAdapter extends WorkoutExerciseRepositoryPort
   private toRecord(entity: WorkoutExerciseEntity) {
     return {
       id: entity.id,
-      seat: entity.seat,
       name: entity.name,
       nameKey: entity.nameKey,
       notes: entity.notes,
