@@ -12,12 +12,12 @@ import type {
   ExtractedCycleIntent,
 } from "../../domain/services/chat-cycle-intent.service";
 import { HealthChatToolService } from "../services/health-chat-tool.service";
-import { chatInputSchema } from "./chat-input-schema";
+import { chatInputSchema } from "../../../../shared/chat-input-schema";
 import {
   ChatTool,
   type ChatToolProvider,
   type ChatToolScope,
-} from "./chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
 
 const HEALTH_TOOL_DESCRIPTIONS: Record<HealthOperation, string> = {
   saveCycle:

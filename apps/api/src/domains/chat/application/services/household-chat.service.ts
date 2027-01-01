@@ -37,7 +37,7 @@ import {
 import { ChatModelPort } from "../../domain/ports/chat-model.port";
 import { ChatGuardrailsDomainService } from "../../domain/services/chat-guardrails.service";
 import type { ChatTurnActivityRecord } from "../../domain/types/chat-transcript.types";
-import type { ChatToolScope } from "../tools/chat-tool.decorator";
+import type { ChatToolScope } from "../../../../shared/chat-tool.decorator";
 import { ChatConversationService } from "./chat-conversation.service";
 import { ChatToolRegistryService } from "./chat-tool-registry.service";
 import { PreviewDecisionService } from "./preview-decision.service";

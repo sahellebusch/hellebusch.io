@@ -19,7 +19,6 @@ import { PreviewDecisionService } from "./application/services/preview-decision.
 import { HealthTool } from "./application/tools/health.tool";
 import { RegimenTool } from "./application/tools/regimen.tool";
 import { SettingsTool } from "./application/tools/settings.tool";
-import { KitchenTool } from "./application/tools/kitchen.tool";
 import { WorkoutTool } from "./application/tools/workout.tool";
 import { ChatModelPort } from "./domain/ports/chat-model.port";
 import { ChatTranscriptRepositoryPort } from "./domain/ports/chat-transcript-repository.port";
@@ -59,7 +58,6 @@ export function registerChatModule(
       HealthTool,
       RegimenTool,
       WorkoutTool,
-      KitchenTool,
       ChatToolRegistryService,
       PreviewDecisionService,
       {

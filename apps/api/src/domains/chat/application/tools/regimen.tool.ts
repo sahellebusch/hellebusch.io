@@ -5,12 +5,12 @@ import {
   GetRegimenFactsQuery,
   GetRegimenFactsQueryHandler,
 } from "../../../health/application/cqrs/queries/get-regimen-facts.query";
-import { chatInputSchema } from "./chat-input-schema";
+import { chatInputSchema } from "../../../../shared/chat-input-schema";
 import {
   ChatTool,
   type ChatToolProvider,
   type ChatToolScope,
-} from "./chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
 
 @ChatTool()
 export class RegimenTool implements ChatToolProvider {

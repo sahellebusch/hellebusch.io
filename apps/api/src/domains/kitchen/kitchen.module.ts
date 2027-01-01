@@ -8,6 +8,7 @@ import { ImportKitchenRecipeQueryHandler } from "./application/cqrs/queries/impo
 import { ListKitchenRecipesQueryHandler } from "./application/cqrs/queries/list-kitchen-recipes.query";
 import { SearchKitchenRecipesQueryHandler } from "./application/cqrs/queries/search-kitchen-recipes.query";
 import { KitchenService } from "./application/services/kitchen.service";
+import { KitchenTool } from "./application/tools/kitchen.tool";
 import { KitchenRecipeRepositoryPort } from "./domain/ports/kitchen-recipe-repository.port";
 import { RecipeDraftPort } from "./domain/ports/recipe-draft.port";
 import { RecipeSourcePort } from "./domain/ports/recipe-source.port";
@@ -28,6 +29,7 @@ const kitchenCoreProviders = [
     useClass: DrizzleKitchenRecipeAdapter,
   },
   KitchenService,
+  KitchenTool,
   StageKitchenPreviewCommandHandler,
   ApplyKitchenPreviewCommandHandler,
   GetKitchenRecipeQueryHandler,

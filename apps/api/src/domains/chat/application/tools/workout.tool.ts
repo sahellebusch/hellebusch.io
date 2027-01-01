@@ -13,12 +13,12 @@ import {
   GetWorkoutFactsQuery,
   GetWorkoutFactsQueryHandler,
 } from "../../../workout/application/cqrs/queries/get-workout-facts.query";
-import { chatInputSchema } from "./chat-input-schema";
+import { chatInputSchema } from "../../../../shared/chat-input-schema";
 import {
   ChatTool,
   type ChatToolProvider,
   type ChatToolScope,
-} from "./chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
 
 const WORKOUT_TOOL_DESCRIPTIONS: Record<WorkoutOperation, string> = {
   saveExercise:

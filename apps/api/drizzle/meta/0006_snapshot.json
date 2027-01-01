@@ -1,5 +1,5 @@
 {
-  "id": "938340a7-7797-4a35-ac0b-f6b813dd89fe",
+  "id": "83053908-8d37-45ac-be8e-d68a6f6edae5",
   "prevId": "df48622a-a5d6-4178-825f-ba49a69cd7ef",
   "version": "7",
   "dialect": "postgresql",
@@ -132,6 +132,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "images": {
+          "name": "images",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "text": {
           "name": "text",
@@ -1429,6 +1435,18 @@
           "notNull": true,
           "default": "''"
         },
+        "photo_media_type": {
+          "name": "photo_media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "photo_data": {
+          "name": "photo_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "search_text": {
           "name": "search_text",
           "type": "text",
@@ -1525,6 +1543,10 @@
         "kitchen_recipes_revision_check": {
           "name": "kitchen_recipes_revision_check",
           "value": "\"kitchen_recipes\".\"revision\" >= 0"
+        },
+        "kitchen_recipes_photo_check": {
+          "name": "kitchen_recipes_photo_check",
+          "value": "(\n        (\"kitchen_recipes\".\"photo_media_type\" is null and \"kitchen_recipes\".\"photo_data\" is null)\n        or (\n          \"kitchen_recipes\".\"photo_media_type\" in ('image/jpeg', 'image/png', 'image/webp')\n          and \"kitchen_recipes\".\"photo_data\" is not null\n        )\n      )"
         }
       },
       "isRLSEnabled": false

@@ -47,22 +47,8 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1798817264716,
+      "when": 1798825873975,
       "tag": "0006_add_kitchen_recipes",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1798820001953,
-      "tag": "0007_add_chat_turn_images",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1798823293394,
-      "tag": "0008_add_kitchen_recipe_photos",
       "breakpoints": true
     }
   ]

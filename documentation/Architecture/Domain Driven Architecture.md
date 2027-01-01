@@ -96,15 +96,15 @@ flowchart TD
 
 ### Domains in `@house/api`
 
-| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                                                            |
-| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool` + `WorkoutTool` + `KitchenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
-| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                                                 |
-| Product    | `product`    | `workout`  | Exercise library, weekly-goal routines, session logs, hold and until-failure sets, recaps, and volume suggestions (`workout.*`)                                                                                           |
-| Product    | `product`    | `kitchen`  | Household recipe book, full-text search, URL and paste import, and recipe save previews (`kitchen.*`)                                                                                                                     |
-| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                                                              |
-| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                                                     |
-| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                                                      |
+| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                                                                                                      |
+| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool` + `WorkoutTool`, plus discovered Domain-owned tools such as `KitchenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
+| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                                                                                           |
+| Product    | `product`    | `workout`  | Exercise library, weekly-goal routines, session logs, hold and until-failure sets, recaps, and volume suggestions (`workout.*`)                                                                                                                                     |
+| Product    | `product`    | `kitchen`  | Household recipe book, full-text search, URL and paste import, recipe save previews (`kitchen.*`), and the Domain-owned `KitchenTool` chat adapter                                                                                                                  |
+| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                                                                                                        |
+| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                                                                                               |
+| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                                                                                                |
 
 Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
 
@@ -238,7 +238,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 
 ### Chat tools
 
-- Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
+- Chat tools live in `domains/chat/application/tools/*.tool.ts`, except `KitchenTool`, which lives in `domains/kitchen/application/tools/kitchen.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`. Shared `@ChatTool()` helpers live in `src/shared/`.
 - Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings, relevant regimen facts, workout facts, and the household recipe book, and staging previews.
 - Exception: Grok native `web_search` is attached from `ChatModelPort.searchTools()` because it is provider-executed. It is not a household contract operation, and wrapping it as a local chat tool drops the search details the model needs.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.

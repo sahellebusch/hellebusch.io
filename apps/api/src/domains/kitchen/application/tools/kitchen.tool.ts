@@ -5,33 +5,14 @@ import {
   type Input,
   type KitchenOperation,
 } from "@house/contract";
-import {
-  StageKitchenPreviewCommand,
-  StageKitchenPreviewCommandHandler,
-} from "../../../kitchen/application/cqrs/commands/stage-kitchen-preview.command";
-import {
-  GetKitchenRecipeQuery,
-  GetKitchenRecipeQueryHandler,
-} from "../../../kitchen/application/cqrs/queries/get-kitchen-recipe.query";
-import {
-  ImportKitchenRecipeQuery,
-  ImportKitchenRecipeQueryHandler,
-} from "../../../kitchen/application/cqrs/queries/import-kitchen-recipe.query";
-import {
-  ListKitchenRecipesQuery,
-  ListKitchenRecipesQueryHandler,
-} from "../../../kitchen/application/cqrs/queries/list-kitchen-recipes.query";
-import {
-  SearchKitchenRecipesQuery,
-  SearchKitchenRecipesQueryHandler,
-} from "../../../kitchen/application/cqrs/queries/search-kitchen-recipes.query";
-import { chatInputSchema } from "./chat-input-schema";
+import { chatInputSchema } from "../../../../shared/chat-input-schema";
 import {
   ChatTool,
   chatToolImages,
   type ChatToolProvider,
   type ChatToolScope,
-} from "./chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
+import { KitchenService } from "../services/kitchen.service";
 import { chatImportRecipeInput } from "./kitchen-import-schema";
 import { chatSaveRecipeInput } from "./kitchen-save-schema";
 
@@ -51,16 +32,8 @@ const KITCHEN_TOOL_DESCRIPTIONS: Record<KitchenOperation, string> = {
 @ChatTool()
 export class KitchenTool implements ChatToolProvider {
   constructor(
-    @Inject(StageKitchenPreviewCommandHandler)
-    private readonly stageKitchen: StageKitchenPreviewCommandHandler,
-    @Inject(GetKitchenRecipeQueryHandler)
-    private readonly getRecipe: GetKitchenRecipeQueryHandler,
-    @Inject(ListKitchenRecipesQueryHandler)
-    private readonly listRecipes: ListKitchenRecipesQueryHandler,
-    @Inject(SearchKitchenRecipesQueryHandler)
-    private readonly searchRecipes: SearchKitchenRecipesQueryHandler,
-    @Inject(ImportKitchenRecipeQueryHandler)
-    private readonly importRecipe: ImportKitchenRecipeQueryHandler,
+    @Inject(KitchenService)
+    private readonly kitchen: KitchenService,
   ) {}
 
   buildToolSet(scope: ChatToolScope): ToolSet {
@@ -82,55 +55,36 @@ export class KitchenTool implements ChatToolProvider {
           const parsed = inputSchema.parse(input);
           if (operation === "listRecipes") {
             return schema.outputSchema!.parse(
-              await this.listRecipes.execute(
-                new ListKitchenRecipesQuery({
-                  input: parsed as Input<"listRecipes">,
-                }),
-              ),
+              await this.kitchen.list(parsed as Input<"listRecipes">),
             );
           }
           if (operation === "getRecipe") {
             return schema.outputSchema!.parse(
-              await this.getRecipe.execute(
-                new GetKitchenRecipeQuery({
-                  input: parsed as Input<"getRecipe">,
-                }),
-              ),
+              await this.kitchen.get(parsed as Input<"getRecipe">),
             );
           }
           if (operation === "searchRecipes") {
             return schema.outputSchema!.parse(
-              await this.searchRecipes.execute(
-                new SearchKitchenRecipesQuery({
-                  input: parsed as Input<"searchRecipes">,
-                }),
-              ),
+              await this.kitchen.search(parsed as Input<"searchRecipes">),
             );
           }
           if (operation === "importRecipe") {
             const imported = parsed as Input<"importRecipe">;
             const image = chatToolImages(scope)[0];
             return schema.outputSchema!.parse(
-              await this.importRecipe.execute(
-                new ImportKitchenRecipeQuery({
-                  input: {
-                    ...imported,
-                    ...(!imported.url && image ? { image } : {}),
-                  },
-                }),
-              ),
+              await this.kitchen.importRecipe({
+                ...imported,
+                ...(!imported.url && image ? { image } : {}),
+              }),
             );
           }
           const image = chatToolImages(scope)[0];
-          const preview = await this.stageKitchen.execute(
-            new StageKitchenPreviewCommand({
-              seat: scope.seat,
-              sessionKey: scope.key,
-              input: {
-                ...(parsed as Input<"saveRecipe">),
-                ...(image ? { photo: image } : {}),
-              },
-            }),
+          const preview = await this.kitchen.saveRecipe(
+            { seat: scope.seat, key: scope.key },
+            {
+              ...(parsed as Input<"saveRecipe">),
+              ...(image ? { photo: image } : {}),
+            },
           );
           return schema.outputSchema!.parse(preview);
         },
