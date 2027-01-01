@@ -50,5 +50,9 @@ export function dateFromIso(iso: string) {
 export function monthRange(month: Date) {
   const start = new Date(month.getFullYear(), month.getMonth(), 1);
   const end = new Date(month.getFullYear(), month.getMonth() + 1, 0);
-  return { from: isoFromDate(start), to: isoFromDate(end) };
+  const from = new Date(start);
+  from.setDate(start.getDate() - start.getDay());
+  const to = new Date(end);
+  to.setDate(end.getDate() + (6 - end.getDay()));
+  return { from: isoFromDate(from), to: isoFromDate(to) };
 }

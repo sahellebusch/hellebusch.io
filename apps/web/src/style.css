@@ -475,6 +475,14 @@ header span svg {
 .workout .lede {
   color: var(--olive);
 }
+.health-streaks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.health-mix-card {
+  background: var(--surface);
+}
 .peptide .row,
 .peptide .calc > div {
   display: flex;
@@ -723,6 +731,18 @@ header span svg {
   flex-direction: column;
   gap: 16px;
 }
+.workout-overview-card {
+  overflow: hidden;
+  padding-top: 0;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--charcoal) 18%, var(--line));
+}
+.workout-overview-card [data-slot="card-header"] {
+  padding-top: 14px;
+  padding-bottom: 12px;
+  background: color-mix(in srgb, var(--sage) 22%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--charcoal) 12%, var(--line));
+}
 .workout-actions,
 .workout-rest,
 .workout-log-buttons {
@@ -812,15 +832,58 @@ header span svg {
 }
 .workout-calendar {
   width: 100%;
+  padding: 0;
+  --cell-size: 2.5rem;
+}
+.workout-calendar table,
+.workout-calendar [role="grid"] {
+  width: 100%;
+}
+.workout-calendar thead tr,
+.workout-calendar tbody tr,
+.workout-calendar [role="row"] {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+}
+.workout-calendar th,
+.workout-calendar td {
+  flex: none;
+  width: var(--cell-size);
+  height: var(--cell-size);
+}
+.workout-calendar button[data-day] {
+  width: var(--cell-size);
+  height: var(--cell-size);
+  min-width: var(--cell-size);
+  border-radius: 10px;
+}
+.workout-calendar td[data-outside="true"] button,
+.workout-calendar [data-outside="true"] button[data-day] {
+  color: color-mix(in srgb, var(--olive) 52%, transparent);
+}
+.workout-calendar
+  td[data-today="true"]
+  button[data-day]:not([data-selected-single="true"]),
+.workout-calendar
+  [data-today="true"]
+  button[data-day]:not([data-selected-single="true"]) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--olive);
+}
+.workout-calendar button[data-selected-single="true"] {
+  background: var(--olive);
+  color: var(--surface);
 }
 .workout-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 12px 0 0;
+  gap: 12px 16px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
   color: var(--olive);
+  font-size: 13px;
 }
 .workout-legend li {
   display: flex;
@@ -838,31 +901,74 @@ header span svg {
 .workout-swatch.seat2 {
   background: var(--taupe);
 }
-.workout-day-seat1 button {
+.workout-swatch.both {
+  background: linear-gradient(135deg, var(--olive) 50%, var(--taupe) 50%);
+}
+.workout-swatch.activity {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--oak);
+}
+.workout-day-seat1 button[data-day]:not([data-selected-single="true"]) {
   background: color-mix(in srgb, var(--olive) 28%, var(--cream));
 }
-.workout-day-seat2 button {
+.workout-day-seat2 button[data-day]:not([data-selected-single="true"]) {
   background: color-mix(in srgb, var(--taupe) 32%, var(--cream));
 }
-.workout-day-both button {
+.workout-day-both button[data-day]:not([data-selected-single="true"]) {
   background: linear-gradient(
     135deg,
     color-mix(in srgb, var(--olive) 40%, var(--cream)) 50%,
     color-mix(in srgb, var(--taupe) 42%, var(--cream)) 50%
   );
 }
-.workout-day-activity button {
-  box-shadow: inset 0 0 0 1px var(--oak);
+.workout-day-activity button[data-day]:not([data-selected-single="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--oak);
 }
-.workout-day-list > div,
-.workout-week-stats p {
+.workout-day-list > div {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.workout-week-stats span {
+.workout-week-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.workout-week-stat p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+.workout-week-stat strong {
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--charcoal);
+}
+.workout-week-stat span,
+.workout-week-stat small,
+.workout-week-routine span {
   color: var(--olive);
+}
+.workout-week-stat span {
+  font-size: 14px;
+}
+.workout-week-stat small {
   font-size: 13px;
+}
+.workout-week-routine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.workout-week-routine strong {
+  font-weight: 600;
+  color: var(--charcoal);
 }
 .workout-compare,
 .workout-suggest-fields {
