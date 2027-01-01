@@ -1,0 +1,2 @@
+ALTER TABLE "todos" ADD COLUMN "category" text;--> statement-breakpoint
+ALTER TABLE "todos" ADD CONSTRAINT "todos_category_check" CHECK ("todos"."category" is null or "todos"."category" in ('errand', 'home', 'kitchen', 'household'));

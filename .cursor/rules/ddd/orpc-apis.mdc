@@ -13,7 +13,7 @@ Product and query APIs in `@house/api` are contract-first oRPC procedures owned 
 1. Contracts live in `packages/contract/src/index.ts` (`@house/contract`). Change the contract schema first whenever inputs, outputs, or routes evolve.
 2. Procedures use literal `POST /api/v1/<domain>.<operation>` routes (`oc.route({ method: "POST", path: "/api/v1/..." })`) with `z.strictObject(...)` inputs and outputs so unknown keys are rejected.
 3. Paginated list procedures accept optional `cursor` and `limit` and return `{ items, nextCursor? }`.
-4. Preview-staged operations belong to `operations` only when they are safe to expose as chat tools; authentication, immediate dose logs, and `chat.decide` stay outside `operations`.
+4. Operations belong to `operations` when they are safe to expose as chat tools. That includes preview-staged writes and immediate chores writes. Authentication, immediate dose logs, and `chat.decide` stay outside `operations`.
 
 ## Controllers
 

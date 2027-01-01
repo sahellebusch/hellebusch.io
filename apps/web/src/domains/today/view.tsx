@@ -48,6 +48,7 @@ import {
 import { useTodayVm } from "../health/vm/use-today-vm";
 import { PeptideDoseCopy } from "../health/view/peptide-draw";
 import { PreviewCard } from "../health/view/preview";
+import { TodayChoresWidget } from "../chores/view/today-widget";
 import { workoutKeys } from "../workout/model";
 import { ActivityLogDialog } from "../workout/view/activity-log";
 import { formatDisplayDate } from "../workout/view/format";
@@ -92,10 +93,10 @@ export function HouseholdToday({ sessionKey }: { sessionKey: string }) {
           <h1>Today</h1>
           <p className="lede">
             {date ? `${formatDisplayDate(date)} · ` : ""}
-            Log today’s doses and training.
+            Log today’s doses, training, and household chores.
           </p>
         </div>
-        <Button variant="outline" render={<Link to="/" />}>
+        <Button variant="outline" render={<Link to="/chat" />}>
           Ask assistant
         </Button>
       </div>
@@ -139,6 +140,7 @@ export function HouseholdToday({ sessionKey }: { sessionKey: string }) {
           onLog={setLogging}
         />
       </section>
+      <TodayChoresWidget sessionKey={sessionKey} />
     </section>
   );
 }

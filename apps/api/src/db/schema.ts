@@ -721,3 +721,124 @@ export const kitchenRecipes = pgTable(
     ),
   ],
 );
+
+export const chores = pgTable(
+  "chores",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    notes: text("notes").notNull().default(""),
+    intervalCount: integer("interval_count").notNull(),
+    intervalUnit: text("interval_unit")
+      .$type<"days" | "weeks" | "months">()
+      .notNull(),
+    firstDueOn: text("first_due_on").notNull(),
+    nextDueOn: text("next_due_on").notNull(),
+    ownerSeat: integer("owner_seat").references(() => members.seat, {
+      onDelete: "restrict",
+    }),
+    createdBySeat: integer("created_by_seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "restrict" }),
+    archivedAt: text("archived_at"),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("chores_next_due_idx").on(table.nextDueOn),
+    index("chores_archived_idx").on(table.archivedAt),
+    check("chores_interval_count_check", sql`${table.intervalCount} >= 1`),
+    check(
+      "chores_interval_unit_check",
+      sql`${table.intervalUnit} in ('days', 'weeks', 'months')`,
+    ),
+    check(
+      "chores_owner_seat_check",
+      sql`${table.ownerSeat} is null or ${table.ownerSeat} in (1, 2)`,
+    ),
+    check(
+      "chores_created_by_seat_check",
+      sql`${table.createdBySeat} in (1, 2)`,
+    ),
+    check("chores_revision_check", sql`${table.revision} >= 0`),
+  ],
+);
+
+export const choreCompletions = pgTable(
+  "chore_completions",
+  {
+    id: text("id").primaryKey(),
+    choreId: text("chore_id")
+      .notNull()
+      .references(() => chores.id, { onDelete: "cascade" }),
+    completedOn: text("completed_on").notNull(),
+    completedBySeat: integer("completed_by_seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "restrict" }),
+    previousNextDueOn: text("previous_next_due_on").notNull(),
+    completedAt: text("completed_at").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("chore_completions_chore_seq_idx").on(table.choreId, table.seq),
+    check(
+      "chore_completions_completed_by_seat_check",
+      sql`${table.completedBySeat} in (1, 2)`,
+    ),
+  ],
+);
+
+export const todos = pgTable(
+  "todos",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    dueOn: text("due_on"),
+    category: text("category"),
+    ownerSeat: integer("owner_seat").references(() => members.seat, {
+      onDelete: "restrict",
+    }),
+    createdBySeat: integer("created_by_seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "restrict" }),
+    completedAt: text("completed_at"),
+    completedBySeat: integer("completed_by_seat").references(
+      () => members.seat,
+      { onDelete: "restrict" },
+    ),
+    archivedAt: text("archived_at"),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    index("todos_archived_completed_idx").on(
+      table.archivedAt,
+      table.completedAt,
+    ),
+    check(
+      "todos_owner_seat_check",
+      sql`${table.ownerSeat} is null or ${table.ownerSeat} in (1, 2)`,
+    ),
+    check("todos_created_by_seat_check", sql`${table.createdBySeat} in (1, 2)`),
+    check(
+      "todos_completed_by_seat_check",
+      sql`${table.completedBySeat} is null or ${table.completedBySeat} in (1, 2)`,
+    ),
+    check("todos_revision_check", sql`${table.revision} >= 0`),
+    check(
+      "todos_category_check",
+      sql`${table.category} is null or ${table.category} in ('errand', 'home', 'kitchen', 'household')`,
+    ),
+    check(
+      "todos_completed_check",
+      sql`(
+        (${table.completedAt} is null and ${table.completedBySeat} is null)
+        or (
+          ${table.completedAt} is not null
+          and ${table.completedBySeat} is not null
+        )
+      )`,
+    ),
+  ],
+);

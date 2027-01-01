@@ -411,14 +411,16 @@ nav + .recent {
 .peptide,
 .health-panel,
 .workout,
-.kitchen {
+.kitchen,
+.chores {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .peptide,
 .workout,
-.kitchen {
+.kitchen,
+.chores {
   width: min(100%, 1024px);
   margin: 0 auto;
   padding: 32px 0 48px;
@@ -618,6 +620,10 @@ nav + .recent {
   --today-wash: var(--cream);
 }
 .today-widget[data-domain="workout"] {
+  --today-accent: var(--olive);
+  --today-wash: var(--cream);
+}
+.today-widget[data-domain="chores"] {
   --today-accent: var(--olive);
   --today-wash: var(--cream);
 }
@@ -2098,5 +2104,262 @@ fieldset.kitchen-stack {
 @media (prefers-reduced-motion: reduce) {
   .workout-confetti {
     display: none;
+  }
+}
+.chores h1 {
+  margin: 0;
+}
+.chores-hero,
+.chores-toolbar,
+.chores-section-head,
+.chore-row,
+.upcoming-row,
+.todo-row,
+.chore-form-footer,
+.todo-quick-add,
+.chores-counts,
+.today-chore-counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chores-hero {
+  align-items: flex-start;
+}
+.chores-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+}
+.chores-main,
+.chores-section,
+.todo-open-list,
+.todo-done,
+.today-chore-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chores-filters,
+.kind-toggle,
+.owner-choices > div,
+.chore-actions,
+.todo-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.schedule-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.schedule-row input {
+  width: 5.5rem;
+  flex: 0 0 auto;
+}
+.schedule-row select {
+  min-width: 8rem;
+}
+.chores-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: inherit;
+}
+.chores-filters button[aria-selected="true"] {
+  background: var(--cream);
+  border-color: var(--olive);
+}
+.chores-counts .overdue {
+  color: var(--olive);
+  font-weight: 700;
+}
+.chore-row,
+.upcoming-row,
+.todo-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.chore-copy,
+.todo-row label,
+.today-chore-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chore-copy h3,
+.todo-row strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.chore-icon {
+  display: inline-flex;
+  color: var(--olive);
+}
+.chore-copy p,
+.upcoming-row small,
+.todo-row small {
+  margin: 4px 0 0;
+  color: var(--olive);
+  font-size: 12px;
+}
+.owner-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--oak);
+  display: inline-block;
+}
+.owner-dot.seat1 {
+  background: var(--olive);
+}
+.owner-dot.seat2 {
+  background: var(--taupe);
+}
+.owner-menu {
+  position: relative;
+}
+.owner-menu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.owner-menu-list {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.todo-panel [data-slot="card-header"] {
+  display: flex;
+  justify-content: space-between;
+}
+.todo-add-button {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.todo-hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.todo-dialog-header {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.todo-dialog-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--olive);
+}
+.todo-dialog .owner-choices {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.todo-dialog .owner-choices button {
+  border-radius: 999px;
+}
+.todo-dialog-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.todo-dialog-split select,
+.chores select {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+}
+.todo-dialog-footer {
+  justify-content: space-between;
+}
+.todo-dialog-footer > span {
+  color: var(--olive);
+  font-size: 13px;
+}
+.todo-dialog-footer > div {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .todo-dialog-split {
+    grid-template-columns: 1fr;
+  }
+}
+.todo-compact-list,
+.todo-done ul,
+.today-chore-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.todo-compact-list li,
+.todo-done li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+}
+.chores-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--olive);
+  text-decoration: none;
+}
+.schedule-box,
+.owner-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--cream);
+}
+.today-chore-list li {
+  justify-content: space-between;
+}
+@media (max-width: 800px) {
+  .chores-layout {
+    grid-template-columns: 1fr;
+  }
+  .chores-hero,
+  .chore-row,
+  .upcoming-row,
+  .todo-row,
+  .chore-form-footer {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

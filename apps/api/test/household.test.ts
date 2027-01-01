@@ -220,7 +220,7 @@ test("only decorated operations become SDK tools; invalid and stale proposals ca
   const otherTab = { ...session, key: createUlid() };
   assert.deepEqual(
     Object.keys(chat.tools(session, "")).sort(),
-    Object.keys(operations).sort(),
+    [...Object.keys(operations)].sort(),
   );
   assert.equal(
     (await chat.send(session, "What dose should I take?")).preview,
@@ -411,7 +411,7 @@ test("dotted Nest endpoints and offline AI SDK round trip, with scoped one-use c
   assert.equal(turn.status, 200);
   assert.deepEqual(
     model.doStreamCalls[0].tools?.map((tool) => tool.name).sort(),
-    Object.keys(operations).sort(),
+    [...Object.keys(operations)].sort(),
   );
   const decision = { id: turn.body.preview.id, confirm: true };
   assert.deepEqual(

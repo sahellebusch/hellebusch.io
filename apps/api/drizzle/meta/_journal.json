@@ -57,6 +57,20 @@
       "when": 1798837997914,
       "tag": "0007_drop_workout_progression_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798840219723,
+      "tag": "0008_add_chores_and_todos",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798841517282,
+      "tag": "0009_add_todo_category",
+      "breakpoints": true
     }
   ]
 }

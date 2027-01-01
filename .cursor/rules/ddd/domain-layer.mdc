@@ -10,7 +10,7 @@ The domain layer holds business invariants and pure calculations. Detail: [guide
 
 ## Imports
 
-Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, Node built-ins (`node:crypto`), and `zod` are permitted. Never import `@house/contract` (even `import type`), NestJS decorators, Drizzle, `pg`, Express, AI SDK providers, or code from `application/` or `infra/`. All system identifiers in the domain layer use ULIDs (`z.ulid()`, `createUlid` from `src/shared/ddd/ulid.ts`).
+Relative imports within the same Domain's `domain/` layer, `src/shared/ddd/`, Node built-ins (`node:crypto`), `zod`, and `luxon` are permitted. Never import `@house/contract` (even `import type`), NestJS decorators, Drizzle, `pg`, Express, AI SDK providers, or code from `application/` or `infra/`. All system identifiers in the domain layer use ULIDs (`z.ulid()`, `createUlid` from `src/shared/ddd/ulid.ts`).
 
 ## Entities and aggregates
 

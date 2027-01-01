@@ -21,7 +21,7 @@ Detail: [guide § Authorization and session scope](../../../documentation/Archit
 
 ## Agent tools
 
-1. Tools in `domains/chat/application/tools/*.tool.ts` or an owning product Domain's `application/tools/*.tool.ts` are adapters over `operations` in `@house/contract`. Kitchen owns `KitchenTool`.
+1. Tools in `domains/chat/application/tools/*.tool.ts` or an owning product Domain's `application/tools/*.tool.ts` are adapters over `operations` in `@house/contract`. Kitchen owns `KitchenTool`. Chores owns `ChoresTool`, including immediate chores writes.
 2. Each `*.tool.ts` file exports **exactly one** thing: its `@ChatTool()` provider class. Shared schema or helper functions live in non-tool support files (such as `src/shared/chat-input-schema.ts`, `src/shared/chat-tool.decorator.ts`, domain-owned chat schemas, or `chat-tool-registry.service.ts`), never alongside a tool export.
 3. `ChatToolRegistryService` discovers `@ChatTool()` providers automatically via Nest `DiscoveryModule` (`DiscoveryService`) so `HouseholdChatService` builds the merged `ToolSet` without injecting individual tool classes by name.
 4. Chat-owned tools read facts or stage previews through `settings`, `health`, and `workout` CQRS contracts. A Domain-owned tool calls that Domain's application service directly. Tools never expose authentication (`identity.*`), immediate dose mutations, or `chat.decide`.
