@@ -32,6 +32,8 @@ To reference explicitly: **`Develop#Topic`**, for example **`Develop#Cqrs`** or 
 
 ## Verification commands
 
+Never take control of the computer when building. Always print a QA test plan instead. Follow [qa-test-plan](../qa-test-plan/SKILL.md).
+
 Run from the repository root:
 
 - `pnpm run check` — Prettier format check, Biome lint, and TypeScript typecheck

@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
+  ChatImage,
   ChatTurnActivity,
   Cycle,
   DoseLog,
@@ -18,6 +19,7 @@ import type {
   Occurrence,
   Preferences,
   Preview,
+  RecipeCard,
   RegimenKind,
   RegimenUnit,
   ReplySource,
@@ -341,9 +343,11 @@ export const chatTurns = pgTable(
       .notNull()
       .references(() => members.seat, { onDelete: "cascade" }),
     question: text("question").notNull(),
+    images: jsonb("images").$type<ChatImage[]>(),
     text: text("text").notNull(),
     preview: jsonb("preview").$type<Preview>(),
     settings: jsonb("settings").$type<Settings>(),
+    recipes: jsonb("recipes").$type<RecipeCard[]>(),
     sources: jsonb("sources").$type<ReplySource[]>(),
     activity: jsonb("activity").$type<ChatTurnActivity>(),
     outcome: text("outcome"),
@@ -693,4 +697,59 @@ export const workoutHistory = pgTable(
     seq: integer("seq").generatedAlwaysAsIdentity(),
   },
   (table) => [index("workout_history_seat_seq_idx").on(table.seat, table.seq)],
+);
+
+export const kitchenRecipes = pgTable(
+  "kitchen_recipes",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    nameKey: text("name_key").notNull(),
+    summary: text("summary").notNull().default(""),
+    servings: integer("servings"),
+    prepMinutes: integer("prep_minutes"),
+    cookMinutes: integer("cook_minutes"),
+    ingredients: jsonb("ingredients")
+      .$type<
+        {
+          quantity?: string;
+          unit?: string;
+          item: string;
+          note?: string;
+        }[]
+      >()
+      .notNull(),
+    steps: jsonb("steps").$type<string[]>().notNull(),
+    tags: jsonb("tags").$type<string[]>().notNull(),
+    sourceUrl: text("source_url"),
+    sourceTitle: text("source_title"),
+    notes: text("notes").notNull().default(""),
+    photoMediaType: text("photo_media_type"),
+    photoData: text("photo_data"),
+    searchText: text("search_text").notNull().default(""),
+    createdBySeat: integer("created_by_seat")
+      .notNull()
+      .references(() => members.seat, { onDelete: "restrict" }),
+    revision: integer("revision").notNull().default(0),
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+  },
+  (table) => [
+    uniqueIndex("kitchen_recipes_name_key_idx").on(table.nameKey),
+    index("kitchen_recipes_seq_idx").on(table.seq),
+    check(
+      "kitchen_recipes_created_by_seat_check",
+      sql`${table.createdBySeat} in (1, 2)`,
+    ),
+    check("kitchen_recipes_revision_check", sql`${table.revision} >= 0`),
+    check(
+      "kitchen_recipes_photo_check",
+      sql`(
+        (${table.photoMediaType} is null and ${table.photoData} is null)
+        or (
+          ${table.photoMediaType} in ('image/jpeg', 'image/png', 'image/webp')
+          and ${table.photoData} is not null
+        )
+      )`,
+    ),
+  ],
 );

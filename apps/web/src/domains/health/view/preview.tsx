@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@house/ui/components/dialog";
 import { FieldError } from "@house/ui/components/field";
+import { RecipeCard } from "../../kitchen/view/recipe-card";
 
 export function PreviewCard({
   preview,
@@ -63,6 +64,7 @@ export function PreviewCard({
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
           {error && <FieldError className="text-left">{error}</FieldError>}
+          {preview.recipe ? <RecipeCard recipe={preview.recipe} /> : null}
           <dl className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card px-4 py-1">
             {preview.changes.map((change) => (
               <div
@@ -126,6 +128,7 @@ export function PreviewCard({
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
+        {preview.recipe ? <RecipeCard recipe={preview.recipe} /> : null}
         {preview.changes.map((change) => (
           <p key={change.label}>
             <strong>{change.label}</strong>:{" "}

@@ -3,6 +3,8 @@ import type {
   ChatConversation,
   ChatConversationPage,
   ChatConversationSummary,
+  ChatImage,
+  RecipeCard,
   Reply,
 } from "@house/contract";
 import type { Session } from "../../../identity/domain/entities/session.entity";
@@ -73,9 +75,10 @@ export class ChatConversationService {
     question: string,
     reply: Omit<Reply, "conversationId" | "turnId">,
     activity?: ChatTurnActivityRecord,
+    images?: readonly ChatImage[],
   ): Promise<Reply> {
     const next = conversation.appendTurn(
-      this.toDraft(question, reply, activity),
+      this.toDraft(question, reply, activity, images),
       new Date().toISOString(),
     );
     await this.transcripts.save(next);
@@ -119,14 +122,24 @@ export class ChatConversationService {
     question: string,
     reply: Omit<Reply, "conversationId" | "turnId">,
     activity?: ChatTurnActivityRecord,
+    images?: readonly ChatImage[],
   ): ChatTurnDraft {
     return {
       question,
+      ...(images?.length ? { images } : {}),
       text: reply.text,
       ...(reply.preview ? { preview: reply.preview } : {}),
       ...(reply.settings ? { settings: reply.settings } : {}),
+      ...(reply.recipes
+        ? { recipes: reply.recipes.map(stripRecipePhoto) }
+        : {}),
       ...(reply.sources ? { sources: reply.sources } : {}),
       ...(activity ? { activity } : {}),
     };
   }
+}
+
+function stripRecipePhoto(recipe: RecipeCard): RecipeCard {
+  const { photo: _photo, ...rest } = recipe;
+  return rest;
 }

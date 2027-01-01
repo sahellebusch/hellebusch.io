@@ -46,7 +46,7 @@ Our backend implements Domain-Driven Design by combining bounded-context ownersh
 
 **Subdomain.** An optional internal Nest module inside a Domain at `subdomains/<facet>/`. It groups a cohesive internal slice when a Domain grows large, has no public API of its own, and is called only by orchestrators in its parent Domain.
 
-**Tier.** The place of a Domain in the dependency DAG. From top to bottom in `@house/api`: Agent (`chat`), Product (`health`, `workout`), Foundation (`settings`), and System (`identity`, `previews`).
+**Tier.** The place of a Domain in the dependency DAG. From top to bottom in `@house/api`: Agent (`chat`), Product (`health`, `workout`, `kitchen`), Foundation (`settings`), and System (`identity`, `previews`).
 
 **Layer.** A ring inside a Domain: `domain`, `application`, or `infra`.
 
@@ -83,6 +83,7 @@ Runtime dependencies between Domains form a strict DAG with no cycles:
 ```mermaid
 flowchart TD
   Chat["chat (agent)"] -->|"settings & health CQRS"| Health["health (product)"]
+  Chat -->|"kitchen CQRS"| Kitchen["kitchen (product)"]
   Chat -->|"settings CQRS"| Settings["settings (foundation)"]
   Chat -->|"preview vault CQRS"| Previews["previews (system)"]
   Health -->|"time zone & display name query"| Settings
@@ -95,14 +96,15 @@ flowchart TD
 
 ### Domains in `@house/api`
 
-| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                            |
-| ---------- | ------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
-| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                 |
-| Product    | `product`    | `workout`  | Exercise library, weekly-goal routines, session logs, hold and until-failure sets, recaps, and volume suggestions (`workout.*`)                                                           |
-| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                              |
-| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                     |
-| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                      |
+| Tier       | Key          | Domain     | Responsibility                                                                                                                                                                                                            |
+| ---------- | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent      | `agent`      | `chat`     | Guardrails, Grok (`grok-4.7`) tool loop (`SettingsTool` + `HealthTool` + `RegimenTool` + `WorkoutTool` + `KitchenTool`), isolated preview staging, seat-scoped chat transcripts, and `chat.decide` routing across domains |
+| Product    | `product`    | `health`   | Peptides and supplements items, mixes, dilution math, cycles, relational occurrence sync, dose logs, history, and personal/household streaks (`health.*`)                                                                 |
+| Product    | `product`    | `workout`  | Exercise library, weekly-goal routines, session logs, hold and until-failure sets, recaps, and volume suggestions (`workout.*`)                                                                                           |
+| Product    | `product`    | `kitchen`  | Household recipe book, full-text search, URL and paste import, and recipe save previews (`kitchen.*`)                                                                                                                     |
+| Foundation | `foundation` | `settings` | Versioned per-seat `MemberSettingsAggregate` (`preferences` in `member_settings`), Web Push subscriptions, daily check-in sends, and `settings.*` procedures                                                              |
+| System     | `system`     | `identity` | Two-seat household roster, scrypt credentials (`members`), persisted cookie + `X-Session-Key` sessions (`sessions`), atomic setup lock, and request origin/auth guard                                                     |
+| System     | `system`     | `previews` | Session-bound, single-use 5-minute TTL preview vault (`StagePreviewCommand`, `PromoteStagedPreviewCommand`, `ConsumePreviewCommand`)                                                                                      |
 
 Infrastructure concerns without business rules live outside `domains/` in `apps/api/src/modules/` (`database`, `health`) and `apps/api/src/db/` (config, schema, migrations).
 
@@ -237,7 +239,7 @@ Pure multi-concept calculations with zero I/O belong in `domain/services/`:
 ### Chat tools
 
 - Chat tools live in `domains/chat/application/tools/*.tool.ts`. Each `*.tool.ts` file exports a single `@ChatTool()` class, which `ChatToolRegistryService` auto-discovers via Nest `DiscoveryModule`.
-- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings, relevant regimen facts, and workout facts, and staging previews.
+- Tools expose only explicitly opted-in operations (`operations` in `@house/contract`): reading the signed-in member's settings, relevant regimen facts, workout facts, and the household recipe book, and staging previews.
 - Exception: Grok native `web_search` is attached from `ChatModelPort.searchTools()` because it is provider-executed. It is not a household contract operation, and wrapping it as a local chat tool drops the search details the model needs.
 - Authentication (`identity.*`), immediate dose mutations (`health.logDose`, `health.skipDose`, `health.correctLog`), and preview confirmation (`chat.decide`) are never registered as model tools.
 - Chat stages previews against an isolated staging key. Bounded read and clarification steps return safe results to the model; at most one validated proposal is promoted to the member's live session key. Only the member's confirmation can commit it.
@@ -260,6 +262,7 @@ Each PostgreSQL table in `apps/api/src/db/schema.ts` has a single owning Domain:
 - `settings` owns `member_settings` (`seat`, `preferences`, `revision`), `push_subscriptions`, and `checkin_sends`, lazily materializing roster defaults for provisioned seats and committing updates with `WHERE seat = $1 AND revision = $2`.
 - `health` owns `health_items`, `health_mixes`, `health_cycles`, `health_occurrences`, `health_dose_logs`, and `health_history`.
 - `workout` owns `workout_preferences`, `workout_exercises`, `workout_routines`, `workout_routine_groups`, `workout_routine_exercises`, `workout_sessions`, `workout_session_groups`, `workout_session_exercises`, `workout_set_logs`, `workout_progression_suggestions`, `workout_activity_logs`, `workout_personal_records`, and `workout_history`.
+- `kitchen` owns `kitchen_recipes`. The recipe book is household-owned, like `workout_exercises`.
 - `chat` owns `chat_conversations` and `chat_turns`, listing, reopening, and renaming only the signed-in seat’s transcripts.
 - `previews` never touches Drizzle directly.
 
@@ -300,8 +303,8 @@ Between deployables (`apps/api` and `apps/web`), code never crosses app boundari
 1. **Origin and content-type gate (`HouseholdAccessGuard`).** Every request except `GET /health` must come from `allowedOrigins()` and send `Content-Type: application/json`. Responses set `Cache-Control: no-store`.
 2. **Public route allowlist.** Only `identity.login`, `identity.setupStatus`, and `identity.setup` bypass session authentication.
 3. **Session and tab binding.** Authenticated routes require a valid, non-expired `household` `httpOnly` cookie session stored in PostgreSQL, and every authenticated route except `identity.me` also requires a matching `X-Session-Key` header so a stale browser tab cannot act under another member's cookie. Sessions last 24 hours and remain valid across API restarts.
-4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `health.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` per seat (reading display names via `GetMemberSettingsQuery`), and `workout.listHouseholdCalendar`, which exposes household workout-day summaries (`displayName`, date, title, volume or duration) without the other member's set logs. The exercise library (`workout_exercises`) is household-owned: both signed-in members list and save the same catalog. Routines, sessions, set logs, records, and history stay seat-scoped.
-5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`, `workout.saveExercise`, `workout.saveRoutine`, `workout.updatePreferences`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
+4. **Seat ownership.** Member-scoped services always operate on `session.seat` from the authenticated request—never a seat or username supplied in a payload or chat prompt. Cross-seat reads are limited to `health.listHouseholdStreaks`, which exposes only `{ displayName, current, longest }` per seat (reading display names via `GetMemberSettingsQuery`), and `workout.listHouseholdCalendar`, which exposes household workout-day summaries (`displayName`, date, title, volume or duration) without the other member's set logs. The exercise library (`workout_exercises`) is household-owned: both signed-in members list and save the same catalog. The recipe book (`kitchen_recipes`) is household-owned the same way. Routines, sessions, set logs, records, and history stay seat-scoped.
+5. **Confirmation boundary.** Configuration mutations (`settings.updatePreferences`, `health.saveCycle`, `health.endCycle`, `health.saveItem`, `health.saveMix`, `workout.saveExercise`, `workout.saveRoutine`, `workout.updatePreferences`, `kitchen.saveRecipe`) stage a single-use, session-bound preview expiring in 5 minutes in `previews`. Only `chat.decide` commits a preview, and stale entity `revision` numbers fail closed with `CONFLICT`. Push subscription writes are immediate and session-scoped.
 
 ---
 

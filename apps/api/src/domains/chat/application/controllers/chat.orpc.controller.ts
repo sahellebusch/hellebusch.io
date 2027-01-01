@@ -18,14 +18,24 @@ export class ChatOrpcController {
   @Implement(contract.send)
   send(@MemberSession() session: Session) {
     return implement(contract.send).handler(({ input }) =>
-      this.chat.send(session, input.message, input.conversationId),
+      this.chat.send(
+        session,
+        input.message,
+        input.conversationId,
+        input.images,
+      ),
     );
   }
 
   @Implement(contract.stream)
   stream(@MemberSession() session: Session) {
     return implement(contract.stream).handler(({ input }) =>
-      this.chat.stream(session, input.message, input.conversationId),
+      this.chat.stream(
+        session,
+        input.message,
+        input.conversationId,
+        input.images,
+      ),
     );
   }
 

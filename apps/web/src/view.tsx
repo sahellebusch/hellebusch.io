@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  CookingPot,
   Pencil,
   Pill,
   CircleAlert,
@@ -29,7 +30,12 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import type { RegimenKind, Reply, Settings } from "@house/contract";
+import type {
+  ChatTranscriptTurn,
+  RegimenKind,
+  Reply,
+  Settings,
+} from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Bubble, BubbleContent } from "@house/ui/components/bubble";
 import { Button } from "@house/ui/components/button";
@@ -62,6 +68,7 @@ import {
 } from "@house/ui/components/tabs";
 import { cn } from "@house/ui/lib/utils";
 import { ChatComposer } from "./chat-composer";
+import { ImageThumbs } from "./image-thumbs";
 import { ChatMarkdown } from "./chat-markdown";
 import { presentReply, sourceLabel } from "./chat-reply";
 import { repository } from "./model";
@@ -79,6 +86,8 @@ import { StreaksView } from "./domains/health/view/streaks";
 import { TodayView } from "./domains/health/view/today";
 import { HouseholdToday } from "./domains/today/view";
 import { WorkoutWorkspace } from "./domains/workout/view/workspace";
+import { KitchenWorkspace } from "./domains/kitchen/view/workspace";
+import { RecipeCard } from "./domains/kitchen/view/recipe-card";
 import {
   headings,
   healthGroups,
@@ -318,6 +327,17 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             <ChevronRight />
           </Link>
         </SidebarDomain>
+        <nav aria-label="Kitchen">
+          <Link
+            to="/kitchen"
+            data-active={vm.kitchenBoard || undefined}
+            onClick={() => vm.setMenu(false)}
+          >
+            <CookingPot />
+            Kitchen
+            <ChevronRight />
+          </Link>
+        </nav>
         <nav aria-label="My settings">
           <h2>My settings</h2>
           {sections.map((section) => {
@@ -594,12 +614,18 @@ function Details({ data, section }: { data: Settings; section: Section }) {
   );
 }
 
-function Transcript({ vm }: { vm: HouseholdVm }) {
+function Transcript({
+  vm,
+  sessionKey,
+}: {
+  vm: HouseholdVm;
+  sessionKey: string;
+}) {
   return (
     <div className="transcript" aria-live="polite">
       {vm.turns.map((turn) => (
         <article key={turn.id} className="turn">
-          <UserTurn text={turn.question} />
+          <UserTurn text={turn.question} images={turn.images} />
           <AssistantTurn
             text={
               turn.outcome ??
@@ -621,6 +647,13 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
                   key={section}
                 />
               ))}
+            {turn.recipes?.map((recipe) => (
+              <RecipeCard
+                key={recipe.id ?? recipe.title}
+                recipe={recipe}
+                sessionKey={sessionKey}
+              />
+            ))}
             {turn.preview &&
               (!turn.outcome || turn.outcome === "Change saved") && (
                 <div className="review">
@@ -643,25 +676,32 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
                       </Badge>
                     )}
                   </div>
-                  {turn.preview.changes.map((change) => (
-                    <div key={change.label} className="diff">
-                      <strong>{change.label}</strong>
-                      {change.before ? (
-                        <>
-                          <span>
-                            <small>From</small>
-                            {change.before}
-                          </span>
-                          <span>
-                            <small>To</small>
-                            {change.after}
-                          </span>
-                        </>
-                      ) : (
-                        <span>{change.after}</span>
-                      )}
-                    </div>
-                  ))}
+                  {turn.preview.recipe ? (
+                    <RecipeCard
+                      recipe={turn.preview.recipe}
+                      sessionKey={sessionKey}
+                    />
+                  ) : (
+                    turn.preview.changes.map((change) => (
+                      <div key={change.label} className="diff">
+                        <strong>{change.label}</strong>
+                        {change.before ? (
+                          <>
+                            <span>
+                              <small>From</small>
+                              {change.before}
+                            </span>
+                            <span>
+                              <small>To</small>
+                              {change.after}
+                            </span>
+                          </>
+                        ) : (
+                          <span>{change.after}</span>
+                        )}
+                      </div>
+                    ))
+                  )}
                   {!turn.outcome && vm.latestPreview === turn.preview.id && (
                     <footer>
                       <Button
@@ -697,7 +737,7 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
       ))}
       {vm.live && (
         <article className="turn">
-          <UserTurn text={vm.live.question} />
+          <UserTurn text={vm.live.question} images={vm.live.images} />
           <AssistantTurn
             text={vm.live.text}
             activity={vm.live}
@@ -712,13 +752,20 @@ function Transcript({ vm }: { vm: HouseholdVm }) {
   );
 }
 
-function UserTurn({ text }: { text: string }) {
+function UserTurn({
+  text,
+  images,
+}: {
+  text: string;
+  images?: ChatTranscriptTurn["images"];
+}) {
   return (
     <Message align="end">
       <MessageContent>
         <Bubble align="end" variant="muted">
           <BubbleContent>
-            <ChatMarkdown>{text}</ChatMarkdown>
+            {images?.length ? <ImageThumbs images={images} /> : null}
+            {text ? <ChatMarkdown>{text}</ChatMarkdown> : null}
           </BubbleContent>
         </Bubble>
       </MessageContent>
@@ -933,6 +980,10 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           <div className="scroll">
             <WorkoutWorkspace vm={vm} sessionKey={sessionKey} />
           </div>
+        ) : vm.kitchenBoard ? (
+          <div className="scroll">
+            <KitchenWorkspace sessionKey={sessionKey} />
+          </div>
         ) : vm.section ? (
           <div className="scroll">
             <section className="manage">
@@ -945,7 +996,7 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           <>
             <div className="scroll">
               {vm.turns.length || vm.pending ? (
-                <Transcript vm={vm} />
+                <Transcript vm={vm} sessionKey={sessionKey} />
               ) : (
                 <Welcome data={data} />
               )}

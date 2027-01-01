@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Preview } from "@house/contract";
+import type { Preview, RecipeCard } from "@house/contract";
 import { createUlid } from "../../../../shared/ddd/ulid";
 import { ExpiredOrMissingPreviewError } from "../../domain/errors/previews.error";
 import {
@@ -19,6 +19,7 @@ export interface StagePreviewInput {
   readonly expectedRevision: number;
   readonly title: string;
   readonly changes: Preview["changes"];
+  readonly recipe?: RecipeCard;
 }
 
 @Injectable()
@@ -35,6 +36,7 @@ export class PreviewVaultService {
       id,
       title: input.title,
       changes: input.changes,
+      ...(input.recipe ? { recipe: input.recipe } : {}),
     };
     this.previews.save(
       {
