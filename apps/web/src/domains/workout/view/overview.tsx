@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { Dumbbell } from "lucide-react";
 import type { HouseholdCalendarEntry } from "@house/contract";
 import { Button } from "@house/ui/components/button";
 import { Calendar } from "@house/ui/components/calendar";
@@ -11,6 +12,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@house/ui/components/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@house/ui/components/empty";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@house/ui/components/item";
 import { repository } from "../../../model";
 import { workoutKeys } from "../model";
 import { ActivityLogDialog } from "./activity-log";
@@ -91,7 +107,7 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
   return (
     <div className="workout-overview">
       <div className="workout-overview-main">
-        <Card>
+        <Card className="workout-overview-card">
           <CardHeader>
             <CardTitle>This month</CardTitle>
             <CardDescription>
@@ -128,10 +144,18 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
                   {member.displayName}
                 </li>
               ))}
+              <li>
+                <span className="workout-swatch both" />
+                Both trained
+              </li>
+              <li>
+                <span className="workout-swatch activity" />
+                Activity only
+              </li>
             </ul>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="workout-overview-card">
           <CardHeader>
             <CardTitle>{formatDisplayDate(selectedIso)}</CardTitle>
             <CardDescription>
@@ -140,33 +164,63 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
                 : "Household sessions and activities."}
             </CardDescription>
           </CardHeader>
-          <CardContent className="workout-day-list">
-            {dayEntries.map((entry) => (
-              <div
-                key={`${entry.date}-${entry.seat}-${entry.kind}-${entry.title}-${entry.sessionId ?? entry.durationSeconds ?? "activity"}`}
-              >
-                <strong>{entry.displayName}</strong>
-                <p>
-                  {entry.title}
-                  {entry.kind === "session" && entry.volume != null
-                    ? ` · volume ${entry.volume}`
-                    : ""}
-                  {entry.kind === "activity" && entry.durationSeconds
-                    ? ` · ${Math.round(entry.durationSeconds / 60)} min`
-                    : ""}
-                </p>
-                {entry.sessionId && (
-                  <Link to={`/workouts/session/${entry.sessionId}/recap`}>
-                    Recap
-                  </Link>
-                )}
-              </div>
-            ))}
+          <CardContent>
+            {dayEntries.length === 0 ? (
+              <Empty className="border border-dashed p-4">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Dumbbell />
+                  </EmptyMedia>
+                  <EmptyTitle>Nothing logged</EmptyTitle>
+                  <EmptyDescription>
+                    No household sessions or activities on this day.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <ItemGroup>
+                {dayEntries.map((entry) => (
+                  <Item
+                    key={`${entry.date}-${entry.seat}-${entry.kind}-${entry.title}-${entry.sessionId ?? entry.durationSeconds ?? "activity"}`}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <ItemContent>
+                      <ItemTitle>{entry.displayName}</ItemTitle>
+                      <ItemDescription>
+                        {entry.title}
+                        {entry.kind === "session" && entry.volume != null
+                          ? ` · volume ${entry.volume}`
+                          : ""}
+                        {entry.kind === "activity" && entry.durationSeconds
+                          ? ` · ${Math.round(entry.durationSeconds / 60)} min`
+                          : ""}
+                      </ItemDescription>
+                    </ItemContent>
+                    {entry.sessionId && (
+                      <ItemActions>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          render={
+                            <Link
+                              to={`/workouts/session/${entry.sessionId}/recap`}
+                            />
+                          }
+                        >
+                          Recap
+                        </Button>
+                      </ItemActions>
+                    )}
+                  </Item>
+                ))}
+              </ItemGroup>
+            )}
           </CardContent>
         </Card>
       </div>
       <div className="workout-overview-side">
-        <Card>
+        <Card className="workout-overview-card">
           <CardHeader>
             <CardTitle>
               {active
@@ -210,23 +264,36 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
           </CardContent>
         </Card>
         {finishedToday.length > 0 && (
-          <Card>
+          <Card className="workout-overview-card">
             <CardHeader>
               <CardTitle>Finished today</CardTitle>
             </CardHeader>
-            <CardContent className="workout-day-list">
-              {finishedToday.map((session) => (
-                <div key={session.id}>
-                  <strong>{session.routineName}</strong>
-                  <Link to={`/workouts/session/${session.id}/recap`}>
-                    Recap
-                  </Link>
-                </div>
-              ))}
+            <CardContent>
+              <ItemGroup>
+                {finishedToday.map((session) => (
+                  <Item key={session.id} variant="muted" size="sm">
+                    <ItemContent>
+                      <ItemTitle>{session.routineName}</ItemTitle>
+                      <ItemDescription>Finished today</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        render={
+                          <Link to={`/workouts/session/${session.id}/recap`} />
+                        }
+                      >
+                        Recap
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                ))}
+              </ItemGroup>
             </CardContent>
           </Card>
         )}
-        <Card>
+        <Card className="workout-overview-card">
           <CardHeader>
             <CardTitle>This week</CardTitle>
             <CardDescription>
@@ -238,20 +305,28 @@ export function OverviewView({ sessionKey }: { sessionKey: string }) {
           <CardContent className="workout-week-stats">
             {week.data && (
               <>
-                <p>
-                  <strong>{week.data.frequency}</strong> sessions
-                  <span>last week {week.data.priorWeek.frequency}</span>
-                </p>
-                <p>
-                  <strong>{week.data.programVolume}</strong> program volume
-                  <span>last week {week.data.priorWeek.programVolume}</span>
-                </p>
+                <div className="workout-week-stat">
+                  <p>
+                    <strong>{week.data.frequency}</strong>
+                    <span>sessions</span>
+                  </p>
+                  <small>last week {week.data.priorWeek.frequency}</small>
+                </div>
+                <div className="workout-week-stat">
+                  <p>
+                    <strong>{week.data.programVolume}</strong>
+                    <span>program volume</span>
+                  </p>
+                  <small>last week {week.data.priorWeek.programVolume}</small>
+                </div>
               </>
             )}
             {today.data.routines.map((routine) => (
-              <p key={routine.id}>
-                {routine.name}: {routine.completedThisWeek} of{" "}
-                {routine.daysPerWeek}
+              <p key={routine.id} className="workout-week-routine">
+                <span>{routine.name}</span>
+                <strong>
+                  {routine.completedThisWeek} of {routine.daysPerWeek}
+                </strong>
               </p>
             ))}
           </CardContent>
