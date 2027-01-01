@@ -8,7 +8,6 @@ import { migrationsFolder } from "../src/db/index";
 import { createUlid } from "../src/shared/ddd/ulid";
 import { type TestDatabaseFixture, withTestStore } from "./helpers/fixtures";
 import { withUnmigratedTestDb } from "./helpers/postgres";
-import { MockWorkoutSuggestionAdapter } from "./helpers/workout-suggestion";
 
 async function applySqlFile(
   pool: { query: (sql: string) => Promise<unknown> },
@@ -59,13 +58,10 @@ function request(url: string) {
   };
 }
 
-async function signIn(
-  t: { after: (fn: () => unknown) => void },
-  suggestions = new MockWorkoutSuggestionAdapter(),
-) {
+async function signIn(t: { after: (fn: () => unknown) => void }) {
   const store = await withTestStore(t);
   const passwords = await provision(store);
-  const app = await createApp(store, undefined, suggestions);
+  const app = await createApp(store);
   await app.listen(0);
   t.after(() => app.close());
   const url = await app.getUrl();
@@ -74,7 +70,7 @@ async function signIn(
     username: "sean",
     password: passwords.sean,
   });
-  return { post, session: login.headers, suggestions, store };
+  return { post, session: login.headers, store };
 }
 
 async function confirm(
@@ -90,7 +86,7 @@ async function confirm(
   assert.equal(decided.status, 200);
 }
 
-test("library uniqueness, routine save, suggestion accept, session freeze, supersets, warm-ups, records, one-offs, and weekly recap", async (t) => {
+test("library uniqueness, routine save, session start, session freeze, supersets, warm-ups, records, one-offs, and weekly recap", async (t) => {
   const { post, session } = await signIn(t);
 
   const first = await post(
@@ -155,19 +151,7 @@ test("library uniqueness, routine save, suggestion accept, session freeze, super
   const benchId = routines.body.items[0].groups[0].exercises[1]
     .exerciseId as string;
 
-  const suggestion = await post(
-    "workout.suggestProgression",
-    { routineId },
-    session,
-  );
-  assert.equal(suggestion.status, 200);
-  assert.equal(suggestion.body.status, "pending");
-
-  const started = await post(
-    "workout.acceptSuggestion",
-    { id: suggestion.body.id },
-    session,
-  );
+  const started = await post("workout.startSession", { routineId }, session);
   assert.equal(started.status, 200);
   assert.equal(started.body.status, "in_progress");
   assert.equal(started.body.groups[0].kind, "superset");
@@ -288,56 +272,6 @@ test("library uniqueness, routine save, suggestion accept, session freeze, super
   assert.equal(afterActivity.body.items.length, 1);
 });
 
-test("failed suggestions do not start a session", async (t) => {
-  const suggestions = new MockWorkoutSuggestionAdapter();
-  suggestions.configured = false;
-  const { post, session } = await signIn(t, suggestions);
-  const exercise = await post(
-    "workout.saveExercise",
-    { name: "Squat" },
-    session,
-  );
-  await confirm(post, session, exercise.body);
-  const routine = await post(
-    "workout.saveRoutine",
-    {
-      name: "Full body",
-      daysPerWeek: 1,
-      groups: [
-        {
-          kind: "straight",
-          exercises: [
-            {
-              name: "Squat",
-              plannedWarmupSets: 0,
-              plannedSets: 3,
-              plannedReps: 5,
-              plannedLoad: 135,
-              loadUnit: "lb",
-            },
-          ],
-        },
-      ],
-    },
-    session,
-  );
-  await confirm(post, session, routine.body);
-  const routines = await post("workout.listRoutines", {}, session);
-  const suggestion = await post(
-    "workout.suggestProgression",
-    { routineId: routines.body.items[0].id },
-    session,
-  );
-  assert.equal(suggestion.status, 500);
-  const today = await post("workout.getToday", {}, session);
-  assert.equal(
-    today.body.sessions.filter(
-      (row: { status: string }) => row.status === "in_progress",
-    ).length,
-    0,
-  );
-});
-
 test("a first session can start without loads and learn them from logged sets", async (t) => {
   const { post, session } = await signIn(t);
   const routine = await post(
@@ -403,6 +337,75 @@ test("a first session can start without loads and learn them from logged sets", 
   );
   assert.equal(again.status, 400);
   assert.match(again.body.message, /already trained today/);
+});
+
+test("a later day starts the same routine from the previous workout values", async (t) => {
+  const { post, session, store } = await signIn(t);
+  const routine = await post(
+    "workout.saveRoutine",
+    {
+      name: "Full body",
+      daysPerWeek: 3,
+      groups: [
+        {
+          kind: "straight",
+          exercises: [
+            {
+              name: "Squat",
+              plannedWarmupSets: 0,
+              plannedSets: 3,
+              plannedReps: 5,
+            },
+          ],
+        },
+      ],
+    },
+    session,
+  );
+  assert.equal(routine.status, 200);
+  await confirm(post, session, routine.body);
+  const routines = await post("workout.listRoutines", {}, session);
+  const routineId = routines.body.items[0].id as string;
+  const before = await post("workout.getToday", {}, session);
+  assert.equal(before.status, 200);
+  const started = await post("workout.startSession", { routineId }, session);
+  assert.equal(started.status, 200);
+  const logged = await post(
+    "workout.logSet",
+    {
+      sessionId: started.body.id,
+      groupId: started.body.groups[0].id,
+      exerciseId: started.body.groups[0].exercises[0].exerciseId,
+      setKind: "working",
+      reps: 8,
+      load: 135,
+      loadUnit: "lb",
+    },
+    session,
+  );
+  assert.equal(logged.status, 200);
+  const finished = await post(
+    "workout.finalizeSession",
+    { id: started.body.id },
+    session,
+  );
+  assert.equal(finished.status, 200);
+  if (finished.body.preview?.id) {
+    await confirm(post, session, finished.body.preview);
+  }
+  const [year, month, day] = String(before.body.date).split("-").map(Number);
+  const prior = new Date(Date.UTC(year, month - 1, day - 1))
+    .toISOString()
+    .slice(0, 10);
+  await store.connection.pool.query(
+    "update workout_sessions set performed_on = $1 where id = $2",
+    [prior, started.body.id],
+  );
+  const again = await post("workout.startSession", { routineId }, session);
+  assert.equal(again.status, 200);
+  assert.equal(again.body.status, "in_progress");
+  assert.equal(again.body.groups[0].exercises[0].plannedReps, 8);
+  assert.equal(again.body.groups[0].exercises[0].plannedLoad, 135);
 });
 
 test("hold and until-failure sets log actual seconds or reps and reject mixed payloads", async (t) => {
@@ -562,11 +565,7 @@ test("hold and until-failure sets log actual seconds or reps and reject mixed pa
 test("exercise library is shared and household calendar hides the other member recap", async (t) => {
   const store = await withTestStore(t);
   const passwords = await provision(store);
-  const app = await createApp(
-    store,
-    undefined,
-    new MockWorkoutSuggestionAdapter(),
-  );
+  const app = await createApp(store);
   await app.listen(0);
   t.after(() => app.close());
   const post = request(await app.getUrl());

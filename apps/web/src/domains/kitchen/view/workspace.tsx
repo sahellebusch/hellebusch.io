@@ -1,7 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { AddRecipeView } from "./add";
 import { RecipeBookView } from "./book";
-import { RecipeDetailView } from "./detail";
 import { EditRecipeView } from "./edit";
 
 export function KitchenWorkspace({ sessionKey }: { sessionKey: string }) {
@@ -23,19 +22,12 @@ export function KitchenWorkspace({ sessionKey }: { sessionKey: string }) {
       </section>
     );
   }
-  if (path.startsWith("/kitchen/recipes/")) {
-    return (
-      <section className="kitchen">
-        <RecipeDetailView
-          sessionKey={sessionKey}
-          recipeId={path.split("/")[3] ?? ""}
-        />
-      </section>
-    );
-  }
+  const recipeId = path.startsWith("/kitchen/recipes/")
+    ? (path.split("/")[3] ?? "")
+    : undefined;
   return (
     <section className="kitchen">
-      <RecipeBookView sessionKey={sessionKey} />
+      <RecipeBookView sessionKey={sessionKey} recipeId={recipeId} />
     </section>
   );
 }

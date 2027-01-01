@@ -27,7 +27,7 @@ async function signIn(
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(kelly),
   });
-  const app = await createApp(store, undefined, undefined, kitchen);
+  const app = await createApp(store, undefined, kitchen);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const url = await app.getUrl();
@@ -113,6 +113,8 @@ test("kitchen save stays pending until confirm, then both seats share the book",
   const listed = await post("kitchen.listRecipes", {}, kelly);
   assert.equal(listed.status, 200);
   assert.equal(listed.body.items[0].title, "Lemon pasta");
+  assert.equal(listed.body.items[0].ingredientCount, 3);
+  assert.equal(listed.body.items[0].stepCount, 2);
 
   const opened = await post(
     "kitchen.getRecipe",

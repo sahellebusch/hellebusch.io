@@ -40,13 +40,6 @@ export class WorkoutOrpcController {
     );
   }
 
-  @Implement(contract.suggestProgression)
-  suggestProgression(@MemberSession() session: Session) {
-    return implement(contract.suggestProgression).handler(({ input }) =>
-      this.workout.suggestProgression(session.seat, input),
-    );
-  }
-
   @Implement(contract.listExercises)
   listExercises(@MemberSession() session: Session) {
     return implement(contract.listExercises).handler(({ input }) =>
@@ -117,31 +110,10 @@ export class WorkoutOrpcController {
     );
   }
 
-  @Implement(contract.getSuggestion)
-  getSuggestion(@MemberSession() session: Session) {
-    return implement(contract.getSuggestion).handler(({ input }) =>
-      this.workout.getSuggestion(session.seat, input.id),
-    );
-  }
-
   @Implement(contract.startSession)
   startSession(@MemberSession() session: Session) {
     return implement(contract.startSession).handler(({ input }) =>
       this.workout.startSession(session.seat, input.routineId),
-    );
-  }
-
-  @Implement(contract.acceptSuggestion)
-  acceptSuggestion(@MemberSession() session: Session) {
-    return implement(contract.acceptSuggestion).handler(({ input }) =>
-      this.workout.acceptSuggestion(session.seat, input),
-    );
-  }
-
-  @Implement(contract.discardSuggestion)
-  discardSuggestion(@MemberSession() session: Session) {
-    return implement(contract.discardSuggestion).handler(({ input }) =>
-      this.workout.discardSuggestion(session.seat, input.id),
     );
   }
 

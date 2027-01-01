@@ -118,7 +118,6 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
         status: record.session.status,
         startedAt: record.session.startedAt,
         finalizedAt: record.session.finalizedAt,
-        suggestionId: record.session.suggestionId,
         revision: sql`${workoutSessions.revision} + 1`,
       })
       .where(
@@ -293,7 +292,6 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
         status: record.row.status as DomainSessionStatus,
         startedAt: record.row.startedAt,
         finalizedAt: record.row.finalizedAt,
-        suggestionId: record.row.suggestionId,
         groups: record.groups.map((group) => ({
           id: group.id,
           kind: group.kind as DomainGroupKind,
@@ -347,7 +345,6 @@ export class DrizzleWorkoutSessionAdapter extends WorkoutSessionRepositoryPort {
         status: aggregate.status,
         startedAt: aggregate.startedAt,
         finalizedAt: aggregate.finalizedAt,
-        suggestionId: aggregate.suggestionId,
       },
       groups: aggregate.groups.map((group) => ({
         id: group.id,

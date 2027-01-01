@@ -1,5 +1,5 @@
-@import "@fontsource-variable/inter/wght.css";
-@import "@fontsource-variable/lora/wght.css";
+@import "@fontsource-variable/plus-jakarta-sans/wght.css";
+@import "@fontsource-variable/fraunces/wght.css";
 @import "tailwindcss";
 @source "../components";
 @source "../../../../apps/web/src";
@@ -48,19 +48,19 @@
   --surface: #faf8f5;
   --ink: #2c2a26;
   --clay: #914d37;
-  --line: color-mix(in srgb, var(--ash) 48%, transparent);
+  --line: var(--ash);
   --wash: color-mix(in srgb, var(--sage) 21%, var(--surface));
   --popover: var(--surface);
   --popover-foreground: var(--ink);
   --border: var(--line);
-  --radius: 12px;
+  --radius: 16px;
   color: var(--ink);
   background: var(--surface);
 }
 @theme inline {
   --color-background: var(--surface);
   --color-foreground: var(--ink);
-  --color-card: var(--cream);
+  --color-card: var(--surface);
   --color-card-foreground: var(--ink);
   --color-charcoal: var(--charcoal);
   --color-primary: var(--olive);
@@ -81,11 +81,12 @@
   --color-oak: var(--oak);
   --color-taupe: var(--taupe);
   --color-clay: var(--clay);
-  --font-sans: "Inter Variable", sans-serif;
-  --font-serif: "Lora Variable", serif;
+  --font-sans: "Plus Jakarta Sans Variable", sans-serif;
+  --font-serif: "Fraunces Variable", serif;
   --radius-sm: 4px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
 }
 @layer base {
   * {

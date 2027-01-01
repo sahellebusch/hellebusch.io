@@ -13,8 +13,6 @@ export const workoutKeys = {
     ["workout", "session", sessionKey, id] as const,
   recap: (sessionKey: string, id: string) =>
     ["workout", "recap", sessionKey, id] as const,
-  suggestion: (sessionKey: string, id: string) =>
-    ["workout", "suggestion", sessionKey, id] as const,
   preferences: (sessionKey: string) =>
     ["workout", "preferences", sessionKey] as const,
   activities: (sessionKey: string) =>

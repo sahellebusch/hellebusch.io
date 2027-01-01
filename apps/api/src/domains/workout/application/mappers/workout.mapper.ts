@@ -6,7 +6,6 @@ import type {
   WorkoutPreferences,
   WorkoutRoutine,
   WorkoutSession,
-  WorkoutSuggestion,
   WorkoutToday,
 } from "@house/contract";
 import type {
@@ -16,7 +15,6 @@ import type {
   WorkoutPreferencesRecord,
   WorkoutRoutineRecord,
   WorkoutSessionRecord,
-  WorkoutSuggestionRecord,
 } from "../../domain/types/workout.types";
 
 export function toPreferencesContract(
@@ -89,7 +87,6 @@ export function toSessionContract(
     status: record.status,
     startedAt: record.startedAt,
     finalizedAt: record.finalizedAt,
-    suggestionId: record.suggestionId,
     revision: record.revision,
     defaultRestSeconds,
     groups: record.groups.map((group) => ({
@@ -131,25 +128,6 @@ export function toSessionContract(
   };
 }
 
-export function toSuggestionContract(
-  record: WorkoutSuggestionRecord,
-  routine: WorkoutRoutineRecord,
-  current: WorkoutSuggestion["current"],
-): WorkoutSuggestion {
-  return {
-    id: record.id,
-    routineId: record.routineId,
-    routineName: routine.name,
-    status: record.status,
-    expiresAt: record.expiresAt,
-    groups: record.suggestedExercises.map((group) => ({
-      kind: group.kind,
-      exercises: group.exercises.map((exercise) => ({ ...exercise })),
-    })),
-    current,
-  };
-}
-
 export function toHistoryContract(record: WorkoutHistoryRecord) {
   return {
     id: record.id,
@@ -163,7 +141,9 @@ export function toTodayContract(input: {
   date: string;
   sessions: WorkoutSessionRecord[];
   routines: Array<
-    WorkoutRoutineRecord & { readonly completedThisWeek: number }
+    WorkoutRoutineRecord & {
+      readonly completedThisWeek: number;
+    }
   >;
 }): WorkoutToday {
   return {

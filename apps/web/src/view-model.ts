@@ -86,14 +86,17 @@ export const workoutPaths = [
   "/workouts/week",
   "/workouts/history",
   ...workoutViews.map((entry) => entry.to),
+  "/workouts/routines/new",
+  "/workouts/routines/$routineId/edit",
   "/workouts/start/$routineId",
-  "/workouts/suggestion/$id",
   "/workouts/session/$id",
   "/workouts/session/$id/recap",
 ];
 
 export function workoutViewFromPath(path: string): WorkoutView | undefined {
-  if (path === "/workouts/routines") return "routines";
+  if (path === "/workouts/routines" || path.startsWith("/workouts/routines/")) {
+    return "routines";
+  }
   if (path === "/workouts/exercises") return "library";
   if (
     path === "/workouts" ||
@@ -221,8 +224,8 @@ export function useHousehold(sessionKey: string) {
   }, [path]);
   const activeHealthKind = regimen?.kind;
   useEffect(() => {
-    if (todayBoard || activeHealthKind || workoutBoard) setWellnessOpen(true);
-  }, [todayBoard, activeHealthKind, workoutBoard]);
+    if (activeHealthKind || workoutBoard) setWellnessOpen(true);
+  }, [activeHealthKind, workoutBoard]);
   const navigate = useNavigate();
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [sending, setSending] = useState(false);

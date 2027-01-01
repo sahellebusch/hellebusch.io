@@ -39,7 +39,11 @@ export function RecipePhoto({
 }) {
   const photo = useRecipePhoto({ sessionKey, recipe });
   if (photo) {
-    return <img className={className} src={chatImageSrc(photo)} alt={alt} />;
+    return (
+      <div className={className}>
+        <img src={chatImageSrc(photo)} alt={alt} />
+      </div>
+    );
   }
   return (
     <div className={className} data-empty="true" aria-hidden="true">

@@ -50,6 +50,13 @@
       "when": 1798825873975,
       "tag": "0006_add_kitchen_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798837997914,
+      "tag": "0007_drop_workout_progression_suggestions",
+      "breakpoints": true
     }
   ]
 }

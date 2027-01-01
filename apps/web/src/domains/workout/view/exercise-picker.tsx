@@ -45,7 +45,15 @@ export function ExercisePicker({
       itemToStringLabel={(item) => item.name}
       itemToStringValue={(item) => item.name}
       isItemEqualToValue={(item, current) => item.id === current.id}
-      onInputValueChange={(next) => onValueChange(next)}
+      onInputValueChange={(next, details) => {
+        // Combobox rewrites the input when the list closes: it restores the
+        // selected label, or clears the query if nothing was picked. Keep the
+        // typed name so a library match or a new exercise can still be added.
+        if (details.reason === "input-clear" || details.reason === "none") {
+          return;
+        }
+        onValueChange(next);
+      }}
       onValueChange={(next) => {
         if (next) onValueChange(next.name, next);
       }}

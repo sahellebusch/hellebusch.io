@@ -15,6 +15,11 @@ export function useTodayVm(sessionKey: string, kind: RegimenKind = "peptide") {
     queryKey: healthKeys.items(kind, sessionKey),
     queryFn: () => repo.listItems({ kind }),
   });
+  const mixes = useQuery({
+    queryKey: healthKeys.mixes(sessionKey),
+    queryFn: () => repo.listMixes({ kind: "peptide" }),
+    enabled: kind === "peptide",
+  });
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
   const refresh = () => {
@@ -50,6 +55,7 @@ export function useTodayVm(sessionKey: string, kind: RegimenKind = "peptide") {
   return {
     today,
     items: items.data?.items ?? [],
+    mixes: mixes.data?.items ?? [],
     preview,
     error,
     busy: log.isPending || skip.isPending || end.isPending || decide.isPending,

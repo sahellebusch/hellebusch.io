@@ -9,7 +9,6 @@ import type {
   WeeklyRecap,
   WorkoutFacts,
   WorkoutSession,
-  WorkoutSuggestion,
 } from "@house/contract";
 import { household } from "../../../identity/domain/contracts/household-roster";
 import { createUlid } from "../../../../shared/ddd/ulid";
@@ -28,11 +27,9 @@ import { WorkoutExerciseEntity } from "../../domain/entities/workout-exercise.en
 import { WorkoutHistoryEntity } from "../../domain/entities/workout-history.entity";
 import { WorkoutPersonalRecordEntity } from "../../domain/entities/workout-personal-record.entity";
 import { WorkoutPreferencesEntity } from "../../domain/entities/workout-preferences.entity";
-import { WorkoutSuggestionEntity } from "../../domain/entities/workout-suggestion.entity";
 import {
   WorkoutNotFoundError,
   WorkoutRuleViolationError,
-  WorkoutSuggestionFailedError,
 } from "../../domain/errors/workout.error";
 import { WorkoutActivityRepositoryPort } from "../../domain/ports/workout-activity-repository.port";
 import { WorkoutExerciseRepositoryPort } from "../../domain/ports/workout-exercise-repository.port";
@@ -41,8 +38,6 @@ import { WorkoutPersonalRecordRepositoryPort } from "../../domain/ports/workout-
 import { WorkoutPreferencesRepositoryPort } from "../../domain/ports/workout-preferences-repository.port";
 import { WorkoutRoutineRepositoryPort } from "../../domain/ports/workout-routine-repository.port";
 import { WorkoutSessionRepositoryPort } from "../../domain/ports/workout-session-repository.port";
-import { WorkoutSuggestionPort } from "../../domain/ports/workout-suggestion.port";
-import { WorkoutSuggestionRepositoryPort } from "../../domain/ports/workout-suggestion-repository.port";
 import { WorkoutUnitOfWorkPort } from "../../domain/ports/workout-unit-of-work.port";
 import { WorkoutCalendarDomainService } from "../../domain/services/workout-calendar.service";
 import { WorkoutEffortDomainService } from "../../domain/services/workout-effort.service";
@@ -51,16 +46,14 @@ import {
   WorkoutConfigurationDomainService,
 } from "../../domain/services/workout-configuration.service";
 import { WorkoutRecapDomainService } from "../../domain/services/workout-recap.service";
-import { WorkoutSuggestionDomainService } from "../../domain/services/workout-suggestion.service";
 import { WorkoutVolumeDomainService } from "../../domain/services/workout-volume.service";
-import {
-  nameKey,
-  type DomainEffortKind,
-  type DomainHistoryKind,
-  type DomainLoadUnit,
-  type PlannedGroupInput,
-  type WorkoutRoutineRecord,
-  type WorkoutSessionRecord,
+import type {
+  DomainEffortKind,
+  DomainHistoryKind,
+  DomainLoadUnit,
+  PlannedGroupInput,
+  WorkoutRoutineRecord,
+  WorkoutSessionRecord,
 } from "../../domain/types/workout.types";
 import {
   toExerciseContract,
@@ -69,7 +62,6 @@ import {
   toRecordContract,
   toRoutineContract,
   toSessionContract,
-  toSuggestionContract,
   toTodayContract,
 } from "../mappers/workout.mapper";
 
@@ -89,8 +81,6 @@ export class WorkoutService {
     private readonly routines: WorkoutRoutineRepositoryPort,
     @Inject(WorkoutSessionRepositoryPort)
     private readonly sessions: WorkoutSessionRepositoryPort,
-    @Inject(WorkoutSuggestionRepositoryPort)
-    private readonly suggestionRepo: WorkoutSuggestionRepositoryPort,
     @Inject(WorkoutActivityRepositoryPort)
     private readonly activities: WorkoutActivityRepositoryPort,
     @Inject(WorkoutPersonalRecordRepositoryPort)
@@ -99,8 +89,6 @@ export class WorkoutService {
     private readonly historyRepo: WorkoutHistoryRepositoryPort,
     @Inject(WorkoutUnitOfWorkPort)
     private readonly unitOfWork: WorkoutUnitOfWorkPort,
-    @Inject(WorkoutSuggestionPort)
-    private readonly suggestions: WorkoutSuggestionPort,
     @Inject(GetMemberSettingsQueryHandler)
     private readonly getMemberSettings: GetMemberSettingsQueryHandler,
     @Inject(StagePreviewCommandHandler)
@@ -113,8 +101,6 @@ export class WorkoutService {
     private readonly volume: WorkoutVolumeDomainService,
     @Inject(WorkoutEffortDomainService)
     private readonly effort: WorkoutEffortDomainService,
-    @Inject(WorkoutSuggestionDomainService)
-    private readonly suggestionRules: WorkoutSuggestionDomainService,
     @Inject(WorkoutRecapDomainService)
     private readonly recap: WorkoutRecapDomainService,
   ) {}
@@ -378,158 +364,20 @@ export class WorkoutService {
     }
   }
 
-  async suggestProgression(
-    seat: number,
-    input: ContractInput<"suggestProgression">,
-  ): Promise<WorkoutSuggestion> {
-    if (!this.suggestions.isConfigured()) {
-      throw new WorkoutSuggestionFailedError();
-    }
-    const routine = await this.resolveRoutine(seat, input);
-    const sessions = (
-      await this.sessions.findMany({
-        where: { seat, routineId: routine.id },
-      })
-    ).map((session) => session.snapshot());
-    const history = this.suggestionRules.assembleHistory(sessions);
-    const current = this.suggestionRules.currentPlan(routine);
-    let groups: ReturnType<WorkoutSuggestionDomainService["validateOutput"]>;
-    try {
-      const output = await this.suggestions.suggest({
-        routineName: routine.name,
-        current,
-        history,
-      });
-      groups = this.suggestionRules.validateOutput(routine, output);
-    } catch (error) {
-      if (error instanceof WorkoutSuggestionFailedError) throw error;
-      throw new WorkoutSuggestionFailedError(
-        "Could not generate workout suggestions. Nothing was started.",
-        error,
-      );
-    }
-    const { stamp } = await this.clock(seat);
-    const entity = WorkoutSuggestionEntity.create({
-      seat,
-      suggestion: {
-        id: createUlid(),
-        routineId: routine.id,
-        sessionId: null,
-        historySummary: history,
-        suggestedExercises: groups,
-        status: "pending",
-        createdAt: stamp,
-        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
-      },
-    });
-    await this.unitOfWork.run(async (repos) => {
-      await repos.suggestions.save(entity);
-      await repos.history.save(
-        this.historyEntity(
-          seat,
-          "suggestion",
-          stamp,
-          `Suggested volume for ${routine.name}`,
-          { routineId: routine.id },
-        ),
-      );
-    });
-    return toSuggestionContract(
-      entity.snapshot(),
-      routine,
-      current.map((group) => ({
-        kind: group.kind,
-        exercises: group.exercises.map(
-          ({ rationale: _, ...exercise }) => exercise,
-        ),
-      })),
-    );
-  }
-
-  async getSuggestion(seat: number, id: string): Promise<WorkoutSuggestion> {
-    const record = await this.requireSuggestion(seat, id);
-    const routine = await this.requireRoutine(seat, record.routineId);
-    const current = this.suggestionRules.currentPlan(routine);
-    return toSuggestionContract(
-      record,
-      routine,
-      current.map((group) => ({
-        kind: group.kind,
-        exercises: group.exercises.map(
-          ({ rationale: _, ...exercise }) => exercise,
-        ),
-      })),
-    );
-  }
-
   async startSession(seat: number, routineId: string): Promise<WorkoutSession> {
     const routine = await this.requireRoutine(seat, routineId);
     await this.assertCanStartToday(seat);
-    const sessions = (
-      await this.sessions.findMany({
-        where: { seat, routineId: routine.id },
-      })
-    ).map((session) => session.snapshot());
-    this.suggestionRules.assertReadyToStart(sessions);
+    const previous = this.configuration.selectPreviousCompletedSession(
+      (
+        await this.sessions.findMany({
+          where: { seat, routineId: routine.id, status: "done" },
+        })
+      ).map((session) => session.snapshot()),
+    );
     return this.openSession(seat, routine, {
-      suggestionId: null,
       source: "routine",
-      groups: routine.groups.map((group) => ({
-        kind: group.kind,
-        exercises: group.exercises.map((exercise) => ({
-          exerciseId: exercise.exerciseId,
-          name: exercise.name,
-          plannedWarmupSets: exercise.plannedWarmupSets,
-          plannedSets: exercise.plannedSets,
-          plannedReps: exercise.plannedReps,
-          plannedHoldSeconds: exercise.plannedHoldSeconds,
-          plannedLoad: exercise.plannedLoad,
-          loadUnit: exercise.loadUnit,
-          effortKind: exercise.effortKind,
-          untilFailure: exercise.untilFailure,
-        })),
-      })),
+      groups: this.configuration.planSessionStart(routine, previous),
     });
-  }
-
-  async acceptSuggestion(
-    seat: number,
-    input: ContractInput<"acceptSuggestion">,
-  ): Promise<WorkoutSession> {
-    const suggestion = await this.requireSuggestionEntity(seat, input.id);
-    this.suggestionRules.assertAcceptable(
-      suggestion.snapshot(),
-      new Date().toISOString(),
-    );
-    const routine = await this.requireRoutine(seat, suggestion.routineId);
-    const groups = this.suggestionRules.validateOutput(routine, {
-      groups: (input.groups ?? suggestion.suggestedExercises).map((group) => ({
-        kind: group.kind,
-        exercises: group.exercises.map((exercise) => ({
-          ...exercise,
-          rationale: "rationale" in exercise ? String(exercise.rationale) : "",
-        })),
-      })),
-    });
-    const started = await this.openSession(
-      seat,
-      routine,
-      {
-        suggestionId: suggestion.id,
-        source: "suggestion",
-        groups,
-      },
-      suggestion,
-    );
-    return started;
-  }
-
-  async discardSuggestion(seat: number, id: string) {
-    const suggestion = await this.requireSuggestionEntity(seat, id);
-    if (this.suggestionRules.shouldDiscard(suggestion.snapshot())) {
-      await this.suggestionRepo.save(suggestion.discard());
-    }
-    return {};
   }
 
   async getSession(seat: number, id: string): Promise<WorkoutSession> {
@@ -1051,8 +899,7 @@ export class WorkoutService {
     seat: number,
     routine: WorkoutRoutineRecord,
     input: {
-      suggestionId: string | null;
-      source: "routine" | "suggestion";
+      source: "routine";
       groups: readonly {
         kind: "straight" | "superset";
         exercises: readonly {
@@ -1069,7 +916,6 @@ export class WorkoutService {
         }[];
       }[];
     },
-    suggestion?: WorkoutSuggestionEntity,
   ): Promise<WorkoutSession> {
     const { today, stamp } = await this.clock(seat);
     await this.assertCanStartToday(seat, today);
@@ -1084,7 +930,6 @@ export class WorkoutService {
         status: "in_progress",
         startedAt: stamp,
         finalizedAt: null,
-        suggestionId: input.suggestionId,
         groups: input.groups.map((group, groupIndex) => ({
           id: createUlid(),
           kind: group.kind,
@@ -1117,9 +962,6 @@ export class WorkoutService {
     });
     await this.unitOfWork.run(async (repos) => {
       await repos.sessions.save(entity, 0);
-      if (suggestion) {
-        await repos.suggestions.save(suggestion.accept(entity.id));
-      }
       await repos.history.save(
         this.historyEntity(seat, "session", stamp, `Started ${routine.name}`, {
           routineId: routine.id,
@@ -1191,35 +1033,6 @@ export class WorkoutService {
     return session;
   }
 
-  private async requireSuggestion(seat: number, id: string) {
-    return (await this.requireSuggestionEntity(seat, id)).snapshot();
-  }
-
-  private async requireSuggestionEntity(seat: number, id: string) {
-    const suggestion = await this.suggestionRepo.findOne({
-      where: { seat, id },
-    });
-    if (!suggestion) {
-      throw new WorkoutNotFoundError("That suggestion was not found.");
-    }
-    return suggestion;
-  }
-
-  private async resolveRoutine(
-    seat: number,
-    input: ContractInput<"suggestProgression">,
-  ) {
-    this.suggestionRules.requireRoutineChoice(input);
-    if (input.routineId) return this.requireRoutine(seat, input.routineId);
-    if (input.name) {
-      const routine = await this.routines.findOne({
-        where: { seat, nameKey: nameKey(input.name) },
-      });
-      if (routine) return routine.snapshot();
-    }
-    throw new WorkoutNotFoundError("That routine was not found.");
-  }
-
   private async clock(seat: number) {
     const settings = await this.getMemberSettings.execute(
       new GetMemberSettingsQuery({ seat }),
@@ -1239,7 +1052,6 @@ export class WorkoutService {
       status: session.status,
       startedAt: session.startedAt,
       finalizedAt: session.finalizedAt,
-      suggestionId: session.suggestionId,
       groups: session.groups.map((group) => ({
         id: group.id,
         kind: group.kind,

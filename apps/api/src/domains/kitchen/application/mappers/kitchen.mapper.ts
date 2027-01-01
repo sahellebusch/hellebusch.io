@@ -45,6 +45,8 @@ export function toRecipeSummaryContract(record: RecipeRecord): RecipeSummary {
     ...(record.cookMinutes !== null ? { cookMinutes: record.cookMinutes } : {}),
     tags: [...record.tags],
     hasPhoto: record.hasPhoto,
+    ingredientCount: record.ingredients.length,
+    stepCount: record.steps.length,
   };
 }
 

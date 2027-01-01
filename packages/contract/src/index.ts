@@ -427,6 +427,8 @@ export const recipeSummary = z.strictObject({
   cookMinutes: z.number().int().min(0).max(1440).optional(),
   tags: z.array(recipeTag).max(12),
   hasPhoto: z.boolean(),
+  ingredientCount: z.number().int().min(1).max(40),
+  stepCount: z.number().int().min(1).max(40),
 });
 export type RecipeSummary = z.infer<typeof recipeSummary>;
 
@@ -696,45 +698,6 @@ export const updateWorkoutPreferencesInput = z.strictObject({
   defaultRestSeconds: z.number().int().min(15).max(600),
 });
 
-const suggestedExercise = z.strictObject({
-  exerciseId: entityId,
-  name: workoutName,
-  plannedWarmupSets: z.number().int().min(0).max(10),
-  plannedSets: z.number().int().min(1).max(20),
-  plannedReps: z.number().int().min(1).max(100).nullable(),
-  plannedHoldSeconds: holdSeconds.nullable(),
-  plannedLoad: z.number().min(0).max(10_000),
-  loadUnit,
-  effortKind,
-  untilFailure: z.boolean(),
-  rationale: z.string().trim().max(240),
-});
-
-export const workoutSuggestion = z.strictObject({
-  id: entityId,
-  routineId: entityId,
-  routineName: workoutName,
-  status: z.enum(["pending", "accepted", "discarded", "failed"]),
-  expiresAt: z.iso.datetime({ offset: true }),
-  groups: z.array(
-    z.strictObject({
-      kind: groupKind,
-      exercises: z.array(suggestedExercise).min(1),
-    }),
-  ),
-  current: z.array(
-    z.strictObject({
-      kind: groupKind,
-      exercises: z.array(
-        suggestedExercise.omit({ rationale: true }).extend({
-          rationale: z.string().optional(),
-        }),
-      ),
-    }),
-  ),
-});
-export type WorkoutSuggestion = z.infer<typeof workoutSuggestion>;
-
 const setLog = z.strictObject({
   id: entityId,
   groupId: entityId,
@@ -758,7 +721,6 @@ export const workoutSession = z.strictObject({
   status: sessionStatus,
   startedAt: z.string().nullable(),
   finalizedAt: z.string().nullable(),
-  suggestionId: entityId.nullable(),
   revision: z.number().int().min(0),
   defaultRestSeconds: z.number().int(),
   groups: z.array(
@@ -1262,14 +1224,6 @@ export const contract = {
   getRecipePhoto: post("kitchen.getRecipePhoto")
     .input(z.strictObject({ id: entityId }))
     .output(z.strictObject({ photo: chatImage.nullable() })),
-  suggestProgression: post("workout.suggestProgression")
-    .input(
-      z.strictObject({
-        routineId: entityId.optional(),
-        name: workoutName.optional(),
-      }),
-    )
-    .output(workoutSuggestion),
   login: post("identity.login").input(login).output(member),
   setupStatus: post("identity.setupStatus")
     .input(empty)
@@ -1443,30 +1397,9 @@ export const contract = {
   listActivityNames: post("workout.listActivityNames")
     .input(empty)
     .output(z.strictObject({ names: z.array(workoutName) })),
-  getSuggestion: post("workout.getSuggestion")
-    .input(z.strictObject({ id: entityId }))
-    .output(workoutSuggestion),
   startSession: post("workout.startSession")
     .input(z.strictObject({ routineId: entityId }))
     .output(workoutSession),
-  acceptSuggestion: post("workout.acceptSuggestion")
-    .input(
-      z.strictObject({
-        id: entityId,
-        groups: z
-          .array(
-            z.strictObject({
-              kind: groupKind,
-              exercises: z.array(suggestedExercise.omit({ rationale: true })),
-            }),
-          )
-          .optional(),
-      }),
-    )
-    .output(workoutSession),
-  discardSuggestion: post("workout.discardSuggestion")
-    .input(z.strictObject({ id: entityId }))
-    .output(empty),
   updateSession: post("workout.updateSession")
     .input(
       z.strictObject({

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,9 +16,22 @@ import {
 } from "@house/contract";
 import { repository } from "../../../model";
 import { healthKeys } from "../model";
+import {
+  formatPullInstruction,
+  isPeptideDoseUnit,
+  mixLabel,
+  pickActiveMix,
+  syringeUnitsForDose,
+} from "../syringe-units";
 
 export type ManageDialogMode =
-  "addItem" | "editItem" | "addCycle" | "editCycle" | "endCycle" | null;
+  | "addItem"
+  | "editItem"
+  | "addCycle"
+  | "editCycle"
+  | "endCycle"
+  | "saveMix"
+  | null;
 
 export type CycleScheduleMode = "continuous" | "window";
 export type CyclePeriodicity = "daily" | "every" | "days";
@@ -34,6 +47,13 @@ export interface ManagedCycleRow {
   phaseLabel: string;
   phaseTone: "default" | "secondary" | "outline";
   phaseDetail?: string;
+  mixLine?: string;
+  pullLine?: string;
+}
+
+export interface PeptideDrawSummary {
+  mixLine: string;
+  pullLine: string;
 }
 
 export interface ManageNotice {
@@ -136,6 +156,11 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
     queryKey: healthKeys.today(kind, sessionKey),
     queryFn: () => repo.getToday({ kind }),
   });
+  const mixesQuery = useQuery({
+    queryKey: healthKeys.mixes(sessionKey),
+    queryFn: () => repo.listMixes({ kind: "peptide" }),
+    enabled: isPeptide,
+  });
 
   const units: readonly RegimenUnit[] = isPeptide
     ? peptideUnits
@@ -179,6 +204,11 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
   const [doseAmount, setDoseAmount] = useState("");
   const [doseUnit, setDoseUnit] = useState<RegimenUnit>(defaultUnit);
   const [doseCustomized, setDoseCustomized] = useState(false);
+
+  const [mixItem, setMixItem] = useState("");
+  const [vialMg, setVialMg] = useState("");
+  const [diluentMl, setDiluentMl] = useState("");
+  const [beyondUseOn, setBeyondUseOn] = useState("");
 
   const items = useMemo(() => {
     const serverItems = itemsQuery.data?.items ?? [];
@@ -238,6 +268,17 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
     setUnit(item.unit);
     setNotes(item.notes ?? "");
     setDialogMode("editItem");
+  }
+
+  function openSaveMix(preselectedItemName?: string) {
+    setNotice(null);
+    setPreview(undefined);
+    setDialogError("");
+    setMixItem(preselectedItemName ?? items[0]?.name ?? "");
+    setVialMg("");
+    setDiluentMl("");
+    setBeyondUseOn("");
+    setDialogMode("saveMix");
   }
 
   function openAddCycle(preselectedItemName?: string) {
@@ -462,6 +503,46 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
       ),
   });
 
+  const saveMix = useMutation({
+    mutationFn: async () => {
+      const trimmedItem = mixItem.trim();
+      const parsedVial = Number(vialMg);
+      const parsedDiluent = Number(diluentMl);
+      if (!trimmedItem) {
+        throw new Error("Choose a peptide for this mix.");
+      }
+      if (!vialMg.trim() || !Number.isFinite(parsedVial) || parsedVial <= 0) {
+        throw new Error("Enter a vial amount greater than zero.");
+      }
+      if (
+        !diluentMl.trim() ||
+        !Number.isFinite(parsedDiluent) ||
+        parsedDiluent <= 0
+      ) {
+        throw new Error("Enter a diluent volume greater than zero.");
+      }
+      if (beyondUseOn.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(beyondUseOn)) {
+        throw new Error(
+          "Enter a beyond-use date as YYYY-MM-DD, or leave it blank.",
+        );
+      }
+      return repo.saveMix({
+        item: trimmedItem,
+        vialMg: parsedVial,
+        diluentMl: parsedDiluent,
+        ...(beyondUseOn.trim() ? { beyondUseOn } : {}),
+      });
+    },
+    onSuccess: (next) => {
+      setDialogError("");
+      setPreview(next);
+    },
+    onError: (err) =>
+      setDialogError(
+        extractErrorMessage(err, "Check the vial amount and diluent volume."),
+      ),
+  });
+
   const end = useMutation({
     mutationFn: (name: string) => repo.endCycle({ kind, name }),
     onSuccess: (next) => {
@@ -492,6 +573,7 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
       const savedAmount = Number(amount);
       const savedUnit = unit;
       const savedCycleName = cycleName.trim();
+      const savedMixItem = mixItem.trim();
       const endedName = endingCycleName;
 
       setPreview(undefined);
@@ -517,6 +599,8 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
           setNotice({ message: `Updated ${savedCycleName} cycle.` });
         } else if (mode === "endCycle" && endedName) {
           setNotice({ message: `Ended ${endedName} cycle.` });
+        } else if (mode === "saveMix" && savedMixItem) {
+          setNotice({ message: `Saved ${savedMixItem} mix.` });
         }
         await refresh();
       }
@@ -546,6 +630,39 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
   }
 
   const clock = settings.data?.preferences.clock ?? "12h";
+  const today = todayQuery.data?.date ?? new Date().toISOString().slice(0, 10);
+  const mixes = useMemo(
+    () => mixesQuery.data?.items ?? [],
+    [mixesQuery.data?.items],
+  );
+
+  const drawFor = useCallback(
+    (
+      item: Item | undefined,
+      dose: number | undefined,
+      unit: string | undefined,
+    ): PeptideDrawSummary | undefined => {
+      if (!isPeptide || !item) return undefined;
+      const mix = pickActiveMix(mixes, item.id, today);
+      if (!mix) {
+        return {
+          mixLine: "No mix saved",
+          pullLine: "Units need a saved mix",
+        };
+      }
+      const units =
+        dose != null && isPeptideDoseUnit(unit)
+          ? syringeUnitsForDose({ mix, dose, doseUnit: unit })
+          : null;
+      return {
+        mixLine: mixLabel(mix),
+        pullLine:
+          units != null ? formatPullInstruction(units) : "No planned amount",
+      };
+    },
+    [isPeptide, mixes, today],
+  );
+
   const todayCyclesByName = useMemo(() => {
     const map = new Map<
       string,
@@ -561,31 +678,59 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
     () =>
       (cyclesQuery.data?.items ?? []).map((cycle) => {
         const todayEntry = todayCyclesByName.get(cycle.name.toLowerCase());
+        const matched = cycle.item
+          ? items.find(
+              (entry) => entry.name.toLowerCase() === cycle.item!.toLowerCase(),
+            )
+          : undefined;
+        const draw = drawFor(
+          matched,
+          cycle.dose ?? matched?.defaultAmount,
+          cycle.unit ?? matched?.unit,
+        );
         return {
           cycle,
           name: cycle.name,
           itemName: cycle.item,
           lines: describe(cycle, clock),
+          mixLine: draw?.mixLine,
+          pullLine: draw?.pullLine,
           ...formatPhase(cycle, todayEntry),
         };
       }),
-    [clock, cyclesQuery.data?.items, todayCyclesByName],
+    [clock, cyclesQuery.data?.items, drawFor, items, todayCyclesByName],
+  );
+
+  const selectedCycleItem = selectedItem ? findItem(selectedItem) : undefined;
+  const cycleDraw = drawFor(
+    selectedCycleItem,
+    doseAmount.trim() ? Number(doseAmount) : selectedCycleItem?.defaultAmount,
+    doseAmount.trim() ? doseUnit : selectedCycleItem?.unit,
   );
 
   const busy =
     saveItem.isPending ||
     saveCycle.isPending ||
+    saveMix.isPending ||
     end.isPending ||
     decide.isPending;
 
   return {
-    loading: itemsQuery.isPending || cyclesQuery.isPending,
+    loading:
+      itemsQuery.isPending ||
+      cyclesQuery.isPending ||
+      (isPeptide && mixesQuery.isPending),
     loadError:
-      itemsQuery.isError || cyclesQuery.isError
+      itemsQuery.isError ||
+      cyclesQuery.isError ||
+      (isPeptide && mixesQuery.isError)
         ? `Couldn’t load your ${noun}s right now.`
         : "",
     items,
+    mixes,
     cycles,
+    drawForItem: (item: Item) => drawFor(item, item.defaultAmount, item.unit),
+    cycleDraw,
     units,
     notice,
     dismissNotice: () => setNotice(null),
@@ -593,6 +738,7 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
     dialogOpen: dialogMode !== null,
     openAddItem,
     openEditItem,
+    openSaveMix,
     openAddCycle,
     openEditCycle,
     openEndCycle,
@@ -630,11 +776,20 @@ export function useCycleVm(sessionKey: string, kind: RegimenKind = "peptide") {
     setDoseAmount: updateDoseAmount,
     doseUnit,
     setDoseUnit: updateDoseUnit,
+    mixItem,
+    setMixItem,
+    vialMg,
+    setVialMg,
+    diluentMl,
+    setDiluentMl,
+    beyondUseOn,
+    setBeyondUseOn,
     preview,
     dialogError,
     busy,
     onSaveItem: () => saveItem.mutate(),
     onSaveCycle: () => saveCycle.mutate(),
+    onSaveMix: () => saveMix.mutate(),
     onBackFromReview,
     onCancelDialog,
     onConfirm: () => {

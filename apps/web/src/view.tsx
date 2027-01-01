@@ -12,7 +12,6 @@ import {
   Flame,
   FlaskConical,
   History,
-  LockKeyhole,
   LogOut,
   Menu,
   MessageCircle,
@@ -120,10 +119,24 @@ const healthViewIcons: Record<HealthView, typeof Sun> = {
 export function Brand() {
   return (
     <div className="brand">
-      <img src="/sprig.svg" alt="" />
+      <span className="brand-mark">
+        <img src="/sprig.svg" alt="" />
+      </span>
       Hellebusch
     </div>
   );
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.charAt(0).toUpperCase();
+}
+
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] || name;
 }
 
 function SidebarDomain({
@@ -284,11 +297,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           <Plus data-icon="inline-start" />
           New chat
         </Button>
-        <SidebarDomain
-          label="Wellness"
-          open={vm.wellnessOpen}
-          onOpenChange={vm.setWellnessOpen}
-        >
+        <nav className="nav-today" aria-label="Today">
           <Link
             to="/today"
             data-active={vm.todayBoard || undefined}
@@ -298,6 +307,12 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             Today
             <ChevronRight />
           </Link>
+        </nav>
+        <SidebarDomain
+          label="Wellness"
+          open={vm.wellnessOpen}
+          onOpenChange={vm.setWellnessOpen}
+        >
           {healthGroups.map((group) => {
             const ObjectIcon = healthObjectIcons[group.kind];
             const isActive = vm.regimen?.kind === group.kind;
@@ -327,7 +342,8 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             <ChevronRight />
           </Link>
         </SidebarDomain>
-        <nav aria-label="Kitchen">
+        <nav aria-label="Household">
+          <p className="nav-label">Household</p>
           <Link
             to="/kitchen"
             data-active={vm.kitchenBoard || undefined}
@@ -339,13 +355,14 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           </Link>
         </nav>
         <nav aria-label="My settings">
-          <h2>My settings</h2>
+          <p className="nav-label">My settings</p>
           {sections.map((section) => {
             const Icon = icons[section];
             return (
               <Link
                 key={section}
                 to={`/${section}`}
+                data-active={vm.section === section || undefined}
                 onClick={() => vm.setMenu(false)}
               >
                 <Icon />
@@ -357,12 +374,19 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
         </nav>
         {vm.chats.length > 0 && (
           <div className="recent">
-            <h2>Chats</h2>
+            <p className="nav-label">Chats</p>
             {vm.chats.map((c) => (
               <ChatListItem
                 key={c.id}
                 chat={c}
-                current={!vm.section && !vm.regimen && c.id === vm.active}
+                current={
+                  !vm.section &&
+                  !vm.regimen &&
+                  !vm.todayBoard &&
+                  !vm.workoutBoard &&
+                  !vm.kitchenBoard &&
+                  c.id === vm.active
+                }
                 busy={vm.busy}
                 onOpen={() => vm.go(c.id)}
                 onRename={(title) => vm.renameChat(c.id, title)}
@@ -371,10 +395,10 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
           </div>
         )}
         <div className="profile">
-          <span className="avatar">{name.charAt(0).toUpperCase()}</span>
+          <span className="avatar">{initials(name)}</span>
           <div>
             <strong className="truncate">{name}</strong>
-            <small>{data.preferences.timeZone.replaceAll("_", " ")}</small>
+            <small>Sean & Kelly</small>
           </div>
           <Button
             variant="ghost"
@@ -462,8 +486,10 @@ function Welcome({ data }: { data: Settings }) {
   return (
     <div className="welcome">
       <img className="valley" src="/valley.svg" alt="" />
-      <h1>Hello, {data.preferences.displayName}.</h1>
-      <p>Ask anything, or tell me what you’d like to change.</p>
+      <h1>Hello, {firstName(data.preferences.displayName)}.</h1>
+      <p>
+        Ask anything, log a protocol or workout, or add a recipe to Kitchen.
+      </p>
     </div>
   );
 }
@@ -958,14 +984,6 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           >
             <Menu />
           </Button>
-          <Link to="/" onClick={() => vm.setMenu(false)}>
-            <MessageCircle />
-            Household chat
-          </Link>
-          <span>
-            <LockKeyhole />
-            Private to you
-          </span>
         </header>
         {vm.error && <p role="alert">{vm.error}</p>}
         {vm.todayBoard ? (

@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  Preview,
-  WorkoutSession,
-  WorkoutSuggestion,
-} from "@house/contract";
+import { LoaderCircle } from "lucide-react";
+import type { Preview, WorkoutSession } from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Button } from "@house/ui/components/button";
 import {
@@ -33,6 +30,44 @@ import { workoutKeys } from "../model";
 import { celebrateRecord, RecordConfetti } from "./celebration";
 import { formatDisplayDate, formatLogged, formatPlan } from "./format";
 
+function WorkoutLoading({
+  title,
+  detail,
+  error,
+  onRetry,
+  backTo = "/workouts",
+  backLabel = "Back to overview",
+}: {
+  title: string;
+  detail: string;
+  error?: string;
+  onRetry?: () => void;
+  backTo?: string;
+  backLabel?: string;
+}) {
+  return (
+    <section className="workout">
+      <h1>{title}</h1>
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          {onRetry ? (
+            <Button type="button" onClick={onRetry}>
+              Try again
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <p className="lede workout-loading" role="status">
+          <LoaderCircle className="animate-spin" aria-hidden />
+          {detail}
+        </p>
+      )}
+      <Link to={backTo}>{backLabel}</Link>
+    </section>
+  );
+}
+
 export function StartView({
   sessionKey,
   routineId,
@@ -41,268 +76,43 @@ export function StartView({
   routineId: string;
 }) {
   const navigate = useNavigate();
+  const cache = useQueryClient();
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(true);
+  const [detail, setDetail] = useState("Starting this routine…");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    setPending(true);
     setError("");
+    setDetail(
+      attempt === 0 ? "Starting this routine…" : "Trying this routine again…",
+    );
     void repository(sessionKey)
       .startSession({ routineId })
-      .then((session) => {
+      .then(async (session) => {
+        await cache.invalidateQueries({ queryKey: ["workout"] });
         if (!cancelled) {
           void navigate({ to: `/workouts/session/${session.id}` });
         }
       })
       .catch((cause: unknown) => {
-        const message =
+        if (cancelled) return;
+        setError(
           cause instanceof Error
             ? cause.message
-            : "Could not start this workout.";
-        if (!message.includes("Review volume suggestions")) {
-          if (!cancelled) {
-            setPending(false);
-            setError(message);
-          }
-          return;
-        }
-        void repository(sessionKey)
-          .suggestProgression({ routineId })
-          .then((suggestion) => {
-            if (!cancelled) {
-              void navigate({ to: `/workouts/suggestion/${suggestion.id}` });
-            }
-          })
-          .catch((suggestCause: unknown) => {
-            if (!cancelled) {
-              setPending(false);
-              setError(
-                suggestCause instanceof Error
-                  ? suggestCause.message
-                  : "Could not generate workout suggestions. Nothing was started.",
-              );
-            }
-          });
+            : "Could not start this workout.",
+        );
       });
     return () => {
       cancelled = true;
     };
-  }, [navigate, routineId, sessionKey]);
+  }, [attempt, cache, navigate, routineId, sessionKey]);
   return (
-    <section className="workout">
-      <h1>Starting workout</h1>
-      {error ? (
-        <>
-          <p role="alert">{error}</p>
-          <Button type="button" onClick={() => window.location.reload()}>
-            Try again
-          </Button>
-        </>
-      ) : pending ? (
-        <p className="lede">Opening this routine…</p>
-      ) : null}
-      <Link to="/workouts">Back to overview</Link>
-    </section>
-  );
-}
-
-function patchExercise(
-  groups: WorkoutSuggestion["groups"],
-  groupIndex: number,
-  exerciseIndex: number,
-  patch: Partial<WorkoutSuggestion["groups"][number]["exercises"][number]>,
-) {
-  return groups.map((group, currentGroup) =>
-    currentGroup !== groupIndex
-      ? group
-      : {
-          ...group,
-          exercises: group.exercises.map((exercise, currentExercise) =>
-            currentExercise !== exerciseIndex
-              ? exercise
-              : { ...exercise, ...patch },
-          ),
-        },
-  );
-}
-
-export function SuggestionView({
-  sessionKey,
-  id,
-}: {
-  sessionKey: string;
-  id: string;
-}) {
-  const repo = repository(sessionKey);
-  const navigate = useNavigate();
-  const cache = useQueryClient();
-  const suggestion = useQuery({
-    queryKey: workoutKeys.suggestion(sessionKey, id),
-    queryFn: () => repo.getSuggestion({ id }),
-  });
-  const [draft, setDraft] = useState<WorkoutSuggestion["groups"]>();
-  const groups = draft ?? suggestion.data?.groups;
-  const accept = useMutation({
-    mutationFn: () =>
-      repo.acceptSuggestion({
-        id,
-        groups: groups?.map((group) => ({
-          kind: group.kind,
-          exercises: group.exercises.map(
-            ({ rationale: _, ...exercise }) => exercise,
-          ),
-        })),
-      }),
-    onSuccess: async (session) => {
-      await cache.invalidateQueries({ queryKey: ["workout"] });
-      void navigate({ to: `/workouts/session/${session.id}` });
-    },
-  });
-  const discard = useMutation({
-    mutationFn: () => repo.discardSuggestion({ id }),
-    onSuccess: () => void navigate({ to: "/workouts" }),
-  });
-  if (!suggestion.data || !groups) {
-    return <p>Loading suggestion…</p>;
-  }
-  return (
-    <section className="workout">
-      <h1>Review {suggestion.data.routineName}</h1>
-      <p className="lede">
-        Compare the current plan with the suggested sets, reps, and load. Edit
-        any number, then accept to start.
-      </p>
-      {groups.map((group, groupIndex) => (
-        <Card
-          key={`${group.kind}-${group.exercises.map((item) => item.exerciseId).join("-")}`}
-        >
-          <CardHeader>
-            <CardTitle>
-              {group.kind === "superset" ? "Superset" : "Straight set"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="workout-stack">
-            {group.exercises.map((exercise, exerciseIndex) => {
-              const current =
-                suggestion.data.current[groupIndex]?.exercises[exerciseIndex];
-              return (
-                <div key={exercise.exerciseId} className="workout-suggest-row">
-                  <strong>{exercise.name}</strong>
-                  <div className="workout-compare">
-                    <p>
-                      Current {current?.plannedWarmupSets ?? 0} warm-up ·{" "}
-                      {current?.plannedSets}×{formatPlan(current)} @{" "}
-                      {current?.plannedLoad ?? "not set"} {current?.loadUnit}
-                    </p>
-                    <p>
-                      Suggested {exercise.plannedWarmupSets} warm-up ·{" "}
-                      {exercise.plannedSets}×{formatPlan(exercise)}
-                    </p>
-                  </div>
-                  <div className="workout-suggest-fields">
-                    <Field>
-                      <FieldLabel>Warm-up sets</FieldLabel>
-                      <Input
-                        type="number"
-                        value={exercise.plannedWarmupSets}
-                        onChange={(event) =>
-                          setDraft(
-                            patchExercise(groups, groupIndex, exerciseIndex, {
-                              plannedWarmupSets: Number(event.target.value),
-                            }),
-                          )
-                        }
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel>Working sets</FieldLabel>
-                      <Input
-                        type="number"
-                        value={exercise.plannedSets}
-                        onChange={(event) =>
-                          setDraft(
-                            patchExercise(groups, groupIndex, exerciseIndex, {
-                              plannedSets: Number(event.target.value),
-                            }),
-                          )
-                        }
-                      />
-                    </Field>
-                    {exercise.untilFailure ? (
-                      <p>until failure</p>
-                    ) : exercise.effortKind === "hold" ? (
-                      <Field>
-                        <FieldLabel>Hold seconds</FieldLabel>
-                        <Input
-                          type="number"
-                          value={exercise.plannedHoldSeconds ?? ""}
-                          onChange={(event) =>
-                            setDraft(
-                              patchExercise(groups, groupIndex, exerciseIndex, {
-                                plannedHoldSeconds: Number(event.target.value),
-                              }),
-                            )
-                          }
-                        />
-                      </Field>
-                    ) : (
-                      <Field>
-                        <FieldLabel>Reps</FieldLabel>
-                        <Input
-                          type="number"
-                          value={exercise.plannedReps ?? ""}
-                          onChange={(event) =>
-                            setDraft(
-                              patchExercise(groups, groupIndex, exerciseIndex, {
-                                plannedReps: Number(event.target.value),
-                              }),
-                            )
-                          }
-                        />
-                      </Field>
-                    )}
-                    <Field>
-                      <FieldLabel>Load</FieldLabel>
-                      <Input
-                        type="number"
-                        value={exercise.plannedLoad}
-                        onChange={(event) =>
-                          setDraft(
-                            patchExercise(groups, groupIndex, exerciseIndex, {
-                              plannedLoad: Number(event.target.value),
-                            }),
-                          )
-                        }
-                      />
-                    </Field>
-                  </div>
-                  {exercise.rationale && (
-                    <p className="lede">{exercise.rationale}</p>
-                  )}
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ))}
-      <div className="workout-actions">
-        <Button
-          type="button"
-          disabled={accept.isPending}
-          onClick={() => accept.mutate()}
-        >
-          Accept and start
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={discard.isPending}
-          onClick={() => discard.mutate()}
-        >
-          Discard
-        </Button>
-      </div>
-    </section>
+    <WorkoutLoading
+      title="Starting workout"
+      detail={detail}
+      error={error}
+      onRetry={() => setAttempt((value) => value + 1)}
+    />
   );
 }
 
@@ -433,8 +243,12 @@ export function LiveSessionView({
       void navigate({ to: `/workouts/session/${id}/recap` });
     },
   });
-  if (!data) return <p>Loading session…</p>;
-  if (data.status === "done" && !preview) return <p>Opening recap…</p>;
+  if (!data) {
+    return <WorkoutLoading title="Workout" detail="Opening this session…" />;
+  }
+  if (data.status === "done" && !preview) {
+    return <WorkoutLoading title="Workout" detail="Opening recap…" />;
+  }
   return (
     <section className="workout">
       <RecordConfetti burst={confetti} />

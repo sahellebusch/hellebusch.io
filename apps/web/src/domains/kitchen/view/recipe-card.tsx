@@ -35,8 +35,12 @@ function amountLabel(ingredient: RecipeIngredient) {
   return [ingredient.quantity, ingredient.unit].filter(Boolean).join(" ");
 }
 
-function countLabel(count: number, singular: string, plural: string) {
+export function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
+}
+
+export function recipeCountLine(ingredientCount: number, stepCount: number) {
+  return `${countLabel(ingredientCount, "ingredient", "ingredients")} · ${countLabel(stepCount, "step", "steps")}`;
 }
 
 function recipeFacts(recipe: RecipeCardData) {
@@ -63,10 +67,7 @@ function RecipeMeta({
   const facts = recipeFacts(recipe);
   const tags = recipe.tags ?? [];
   const counts = showCounts
-    ? [
-        countLabel(recipe.ingredients.length, "ingredient", "ingredients"),
-        countLabel(recipe.steps.length, "step", "steps"),
-      ]
+    ? [recipeCountLine(recipe.ingredients.length, recipe.steps.length)]
     : [];
   if (!facts.length && !tags.length && !counts.length) return null;
 
@@ -187,16 +188,7 @@ export function RecipeCard({
   const showPhoto = Boolean(recipe.photo || recipe.hasPhoto);
   if (variant === "sheet") {
     return (
-      <article className="recipe-sheet">
-        {showPhoto ? (
-          <RecipePhoto
-            sessionKey={sessionKey}
-            recipe={recipe}
-            alt={recipe.title}
-            className="recipe-sheet-photo"
-          />
-        ) : null}
-        <RecipeMeta recipe={recipe} showCounts />
+      <div className="recipe-sheet-copy">
         <div className="recipe-spread">
           <section className="recipe-spread-ingredients">
             <h3>Ingredients</h3>
@@ -208,7 +200,7 @@ export function RecipeCard({
           </section>
         </div>
         <RecipeNotes recipe={recipe} />
-      </article>
+      </div>
     );
   }
 

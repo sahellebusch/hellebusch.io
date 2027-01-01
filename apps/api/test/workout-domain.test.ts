@@ -7,16 +7,19 @@ import { WorkoutSessionAggregate } from "../src/domains/workout/domain/aggregate
 import { WorkoutSetLogEntity } from "../src/domains/workout/domain/entities/workout-set-log.entity";
 import { WorkoutCalendarDomainService } from "../src/domains/workout/domain/services/workout-calendar.service";
 import { WorkoutEffortDomainService } from "../src/domains/workout/domain/services/workout-effort.service";
+import { WorkoutConfigurationDomainService } from "../src/domains/workout/domain/services/workout-configuration.service";
 import { WorkoutRecapDomainService } from "../src/domains/workout/domain/services/workout-recap.service";
-import { WorkoutSuggestionDomainService } from "../src/domains/workout/domain/services/workout-suggestion.service";
 import { WorkoutVolumeDomainService } from "../src/domains/workout/domain/services/workout-volume.service";
 import { WorkoutRuleViolationError } from "../src/domains/workout/domain/errors/workout.error";
-import type { WorkoutRoutineRecord } from "../src/domains/workout/domain/types/workout.types";
+import type {
+  WorkoutRoutineRecord,
+  WorkoutSessionRecord,
+} from "../src/domains/workout/domain/types/workout.types";
 
 const calendar = new WorkoutCalendarDomainService();
 const volume = new WorkoutVolumeDomainService();
 const effort = new WorkoutEffortDomainService();
-const suggestions = new WorkoutSuggestionDomainService();
+const configuration = new WorkoutConfigurationDomainService();
 const recap = new WorkoutRecapDomainService();
 
 test("week start uses Monday weeks", () => {
@@ -76,7 +79,37 @@ test("rest timer falls back from exercise to session to default", () => {
   );
 });
 
-test("superset suggestions require two or more exercises", () => {
+test("previous completed session is the latest by date then finish time", () => {
+  const earlier = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+    performedOn: "2026-12-28",
+    startedAt: "2026-12-28T08:00:00.000Z",
+    finalizedAt: "2026-12-28T09:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  const laterSameDay = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA2",
+    performedOn: "2026-12-29",
+    startedAt: "2026-12-29T08:00:00.000Z",
+    finalizedAt: "2026-12-29T09:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  const laterFinish = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA3",
+    performedOn: "2026-12-29",
+    startedAt: "2026-12-29T10:00:00.000Z",
+    finalizedAt: "2026-12-29T11:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  assert.equal(
+    configuration.selectPreviousCompletedSession([
+      earlier,
+      laterSameDay,
+      laterFinish,
+    ])?.id,
+    laterFinish.id,
+  );
+  assert.equal(configuration.selectPreviousCompletedSession([]), undefined);
+});
+
+test("a later session starts from the previous workout values", () => {
   const routine = {
     groups: [
       {
@@ -89,7 +122,7 @@ test("superset suggestions require two or more exercises", () => {
             plannedSets: 3,
             plannedReps: 5,
             plannedHoldSeconds: null,
-            plannedLoad: 135,
+            plannedLoad: null,
             loadUnit: "lb",
             effortKind: "reps",
             untilFailure: false,
@@ -98,32 +131,53 @@ test("superset suggestions require two or more exercises", () => {
       },
     ],
   } as unknown as WorkoutRoutineRecord;
-  assert.throws(
-    () =>
-      suggestions.validateOutput(routine, {
-        groups: [
+  const previous = {
+    groups: [
+      {
+        exercises: [
           {
-            kind: "superset",
-            exercises: [
-              {
-                exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-                name: "Squat",
-                plannedWarmupSets: 1,
-                plannedSets: 3,
-                plannedReps: 5,
-                plannedHoldSeconds: null,
-                plannedLoad: 135,
-                loadUnit: "lb",
-                effortKind: "reps",
-                untilFailure: false,
-                rationale: "keep",
-              },
-            ],
+            exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            plannedWarmupSets: 2,
+            plannedSets: 4,
+            plannedReps: 5,
+            plannedHoldSeconds: null,
+            plannedLoad: 115,
+            loadUnit: "lb",
           },
         ],
-      }),
-    WorkoutRuleViolationError,
-  );
+      },
+    ],
+    logs: [
+      {
+        exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+        setKind: "working",
+        voidedAt: null,
+        reps: 8,
+        holdSeconds: null,
+        load: 135,
+        loadUnit: "lb",
+      },
+    ],
+  } as unknown as WorkoutSessionRecord;
+  assert.deepEqual(configuration.planSessionStart(routine, previous), [
+    {
+      kind: "straight",
+      exercises: [
+        {
+          exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+          name: "Squat",
+          plannedWarmupSets: 2,
+          plannedSets: 4,
+          plannedReps: 8,
+          plannedHoldSeconds: null,
+          plannedLoad: 135,
+          loadUnit: "lb",
+          effortKind: "reps",
+          untilFailure: false,
+        },
+      ],
+    },
+  ]);
 });
 
 test("weekly aggregation counts program sessions and one-offs", () => {
@@ -218,132 +272,6 @@ test("hold and reps logs reject mixed payloads", () => {
     reps: 8,
     holdSeconds: null,
   });
-});
-
-test("suggestions must keep the current routine grouping and exercises", () => {
-  const routine = {
-    groups: [
-      {
-        kind: "straight",
-        exercises: [
-          {
-            exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-            name: "Squat",
-            plannedWarmupSets: 1,
-            plannedSets: 3,
-            plannedReps: 5,
-            plannedHoldSeconds: null,
-            plannedLoad: 135,
-            loadUnit: "lb",
-            effortKind: "reps",
-            untilFailure: false,
-          },
-        ],
-      },
-    ],
-  } as unknown as WorkoutRoutineRecord;
-  assert.throws(
-    () =>
-      suggestions.validateOutput(routine, {
-        groups: [
-          {
-            kind: "straight",
-            exercises: [
-              {
-                exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAW",
-                name: "Bench",
-                plannedWarmupSets: 1,
-                plannedSets: 3,
-                plannedReps: 5,
-                plannedHoldSeconds: null,
-                plannedLoad: 135,
-                loadUnit: "lb",
-                effortKind: "reps",
-                untilFailure: false,
-                rationale: "swap",
-              },
-            ],
-          },
-        ],
-      }),
-    WorkoutRuleViolationError,
-  );
-});
-
-test("suggestions cannot flip until-failure or invent a count", () => {
-  const routine = {
-    groups: [
-      {
-        kind: "straight",
-        exercises: [
-          {
-            exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-            name: "Pinch",
-            plannedWarmupSets: 0,
-            plannedSets: 3,
-            plannedReps: null,
-            plannedHoldSeconds: null,
-            plannedLoad: 25,
-            loadUnit: "lb",
-            effortKind: "hold",
-            untilFailure: true,
-          },
-        ],
-      },
-    ],
-  } as unknown as WorkoutRoutineRecord;
-  assert.throws(
-    () =>
-      suggestions.validateOutput(routine, {
-        groups: [
-          {
-            kind: "straight",
-            exercises: [
-              {
-                exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-                name: "Pinch",
-                plannedWarmupSets: 0,
-                plannedSets: 3,
-                plannedReps: null,
-                plannedHoldSeconds: 20,
-                plannedLoad: 25,
-                loadUnit: "lb",
-                effortKind: "hold",
-                untilFailure: true,
-                rationale: "invent",
-              },
-            ],
-          },
-        ],
-      }),
-    WorkoutRuleViolationError,
-  );
-  assert.throws(
-    () =>
-      suggestions.validateOutput(routine, {
-        groups: [
-          {
-            kind: "straight",
-            exercises: [
-              {
-                exerciseId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-                name: "Pinch",
-                plannedWarmupSets: 0,
-                plannedSets: 3,
-                plannedReps: null,
-                plannedHoldSeconds: 20,
-                plannedLoad: 25,
-                loadUnit: "lb",
-                effortKind: "hold",
-                untilFailure: false,
-                rationale: "flip",
-              },
-            ],
-          },
-        ],
-      }),
-    WorkoutRuleViolationError,
-  );
 });
 
 const exerciseId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
@@ -463,7 +391,6 @@ test("workout entities own seat, rest, frequency, and effort constraints", () =>
           status: "in_progress",
           startedAt: "2026-12-29T10:00:00",
           finalizedAt: null,
-          suggestionId: null,
           groups: [
             {
               id: groupId,
@@ -509,7 +436,6 @@ test("session aggregate logs and reclassifies sets", () => {
       status: "in_progress",
       startedAt: "2026-12-29T10:00:00",
       finalizedAt: null,
-      suggestionId: null,
       groups: [
         {
           id: groupId,
