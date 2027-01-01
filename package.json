@@ -40,9 +40,10 @@
     "@types/react-dom": "19.3.0",
     "lefthook": "^2.3.3",
     "portless": "^0.19.0",
-    "turbo": "2.11.17",
     "prettier": "3.10.3",
+    "railway": "^3.26.0",
     "tsx": "4.23.16",
+    "turbo": "2.11.17",
     "typescript": "7.1.2"
   }
 }
