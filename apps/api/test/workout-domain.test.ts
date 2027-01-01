@@ -79,6 +79,36 @@ test("rest timer falls back from exercise to session to default", () => {
   );
 });
 
+test("previous completed session is the latest by date then finish time", () => {
+  const earlier = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+    performedOn: "2026-12-28",
+    startedAt: "2026-12-28T08:00:00.000Z",
+    finalizedAt: "2026-12-28T09:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  const laterSameDay = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA2",
+    performedOn: "2026-12-29",
+    startedAt: "2026-12-29T08:00:00.000Z",
+    finalizedAt: "2026-12-29T09:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  const laterFinish = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FA3",
+    performedOn: "2026-12-29",
+    startedAt: "2026-12-29T10:00:00.000Z",
+    finalizedAt: "2026-12-29T11:00:00.000Z",
+  } as unknown as WorkoutSessionRecord;
+  assert.equal(
+    configuration.selectPreviousCompletedSession([
+      earlier,
+      laterSameDay,
+      laterFinish,
+    ])?.id,
+    laterFinish.id,
+  );
+  assert.equal(configuration.selectPreviousCompletedSession([]), undefined);
+});
+
 test("a later session starts from the previous workout values", () => {
   const routine = {
     groups: [

@@ -367,19 +367,13 @@ export class WorkoutService {
   async startSession(seat: number, routineId: string): Promise<WorkoutSession> {
     const routine = await this.requireRoutine(seat, routineId);
     await this.assertCanStartToday(seat);
-    const previous = (
-      await this.sessions.findMany({
-        where: { seat, routineId: routine.id, status: "done" },
-      })
-    )
-      .map((session) => session.snapshot())
-      .sort((left, right) => {
-        const byDate = right.performedOn.localeCompare(left.performedOn);
-        if (byDate !== 0) return byDate;
-        return (right.finalizedAt ?? right.startedAt ?? "").localeCompare(
-          left.finalizedAt ?? left.startedAt ?? "",
-        );
-      })[0];
+    const previous = this.configuration.selectPreviousCompletedSession(
+      (
+        await this.sessions.findMany({
+          where: { seat, routineId: routine.id, status: "done" },
+        })
+      ).map((session) => session.snapshot()),
+    );
     return this.openSession(seat, routine, {
       source: "routine",
       groups: this.configuration.planSessionStart(routine, previous),

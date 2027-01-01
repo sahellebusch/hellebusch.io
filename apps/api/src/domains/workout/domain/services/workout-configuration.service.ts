@@ -397,6 +397,18 @@ export class WorkoutConfigurationDomainService {
     }
   }
 
+  selectPreviousCompletedSession(
+    sessions: readonly WorkoutSessionRecord[],
+  ): WorkoutSessionRecord | undefined {
+    return [...sessions].sort((left, right) => {
+      const byDate = right.performedOn.localeCompare(left.performedOn);
+      if (byDate !== 0) return byDate;
+      return (right.finalizedAt ?? right.startedAt ?? "").localeCompare(
+        left.finalizedAt ?? left.startedAt ?? "",
+      );
+    })[0];
+  }
+
   planSessionStart(
     routine: WorkoutRoutineRecord,
     previous?: WorkoutSessionRecord,
