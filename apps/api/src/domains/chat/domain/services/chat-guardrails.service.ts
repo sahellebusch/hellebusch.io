@@ -12,6 +12,11 @@ const DEFAULT_KNOWN_OPERATIONS = [
   "saveExercise",
   "saveRoutine",
   "updateWorkoutPreferences",
+  "listRecipes",
+  "getRecipe",
+  "searchRecipes",
+  "importRecipe",
+  "saveRecipe",
   "web_search",
 ] as const;
 

@@ -2,6 +2,10 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { HealthModule } from "../health/health.module";
+import {
+  registerKitchenModule,
+  type KitchenRuntimePorts,
+} from "../kitchen/kitchen.module";
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { registerWorkoutModule } from "../workout/workout.module";
@@ -29,6 +33,7 @@ export class ChatModule {}
 export function registerChatModule(
   model?: LanguageModelV4,
   suggestions?: WorkoutSuggestionPort,
+  kitchen?: KitchenRuntimePorts,
 ): DynamicModule {
   return {
     module: ChatModule,
@@ -38,6 +43,7 @@ export function registerChatModule(
       SettingsModule,
       HealthModule,
       registerWorkoutModule(suggestions),
+      registerKitchenModule(kitchen),
     ],
     controllers: [ChatOrpcController],
     providers: [

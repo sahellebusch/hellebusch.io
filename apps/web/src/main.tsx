@@ -14,7 +14,13 @@ import "@house/ui/styles/globals.css";
 import "streamdown/styles.css";
 import "./style.css";
 import { Brand, Household } from "./view";
-import { healthPaths, sections, useIdentity, workoutPaths } from "./view-model";
+import {
+  healthPaths,
+  kitchenPaths,
+  sections,
+  useIdentity,
+  workoutPaths,
+} from "./view-model";
 
 function Gate() {
   const vm = useIdentity();
@@ -176,9 +182,13 @@ function Gate() {
 }
 
 const root = createRootRoute({ component: Gate });
-const routes = ["/", ...sections, ...healthPaths, ...workoutPaths].map((path) =>
-  createRoute({ getParentRoute: () => root, path }),
-);
+const routes = [
+  "/",
+  ...sections,
+  ...healthPaths,
+  ...workoutPaths,
+  ...kitchenPaths,
+].map((path) => createRoute({ getParentRoute: () => root, path }));
 const router = createRouter({ routeTree: root.addChildren(routes) });
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },

@@ -3,10 +3,12 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  CHAT_IMAGE_MAX,
   CHAT_MESSAGE_MAX,
   type Login,
   type RegimenKind,
   type ChatActivity,
+  type ChatImage,
   type ChatTranscriptTurn,
   type Reply,
 } from "@house/contract";
@@ -71,6 +73,13 @@ export const workoutViews = [
   { view: "routines", label: "Routines", to: "/workouts/routines" },
   { view: "library", label: "Library", to: "/workouts/exercises" },
 ] as const;
+
+export const kitchenPaths = [
+  "/kitchen",
+  "/kitchen/add",
+  "/kitchen/recipes/$recipeId",
+  "/kitchen/recipes/$recipeId/edit",
+];
 
 export const workoutPaths = [
   "/workouts/today",
@@ -169,7 +178,11 @@ export type TurnActivity = {
   tools: ToolStep[];
 };
 type Turn = ChatTranscriptTurn;
-export type LiveTurn = TurnActivity & { question: string; text: string };
+export type LiveTurn = TurnActivity & {
+  question: string;
+  images?: ChatImage[];
+  text: string;
+};
 
 export function useHousehold(sessionKey: string) {
   const repo = useMemo(() => repository(sessionKey), [sessionKey]);
@@ -184,6 +197,7 @@ export function useHousehold(sessionKey: string) {
   const [latestPreview, setLatestPreview] = useState<string>();
   const [active, setActive] = useState("");
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<ChatImage[]>([]);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
   const [wellnessOpen, setWellnessOpen] = useState(true);
@@ -193,6 +207,7 @@ export function useHousehold(sessionKey: string) {
   const section = sections.find((name) => path === `/${name}`);
   const todayBoard = path === "/today";
   const workoutBoard = path === "/workouts" || path.startsWith("/workouts/");
+  const kitchenBoard = path === "/kitchen" || path.startsWith("/kitchen/");
   const workoutView = workoutViewFromPath(path);
   const regimen = useMemo(() => {
     for (const group of healthGroups) {
@@ -218,6 +233,7 @@ export function useHousehold(sessionKey: string) {
       void cache.invalidateQueries({ queryKey: ["settings"] });
       void cache.invalidateQueries({ queryKey: ["health"] });
       void cache.invalidateQueries({ queryKey: ["workout"] });
+      void cache.invalidateQueries({ queryKey: ["kitchen"] });
       finish(
         id,
         res.committed ? "Change saved" : "Cancelled · No changes made",
@@ -260,6 +276,7 @@ export function useHousehold(sessionKey: string) {
     setError("");
     setActive(id);
     setDraft("");
+    setImages([]);
     if (!id) setTurns([]);
     else {
       void repo
@@ -293,23 +310,41 @@ export function useHousehold(sessionKey: string) {
     const match = workoutViews.find((entry) => entry.view === view);
     void navigate({ to: match?.to ?? "/workouts" });
   }
+  function addImages(next: ChatImage[]) {
+    setImages((current) => [...current, ...next].slice(0, CHAT_IMAGE_MAX));
+    setError("");
+  }
+  function removeImage(index: number) {
+    setImages((current) =>
+      current.filter((_, currentIndex) => currentIndex !== index),
+    );
+  }
   function ask(value: string) {
     const message = value.trim();
-    if (!message || busy) return;
+    if ((!message && images.length === 0) || busy) return;
     if (message.length > CHAT_MESSAGE_MAX) {
       setError("Keep the message under 10,000 characters.");
       return;
     }
+    const attached = images;
     setError("");
     setDraft("");
-    void sendMessage(message);
+    setImages([]);
+    void sendMessage(message, attached);
   }
-  async function sendMessage(message: string) {
+  async function sendMessage(message: string, attached: ChatImage[]) {
     setSending(true);
-    setLive({ question: message, thinking: "", tools: [], text: "" });
+    setLive({
+      question: message,
+      ...(attached.length ? { images: attached } : {}),
+      thinking: "",
+      tools: [],
+      text: "",
+    });
     try {
       const events = await repo.stream({
         message,
+        ...(attached.length ? { images: attached } : {}),
         ...(active ? { conversationId: active } : {}),
       });
       let reply: Reply | undefined;
@@ -348,9 +383,11 @@ export function useHousehold(sessionKey: string) {
         {
           id: reply.turnId,
           question: message,
+          ...(attached.length ? { images: attached } : {}),
           text: reply.text,
           ...(reply.preview ? { preview: reply.preview } : {}),
           ...(reply.settings ? { settings: reply.settings } : {}),
+          ...(reply.recipes ? { recipes: reply.recipes } : {}),
           ...(reply.sources ? { sources: reply.sources } : {}),
           ...(activity.thinking || activity.tools.length ? { activity } : {}),
         },
@@ -361,6 +398,7 @@ export function useHousehold(sessionKey: string) {
       if (reply.settings) cache.setQueryData(queryKey, reply.settings);
     } catch {
       setDraft(message);
+      setImages(attached);
       setError("Couldn’t send. Check your connection and try again.");
     } finally {
       setLive(null);
@@ -399,6 +437,7 @@ export function useHousehold(sessionKey: string) {
     section,
     todayBoard,
     workoutBoard,
+    kitchenBoard,
     workoutView,
     regimen,
     wellnessOpen,
@@ -420,6 +459,10 @@ export function useHousehold(sessionKey: string) {
     setMenu,
     draft,
     setDraft,
+    images,
+    addImages,
+    removeImage,
+    setError,
     error,
     pending: live?.question ?? null,
     live,

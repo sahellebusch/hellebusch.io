@@ -11,7 +11,7 @@ Detail: [guide § Inside a Domain](../../../documentation/Architecture/Domain%20
 ```text
 apps/api/src/
 ├── db/                             # env config, Drizzle schema, migrations
-├── shared/ddd/                     # shared error, query, and CQRS base types
+├── shared/                         # shared error, query, CQRS, and chat-tool helpers
 ├── modules/                        # infrastructure modules only (database, health)
 └── domains/
     └── <domain>/
@@ -51,7 +51,7 @@ apps/api/src/
 4. Driven ports (`*.port.ts`) live in `domain/ports/`. Driven adapters (`*.adapter.ts`) live in `infra/adapters/`.
 5. Application services live in `application/services/`. Pure domain services live in `domain/services/`. Entities, aggregates, and value objects live in `domain/`, with one entity or aggregate per file (`health-item.entity.ts`, `health-mix.entity.ts`, `health-cycle.entity.ts`).
 6. oRPC controllers live in `application/controllers/`.
-7. Agent tools (`*.tool.ts`) live in `domains/chat/application/tools/` without a `Service` suffix. Each `*.tool.ts` file exports only its `@ChatTool()` class; shared tool helpers and decorators live in separate files.
+7. Agent tools (`*.tool.ts`) live in `domains/chat/application/tools/` or in the owning product Domain's `application/tools/` without a `Service` suffix. Kitchen owns `KitchenTool`. Each `*.tool.ts` file exports only its `@ChatTool()` class; shared tool helpers and decorators live in `src/shared/`.
 8. When Subdomains exist, each has its own `subdomains/<facet>/<facet>.module.ts` imported by its parent module.
 9. Code inside a Domain calls its own application services and ports directly rather than routing through its own `application/cqrs/` handlers.
 

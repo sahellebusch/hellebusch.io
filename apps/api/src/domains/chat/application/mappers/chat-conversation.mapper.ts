@@ -36,9 +36,11 @@ export function toTranscriptTurnContract(
   return {
     id: turn.id,
     question: turn.question,
+    ...(turn.images?.length ? { images: [...turn.images] } : {}),
     text: turn.text,
     ...(turn.preview ? { preview: turn.preview } : {}),
     ...(turn.settings ? { settings: turn.settings } : {}),
+    ...(turn.recipes ? { recipes: turn.recipes } : {}),
     ...(turn.sources ? { sources: turn.sources } : {}),
     ...(turn.activity ? { activity: turn.activity } : {}),
     ...(turn.outcome ? { outcome: turn.outcome } : {}),

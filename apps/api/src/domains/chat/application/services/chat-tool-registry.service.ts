@@ -6,7 +6,7 @@ import {
   ChatToolMarker,
   type ChatToolProvider,
   type ChatToolScope,
-} from "../tools/chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
 
 function isChatToolProvider(instance: unknown): instance is ChatToolProvider {
   return (

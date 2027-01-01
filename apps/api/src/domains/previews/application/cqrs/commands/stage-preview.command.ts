@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Preview } from "@house/contract";
+import type { Preview, RecipeCard } from "@house/contract";
 import { Command } from "../../../../../shared/ddd/cqrs";
 import type { PreviewDomain } from "../../../domain/ports/pending-preview.port";
 import { PreviewVaultService } from "../../services/preview-vault.service";
@@ -13,6 +13,7 @@ export class StagePreviewCommand extends Command<Preview> {
   readonly expectedRevision: number;
   readonly title: string;
   readonly changes: Preview["changes"];
+  readonly recipe?: RecipeCard;
 
   constructor(props: {
     seat: number;
@@ -23,6 +24,7 @@ export class StagePreviewCommand extends Command<Preview> {
     expectedRevision: number;
     title: string;
     changes: Preview["changes"];
+    recipe?: RecipeCard;
   }) {
     super();
     this.seat = props.seat;
@@ -33,6 +35,7 @@ export class StagePreviewCommand extends Command<Preview> {
     this.expectedRevision = props.expectedRevision;
     this.title = props.title;
     this.changes = props.changes;
+    this.recipe = props.recipe;
   }
 }
 

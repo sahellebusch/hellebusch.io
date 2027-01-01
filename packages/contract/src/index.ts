@@ -359,6 +359,77 @@ export function convertSyringeUnitsToMass(input: {
 }
 
 const empty = z.strictObject({});
+
+export const CHAT_IMAGE_MAX = 4;
+export const CHAT_IMAGE_BYTES_MAX = 1_500_000;
+export const CHAT_IMAGE_BASE64_MAX = 2_000_000;
+export const chatImageMediaTypes = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+export const chatImageMediaType = z.enum(chatImageMediaTypes);
+export type ChatImageMediaType = z.infer<typeof chatImageMediaType>;
+
+export const chatImage = z.strictObject({
+  mediaType: chatImageMediaType,
+  data: z
+    .string()
+    .min(1)
+    .max(CHAT_IMAGE_BASE64_MAX)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Use a JPEG, PNG, or WebP photo."),
+});
+export type ChatImage = z.infer<typeof chatImage>;
+
+export const recipeIngredient = z.strictObject({
+  quantity: z.string().trim().max(40).optional(),
+  unit: z.string().trim().max(24).optional(),
+  item: z.string().trim().min(1).max(80),
+  note: z.string().trim().max(80).optional(),
+});
+export type RecipeIngredient = z.infer<typeof recipeIngredient>;
+
+const recipeTitle = z.string().trim().min(1).max(80);
+const recipeTag = z.string().trim().min(1).max(32);
+
+export const recipeCard = z.strictObject({
+  id: entityId.optional(),
+  title: recipeTitle,
+  summary: z.string().trim().max(400).optional(),
+  servings: z.number().int().min(1).max(48).optional(),
+  prepMinutes: z.number().int().min(0).max(1440).optional(),
+  cookMinutes: z.number().int().min(0).max(1440).optional(),
+  ingredients: z.array(recipeIngredient).min(1).max(40),
+  steps: z.array(z.string().trim().min(1).max(500)).min(1).max(40),
+  tags: z.array(recipeTag).max(12).optional(),
+  sourceUrl: z.url().max(2048).optional(),
+  sourceTitle: z.string().trim().min(1).max(200).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  revision: z.number().int().min(0).optional(),
+  hasPhoto: z.boolean().optional(),
+  photo: chatImage.optional(),
+});
+export type RecipeCard = z.infer<typeof recipeCard>;
+
+export const recipe = recipeCard.extend({
+  id: entityId,
+  revision: z.number().int().min(0),
+  hasPhoto: z.boolean(),
+});
+export type Recipe = z.infer<typeof recipe>;
+
+export const recipeSummary = z.strictObject({
+  id: entityId,
+  title: recipeTitle,
+  summary: z.string().trim().max(400).optional(),
+  servings: z.number().int().min(1).max(48).optional(),
+  prepMinutes: z.number().int().min(0).max(1440).optional(),
+  cookMinutes: z.number().int().min(0).max(1440).optional(),
+  tags: z.array(recipeTag).max(12),
+  hasPhoto: z.boolean(),
+});
+export type RecipeSummary = z.infer<typeof recipeSummary>;
+
 export const preview = z.strictObject({
   id: entityId,
   title: z.string(),
@@ -371,6 +442,7 @@ export const preview = z.strictObject({
       }),
     )
     .min(1),
+  recipe: recipeCard.optional(),
 });
 export type Preview = z.infer<typeof preview>;
 
@@ -906,11 +978,82 @@ export const workoutOperations = {
 };
 export type WorkoutOperation = keyof typeof workoutOperations;
 
+export const saveRecipeInput = z.strictObject({
+  id: entityId.optional(),
+  title: recipeTitle,
+  summary: z.string().trim().max(400).optional(),
+  servings: z.number().int().min(1).max(48).optional(),
+  prepMinutes: z.number().int().min(0).max(1440).optional(),
+  cookMinutes: z.number().int().min(0).max(1440).optional(),
+  ingredients: z.array(recipeIngredient).min(1).max(40),
+  steps: z.array(z.string().trim().min(1).max(500)).min(1).max(40),
+  tags: z.array(recipeTag).max(12).optional(),
+  sourceUrl: z.url().max(2048).optional(),
+  sourceTitle: z.string().trim().min(1).max(200).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  photo: chatImage.optional(),
+  clearPhoto: z.boolean().optional(),
+});
+export type SaveRecipeInput = z.infer<typeof saveRecipeInput>;
+
+export const importRecipeInput = z
+  .strictObject({
+    url: z.url().max(2048).optional(),
+    text: z.string().trim().min(1).max(20_000).optional(),
+    image: chatImage.optional(),
+  })
+  .refine((input) => Boolean(input.url || input.text || input.image), {
+    message: "Paste a recipe link, the recipe text, or a recipe photo.",
+  });
+export type ImportRecipeInput = z.infer<typeof importRecipeInput>;
+
+export const kitchenOperations = {
+  listRecipes: post("kitchen.listRecipes")
+    .input(
+      z.strictObject({
+        query: z.string().trim().max(120).optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(
+      z.strictObject({
+        items: z.array(recipeSummary),
+        nextCursor: z.string().optional(),
+      }),
+    ),
+  getRecipe: post("kitchen.getRecipe")
+    .input(
+      z
+        .strictObject({
+          id: entityId.optional(),
+          title: recipeTitle.optional(),
+        })
+        .refine((input) => Boolean(input.id || input.title), {
+          message: "Name the recipe to open.",
+        }),
+    )
+    .output(recipe),
+  searchRecipes: post("kitchen.searchRecipes")
+    .input(
+      z.strictObject({
+        query: z.string().trim().min(1).max(120),
+      }),
+    )
+    .output(z.strictObject({ items: z.array(recipe).max(8) })),
+  importRecipe: post("kitchen.importRecipe")
+    .input(importRecipeInput)
+    .output(recipeCard),
+  saveRecipe: post("kitchen.saveRecipe").input(saveRecipeInput).output(preview),
+};
+export type KitchenOperation = keyof typeof kitchenOperations;
+
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   ...settingsOperations,
   ...healthOperations,
   ...workoutOperations,
+  ...kitchenOperations,
   getRegimen: oc
     .input(
       z.strictObject({
@@ -936,6 +1079,7 @@ const reply = z.strictObject({
   text: z.string(),
   preview: preview.optional(),
   settings: settings.optional(),
+  recipes: z.array(recipeCard).max(8).optional(),
   sources: z.array(replySource).max(12).optional(),
   conversationId: entityId,
   turnId: entityId,
@@ -944,10 +1088,15 @@ export type Reply = z.infer<typeof reply>;
 
 export const CHAT_MESSAGE_MAX = 10_000;
 
-const chatTurnInput = z.strictObject({
-  message: z.string().trim().min(1).max(CHAT_MESSAGE_MAX),
-  conversationId: entityId.optional(),
-});
+const chatTurnInput = z
+  .strictObject({
+    message: z.string().trim().max(CHAT_MESSAGE_MAX).optional().default(""),
+    images: z.array(chatImage).max(CHAT_IMAGE_MAX).optional(),
+    conversationId: entityId.optional(),
+  })
+  .refine((input) => Boolean(input.message || input.images?.length), {
+    message: "Write a message or attach a photo.",
+  });
 export type ChatTurnInput = z.infer<typeof chatTurnInput>;
 
 export const chatTurnActivity = z.strictObject({
@@ -967,16 +1116,22 @@ export const chatTurnActivity = z.strictObject({
 });
 export type ChatTurnActivity = z.infer<typeof chatTurnActivity>;
 
-export const chatTranscriptTurn = z.strictObject({
-  id: entityId,
-  question: z.string().trim().min(1).max(CHAT_MESSAGE_MAX),
-  text: z.string(),
-  preview: preview.optional(),
-  settings: settings.optional(),
-  sources: z.array(replySource).max(12).optional(),
-  activity: chatTurnActivity.optional(),
-  outcome: z.string().trim().min(1).max(240).optional(),
-});
+export const chatTranscriptTurn = z
+  .strictObject({
+    id: entityId,
+    question: z.string().trim().max(CHAT_MESSAGE_MAX),
+    images: z.array(chatImage).max(CHAT_IMAGE_MAX).optional(),
+    text: z.string(),
+    preview: preview.optional(),
+    settings: settings.optional(),
+    recipes: z.array(recipeCard).max(8).optional(),
+    sources: z.array(replySource).max(12).optional(),
+    activity: chatTurnActivity.optional(),
+    outcome: z.string().trim().min(1).max(240).optional(),
+  })
+  .refine((turn) => Boolean(turn.question || turn.images?.length), {
+    message: "A chat turn needs a message or a photo.",
+  });
 export type ChatTranscriptTurn = z.infer<typeof chatTranscriptTurn>;
 
 export const chatConversationSummary = z.strictObject({
@@ -1103,6 +1258,10 @@ export const contract = {
   ...settingsOperations,
   ...healthOperations,
   ...workoutOperations,
+  ...kitchenOperations,
+  getRecipePhoto: post("kitchen.getRecipePhoto")
+    .input(z.strictObject({ id: entityId }))
+    .output(z.strictObject({ photo: chatImage.nullable() })),
   suggestProgression: post("workout.suggestProgression")
     .input(
       z.strictObject({

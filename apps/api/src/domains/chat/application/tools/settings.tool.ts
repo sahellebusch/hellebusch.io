@@ -14,12 +14,12 @@ import {
   GetMemberSettingsQueryHandler,
 } from "../../../settings/application/cqrs/queries/get-member-settings.query";
 import type { PreviewableSettingsOperation } from "../../../settings/application/services/member-settings.service";
-import { chatInputSchema } from "./chat-input-schema";
+import { chatInputSchema } from "../../../../shared/chat-input-schema";
 import {
   ChatTool,
   type ChatToolProvider,
   type ChatToolScope,
-} from "./chat-tool.decorator";
+} from "../../../../shared/chat-tool.decorator";
 
 const SETTINGS_TOOL_DESCRIPTIONS: Record<SettingsOperation, string> = {
   getSettings: "Read my current preferences.",

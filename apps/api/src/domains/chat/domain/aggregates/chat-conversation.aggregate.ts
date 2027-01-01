@@ -5,9 +5,11 @@ import {
   chatTranscriptTurnSchema,
   domainEntityId,
   type ChatHistoryTurn,
+  type ChatImageRecord,
   type ChatTranscriptTurnRecord,
   type ChatTurnActivityRecord,
   type ChatPreviewRecord,
+  type ChatRecipeCardRecord,
   type ChatReplySourceRecord,
   type ChatSettingsRecord,
 } from "../types/chat-transcript.types";
@@ -27,11 +29,32 @@ function conversationTitle(value: string): string {
   return value.trim().slice(0, 500).trim();
 }
 
+function capHistoryImages(history: ChatHistoryTurn[]): ChatHistoryTurn[] {
+  let remainingTurns = 2;
+  let remainingImages = 4;
+  return history
+    .map((turn, index) => ({ turn, index }))
+    .reverse()
+    .map(({ turn }) => {
+      if (turn.role !== "user" || !turn.images?.length) return turn;
+      if (remainingTurns <= 0 || remainingImages <= 0) {
+        return { role: turn.role, text: turn.text };
+      }
+      const images = turn.images.slice(0, remainingImages);
+      remainingTurns -= 1;
+      remainingImages -= images.length;
+      return { ...turn, images };
+    })
+    .reverse();
+}
+
 export type ChatTurnDraft = {
   readonly question: string;
+  readonly images?: readonly ChatImageRecord[];
   readonly text: string;
   readonly preview?: ChatPreviewRecord;
   readonly settings?: ChatSettingsRecord;
+  readonly recipes?: readonly ChatRecipeCardRecord[];
   readonly sources?: readonly ChatReplySourceRecord[];
   readonly activity?: ChatTurnActivityRecord;
 };
@@ -71,7 +94,7 @@ export class ChatConversationAggregate {
     return ChatConversationAggregate.create({
       id: createUlid(),
       seat: props.seat,
-      title: conversationTitle(props.title),
+      title: conversationTitle(props.title) || "Photo",
       createdAt: props.now,
       updatedAt: props.now,
       turns: [],
@@ -86,9 +109,11 @@ export class ChatConversationAggregate {
     const parsedTurn = chatTranscriptTurnSchema.safeParse({
       id: createUlid(),
       question: draft.question,
+      ...(draft.images?.length ? { images: [...draft.images] } : {}),
       text: draft.text,
       ...(draft.preview ? { preview: draft.preview } : {}),
       ...(draft.settings ? { settings: draft.settings } : {}),
+      ...(draft.recipes?.length ? { recipes: [...draft.recipes] } : {}),
       ...(draft.sources?.length ? { sources: [...draft.sources] } : {}),
       ...(draft.activity &&
       (draft.activity.thinking || draft.activity.tools.length)
@@ -107,7 +132,8 @@ export class ChatConversationAggregate {
       seat: this.seat,
       title:
         this.snapshot.length === 0
-          ? conversationTitle(draft.question)
+          ? conversationTitle(draft.question) ||
+            (draft.images?.length ? "Photo" : "")
           : this.title,
       createdAt: this.createdAt,
       updatedAt: now,
@@ -149,11 +175,22 @@ export class ChatConversationAggregate {
   }
 
   modelHistory(limit = 20): ChatHistoryTurn[] {
-    return this.snapshot
-      .flatMap((turn) => [
-        { role: "user" as const, text: turn.question },
-        { role: "assistant" as const, text: turn.outcome ?? turn.text },
-      ])
-      .slice(-limit);
+    const history = this.snapshot.flatMap((turn) => [
+      {
+        role: "user" as const,
+        text: turn.question,
+        ...(turn.images?.length ? { images: turn.images } : {}),
+      },
+      { role: "assistant" as const, text: turn.outcome ?? turn.text },
+    ]);
+    return capHistoryImages(history.slice(-limit));
+  }
+
+  recentImages(): ChatImageRecord[] {
+    for (let index = this.snapshot.length - 1; index >= 0; index -= 1) {
+      const images = this.snapshot[index]?.images;
+      if (images?.length) return [...images];
+    }
+    return [];
   }
 }

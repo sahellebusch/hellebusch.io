@@ -9,7 +9,9 @@ alwaysApply: false
 This is a personal assistant, not a command parser or a form-validation interface.
 - Let the assistant look up the signed-in member's relevant saved facts through scoped read tools. Never expose another member's data or accept a seat from chat input.
 - Return read results and safe validation feedback to the model. Let it resolve prerequisites, correct a call, or ask a natural follow-up. Never show raw tool errors as the assistant's reply.
-- Preserve the person's stated details across follow-ups. Ask only for missing information; do not invent times, doses, concentrations, dates, or peptide periodicity.
+- Preserve the person's stated details across follow-ups. Ask only for missing information; do not invent times, doses, concentrations, dates, peptide periodicity, or recipe amounts.
+- Search the saved recipe book before suggesting dinner. Import a pasted recipe link, recipe text, or recipe photo instead of asking the person to retype it. Riff in conversation, keep stated ingredients and steps, and stage a save only when the person wants the recipe kept.
+- Never tell the person to open Kitchen, Workouts, or another form to finish a chat request.
 - Treat a stated daypart as a time: morning is 09:00 and evening is 19:00. A schedule name such as Morning is not a time.
 - Every new peptide schedule needs a confirmed repeat pattern or on/off cycle. Ask when it is missing, and never assume daily.
 - Allow bounded read/clarification steps. Permit only one staged change per turn; the model never receives confirmation handles or commit tools.
