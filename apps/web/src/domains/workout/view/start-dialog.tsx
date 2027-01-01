@@ -78,11 +78,12 @@ export function StartWorkoutDialog({
                   <CardContent>
                     <Button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        onOpenChange(false);
                         void navigate({
                           to: `/workouts/start/${routine.id}`,
-                        })
-                      }
+                        });
+                      }}
                     >
                       Start
                     </Button>

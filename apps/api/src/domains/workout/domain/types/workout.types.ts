@@ -185,41 +185,9 @@ export interface WorkoutSessionRecord {
   readonly status: DomainSessionStatus;
   readonly startedAt: string | null;
   readonly finalizedAt: string | null;
-  readonly suggestionId: string | null;
   readonly revision: number;
   readonly groups: readonly WorkoutSessionGroupRecord[];
   readonly logs: readonly WorkoutSetLogRecord[];
-}
-
-export interface SuggestedExerciseRecord {
-  readonly exerciseId: string;
-  readonly name: string;
-  readonly plannedWarmupSets: number;
-  readonly plannedSets: number;
-  readonly plannedReps: number | null;
-  readonly plannedHoldSeconds: number | null;
-  readonly plannedLoad: number;
-  readonly loadUnit: DomainLoadUnit;
-  readonly effortKind: DomainEffortKind;
-  readonly untilFailure: boolean;
-  readonly rationale: string;
-}
-
-export interface SuggestedGroupRecord {
-  readonly kind: DomainGroupKind;
-  readonly exercises: readonly SuggestedExerciseRecord[];
-}
-
-export interface WorkoutSuggestionRecord {
-  readonly id: string;
-  readonly seat: number;
-  readonly routineId: string;
-  readonly sessionId: string | null;
-  readonly historySummary: unknown;
-  readonly suggestedExercises: readonly SuggestedGroupRecord[];
-  readonly status: "pending" | "accepted" | "discarded" | "failed";
-  readonly createdAt: string;
-  readonly expiresAt: string;
 }
 
 export interface WorkoutActivityRecord {
@@ -273,26 +241,4 @@ export interface PlannedExerciseInput {
 export interface PlannedGroupInput {
   readonly kind: DomainGroupKind;
   readonly exercises: readonly PlannedExerciseInput[];
-}
-
-export interface OverloadHistoryExercise {
-  readonly exerciseId: string;
-  readonly name: string;
-  readonly lastWorkingSets: readonly {
-    readonly reps: number | null;
-    readonly holdSeconds: number | null;
-    readonly load: number;
-    readonly loadUnit: DomainLoadUnit;
-  }[];
-  readonly lastVolume: number;
-}
-
-export interface SuggestionModelInput {
-  readonly routineName: string;
-  readonly current: readonly SuggestedGroupRecord[];
-  readonly history: readonly OverloadHistoryExercise[];
-}
-
-export interface SuggestionModelOutput {
-  readonly groups: readonly SuggestedGroupRecord[];
 }

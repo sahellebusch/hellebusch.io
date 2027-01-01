@@ -8,7 +8,6 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@house/ui/components/card";
@@ -30,7 +29,9 @@ import {
   ItemTitle,
 } from "@house/ui/components/item";
 import { formatDisplayDate } from "../../workout/view/format";
+import { mixLabel } from "../syringe-units";
 import { useTodayVm } from "../vm/use-today-vm";
+import { PeptideDoseCopy } from "./peptide-draw";
 import { PreviewCard } from "./preview";
 
 export function TodayView({
@@ -108,7 +109,7 @@ export function TodayView({
         </Empty>
       ) : (
         <Card className="today-widget" data-domain={kind}>
-          <CardHeader>
+          <CardHeader className="today-widget-head">
             <CardTitle className="today-widget-title">
               <span className="today-widget-icon">
                 <Icon />
@@ -141,10 +142,16 @@ export function TodayView({
                         {dose.occurrence.time}
                       </ItemMedia>
                       <ItemContent>
-                        <ItemTitle>{dose.itemName}</ItemTitle>
-                        <ItemDescription>
-                          {doseDetail(dose, isPeptide)}
-                        </ItemDescription>
+                        {isPeptide ? (
+                          <PeptideDoseCopy dose={dose} />
+                        ) : (
+                          <>
+                            <ItemTitle>{dose.itemName}</ItemTitle>
+                            <ItemDescription>
+                              {doseDetail(dose)}
+                            </ItemDescription>
+                          </>
+                        )}
                       </ItemContent>
                       <ItemActions
                         className={
@@ -207,47 +214,45 @@ export function TodayView({
             )}
           </CardContent>
           {isPeptide && (
-            <CardFooter>
+            <footer className="today-widget-footer">
               <Button
                 variant="outline"
                 render={<Link to="/peptides/calculator" />}
               >
                 Calculator
               </Button>
-            </CardFooter>
+            </footer>
           )}
         </Card>
       )}
       {isPeptide &&
-        data.mixes.map((mix) => (
-          <Card key={mix.id} className="health-mix-card">
-            <CardHeader>
-              <CardTitle>{mix.itemName} mix</CardTitle>
-              <CardDescription>
-                {mix.remainingMg.toFixed(2)} mg left · {mix.daysSinceMixed} days
-                since mixed
-                {mix.beyondUseOn
-                  ? ` · beyond-use ${formatDisplayDate(mix.beyondUseOn)}`
-                  : ""}
-                {mix.low ? " · few doses left" : ""}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
+        data.mixes.map((mix) => {
+          const saved = vm.mixes.find((entry) => entry.id === mix.id);
+          return (
+            <Card key={mix.id} className="health-mix-card">
+              <CardHeader>
+                <CardTitle>{mix.itemName} mix</CardTitle>
+                <CardDescription>
+                  {saved ? `${mixLabel(saved)} · ` : ""}
+                  {mix.remainingMg.toFixed(2)} mg left · {mix.daysSinceMixed}{" "}
+                  days since mixed
+                  {mix.beyondUseOn
+                    ? ` · beyond-use ${formatDisplayDate(mix.beyondUseOn)}`
+                    : ""}
+                  {mix.low ? " · few doses left" : ""}
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          );
+        })}
     </div>
   );
 }
 
-function doseDetail(dose: Today["doses"][number], isPeptide: boolean) {
-  const amount =
-    dose.occurrence.amount && dose.occurrence.unit
-      ? `${dose.occurrence.amount} ${dose.occurrence.unit}`
-      : "No planned amount";
-  if (!isPeptide) return amount;
-  const mix = dose.mixLabel ?? "No active mix";
-  const draw =
-    dose.drawUnits != null ? ` · ${dose.drawUnits.toFixed(1)} U-100 units` : "";
-  return `${amount} · ${mix}${draw}`;
+function doseDetail(dose: Today["doses"][number]) {
+  return dose.occurrence.amount && dose.occurrence.unit
+    ? `${dose.occurrence.amount} ${dose.occurrence.unit}`
+    : "No planned amount";
 }
 
 function doseStatusLabel(

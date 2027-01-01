@@ -2,15 +2,20 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Dumbbell, FlaskConical, Pill } from "lucide-react";
-import type { RegimenKind, Today, WorkoutToday } from "@house/contract";
+import type {
+  Cycle,
+  Item,
+  Mix,
+  RegimenKind,
+  Today,
+  WorkoutToday,
+} from "@house/contract";
 import { Badge } from "@house/ui/components/badge";
 import { Button } from "@house/ui/components/button";
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@house/ui/components/card";
@@ -23,7 +28,7 @@ import {
   EmptyTitle,
 } from "@house/ui/components/empty";
 import {
-  Item,
+  Item as DoseItem,
   ItemActions,
   ItemContent,
   ItemDescription,
@@ -32,7 +37,16 @@ import {
   ItemTitle,
 } from "@house/ui/components/item";
 import { repository } from "../../model";
+import { healthKeys } from "../health/model";
+import {
+  formatPullInstruction,
+  isPeptideDoseUnit,
+  mixLabel,
+  pickActiveMix,
+  syringeUnitsForDose,
+} from "../health/syringe-units";
 import { useTodayVm } from "../health/vm/use-today-vm";
+import { PeptideDoseCopy } from "../health/view/peptide-draw";
 import { PreviewCard } from "../health/view/preview";
 import { workoutKeys } from "../workout/model";
 import { ActivityLogDialog } from "../workout/view/activity-log";
@@ -46,9 +60,24 @@ export function HouseholdToday({ sessionKey }: { sessionKey: string }) {
     queryKey: workoutKeys.today(sessionKey),
     queryFn: () => repository(sessionKey).getWorkoutToday({}),
   });
+  const peptideCycles = useQuery({
+    queryKey: healthKeys.cycles("peptide", sessionKey),
+    queryFn: () => repository(sessionKey).listCycles({ kind: "peptide" }),
+  });
+  const supplementCycles = useQuery({
+    queryKey: healthKeys.cycles("supplement", sessionKey),
+    queryFn: () => repository(sessionKey).listCycles({ kind: "supplement" }),
+  });
   const [picking, setPicking] = useState(false);
   const [logging, setLogging] = useState(false);
   const date = peptides.today.data?.date ?? supplements.today.data?.date;
+  const dueCount =
+    (peptides.today.data?.doses.filter(
+      (dose) => dose.occurrence.status === "due",
+    ).length ?? 0) +
+    (supplements.today.data?.doses.filter(
+      (dose) => dose.occurrence.status === "due",
+    ).length ?? 0);
 
   if (!peptides.today.data || !supplements.today.data || !workout.data) {
     const failed =
@@ -58,16 +87,49 @@ export function HouseholdToday({ sessionKey }: { sessionKey: string }) {
 
   return (
     <section className="peptide today">
-      <h1>Today</h1>
-      <p className="lede">
-        {date ? `${formatDisplayDate(date)}. ` : ""}
-        Log today’s doses and training.
-      </p>
+      <div className="today-hero">
+        <div>
+          <h1>Today</h1>
+          <p className="lede">
+            {date ? `${formatDisplayDate(date)} · ` : ""}
+            Log today’s doses and training.
+          </p>
+        </div>
+        <Button variant="outline" render={<Link to="/" />}>
+          Ask assistant
+        </Button>
+      </div>
       <CycleBanners kind="peptide" vm={peptides} />
       <CycleBanners kind="supplement" vm={supplements} />
-      <div className="today-widgets">
-        <DoseWidget kind="peptide" vm={peptides} />
-        <DoseWidget kind="supplement" vm={supplements} />
+      <section className="today-section">
+        <div className="today-section-head">
+          <h2>Daily protocols</h2>
+          <span>
+            {dueCount === 0 ? "0 due today" : `${dueCount} due today`}
+          </span>
+        </div>
+        <div className="today-widgets">
+          <DoseWidget
+            kind="peptide"
+            vm={peptides}
+            cycles={peptideCycles.data?.items ?? []}
+            mixes={peptides.mixes}
+            today={peptides.today.data.date}
+          />
+          <DoseWidget
+            kind="supplement"
+            vm={supplements}
+            cycles={supplementCycles.data?.items ?? []}
+          />
+        </div>
+      </section>
+      <section className="today-section">
+        <div className="today-section-head">
+          <h2>Training</h2>
+          <Link to="/workouts" className="today-section-link">
+            View calendar
+          </Link>
+        </div>
         <WorkoutWidget
           sessionKey={sessionKey}
           today={workout.data}
@@ -76,7 +138,7 @@ export function HouseholdToday({ sessionKey }: { sessionKey: string }) {
           onPick={setPicking}
           onLog={setLogging}
         />
-      </div>
+      </section>
     </section>
   );
 }
@@ -123,9 +185,15 @@ function CycleBanners({
 function DoseWidget({
   kind,
   vm,
+  cycles,
+  mixes = [],
+  today,
 }: {
   kind: RegimenKind;
   vm: ReturnType<typeof useTodayVm>;
+  cycles: Cycle[];
+  mixes?: Mix[];
+  today?: string;
 }) {
   const data = vm.today.data as Today;
   const isPeptide = kind === "peptide";
@@ -139,7 +207,7 @@ function DoseWidget({
 
   return (
     <Card className="today-widget" data-domain={kind}>
-      <CardHeader>
+      <CardHeader className="today-widget-head">
         <CardTitle className="today-widget-title">
           <span className="today-widget-icon">
             <Icon />
@@ -148,14 +216,9 @@ function DoseWidget({
         </CardTitle>
         <CardDescription>
           {dueCount === 0
-            ? "Nothing left to log"
+            ? "None due today"
             : `${dueCount} ${dueCount === 1 ? "dose" : "doses"} left`}
         </CardDescription>
-        {dueCount > 0 && (
-          <CardAction>
-            <Badge>{dueCount} due</Badge>
-          </CardAction>
-        )}
       </CardHeader>
       <CardContent>
         {!vm.items.length ? (
@@ -178,7 +241,7 @@ function DoseWidget({
             {data.doses.map((dose) => {
               const due = dose.occurrence.status === "due";
               return (
-                <Item
+                <DoseItem
                   key={dose.occurrence.id}
                   variant={due ? "outline" : "muted"}
                   size="sm"
@@ -187,10 +250,14 @@ function DoseWidget({
                     {dose.occurrence.time}
                   </ItemMedia>
                   <ItemContent>
-                    <ItemTitle>{dose.itemName}</ItemTitle>
-                    <ItemDescription>
-                      {doseDetail(dose, isPeptide)}
-                    </ItemDescription>
+                    {isPeptide ? (
+                      <PeptideDoseCopy dose={dose} />
+                    ) : (
+                      <>
+                        <ItemTitle>{dose.itemName}</ItemTitle>
+                        <ItemDescription>{doseDetail(dose)}</ItemDescription>
+                      </>
+                    )}
                   </ItemContent>
                   <ItemActions
                     className={
@@ -235,23 +302,120 @@ function DoseWidget({
                       </Badge>
                     )}
                   </ItemActions>
-                </Item>
+                </DoseItem>
               );
             })}
           </ItemGroup>
         ) : (
-          <Empty className="p-4">
-            <EmptyHeader>
-              <EmptyTitle>None due today</EmptyTitle>
-              <EmptyDescription>
-                No {noun} doses are scheduled for today.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <SavedItems
+            items={vm.items}
+            cycles={cycles}
+            mixes={mixes}
+            today={today}
+            noun={noun}
+            isPeptide={isPeptide}
+          />
         )}
       </CardContent>
+      <footer className="today-widget-footer">
+        {isPeptide ? (
+          <Button variant="outline" render={<Link to="/peptides/calculator" />}>
+            Open calculator
+          </Button>
+        ) : (
+          <Button variant="outline" render={<Link to={cyclesPath} />}>
+            Manage stack
+          </Button>
+        )}
+        <Button render={<Link to={cyclesPath} />}>
+          {isPeptide ? "Manage peptides" : "Manage supplements"}
+        </Button>
+      </footer>
     </Card>
   );
+}
+
+function SavedItems({
+  items,
+  cycles,
+  mixes,
+  today,
+  noun,
+  isPeptide,
+}: {
+  items: Item[];
+  cycles: Cycle[];
+  mixes: Mix[];
+  today?: string;
+  noun: string;
+  isPeptide: boolean;
+}) {
+  const activeCycles = cycles.filter(
+    (cycle) => !cycle.end || cycle.end >= new Date().toISOString().slice(0, 10),
+  );
+  const date = today ?? new Date().toISOString().slice(0, 10);
+  return (
+    <div className="today-saved">
+      {items.slice(0, 3).map((item) => {
+        const cycle = activeCycles.find((entry) => entry.item === item.name);
+        const amount = cycle?.dose ?? item.defaultAmount;
+        const unit = cycle?.unit ?? item.unit;
+        const mix = isPeptide ? pickActiveMix(mixes, item.id, date) : undefined;
+        const units =
+          mix && isPeptideDoseUnit(unit)
+            ? syringeUnitsForDose({ mix, dose: amount, doseUnit: unit })
+            : null;
+        return (
+          <div key={item.id} className="today-saved-row">
+            <div className="today-saved-copy">
+              <p>{item.name}</p>
+              <small>
+                {cycle
+                  ? formatCycleWhen(cycle)
+                  : `${item.defaultAmount} ${item.unit}`}
+                {isPeptide ? ` · ${mix ? mixLabel(mix) : "No mix saved"}` : ""}
+              </small>
+              {isPeptide && (
+                <p
+                  className={
+                    units != null
+                      ? "today-pull"
+                      : "today-pull today-pull-missing"
+                  }
+                >
+                  {units != null
+                    ? formatPullInstruction(units)
+                    : "Units need a saved mix"}
+                </p>
+              )}
+            </div>
+            <span className="today-mono">
+              {amount} {unit}
+            </span>
+          </div>
+        );
+      })}
+      <p className="lede">
+        {activeCycles.length === 0
+          ? `No active ${noun} reminders. Resume a stack or log from the ${noun} screens.`
+          : `No ${noun} doses are scheduled for today. You can still manage the stack.`}
+      </p>
+    </div>
+  );
+}
+
+function formatCycleWhen(cycle: Cycle) {
+  const when =
+    cycle.pattern === "daily"
+      ? "Daily"
+      : "every" in cycle.pattern
+        ? `Every ${cycle.pattern.every} days`
+        : cycle.pattern.days.join(" / ");
+  const time = cycle.times[0];
+  if (!time) return when;
+  const hour = Number(time.slice(0, 2));
+  const part = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+  return `${when} · ${part}`;
 }
 
 function WorkoutWidget({
@@ -270,6 +434,14 @@ function WorkoutWidget({
   onLog: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const week = useQuery({
+    queryKey: workoutKeys.week(sessionKey),
+    queryFn: () => repository(sessionKey).getWeeklyRecap({}),
+  });
+  const routines = useQuery({
+    queryKey: workoutKeys.routines(sessionKey),
+    queryFn: () => repository(sessionKey).listRoutines({}),
+  });
   const active = today.sessions.find(
     (session) => session.status === "in_progress",
   );
@@ -277,31 +449,47 @@ function WorkoutWidget({
     (session) => session.status === "done",
   );
   const nextRoutine = today.routines[0];
+  const nextRoutineDetail = (routines.data?.items ?? []).find(
+    (routine) => routine.id === nextRoutine?.id,
+  );
+  const exerciseCount =
+    nextRoutineDetail?.groups.reduce(
+      (sum, group) => sum + group.exercises.length,
+      0,
+    ) ?? 0;
   const trainedToday = today.sessions.length > 0;
+  const weekDone = today.routines.reduce(
+    (sum, routine) => sum + routine.completedThisWeek,
+    0,
+  );
+  const weekGoal = today.routines.reduce(
+    (sum, routine) => sum + routine.daysPerWeek,
+    0,
+  );
+  const lastSession = [...(week.data?.sessions ?? [])].sort((left, right) =>
+    right.performedOn.localeCompare(left.performedOn),
+  )[0];
 
   return (
     <Card className="today-widget today-workout" data-domain="workout">
-      <CardHeader>
+      <CardHeader className="today-widget-head">
         <CardTitle className="today-widget-title">
           <span className="today-widget-icon">
             <Dumbbell />
           </span>
-          Workout
+          {active?.routineName ?? nextRoutine?.name ?? "Workout"}
         </CardTitle>
         <CardDescription>
-          {active
-            ? `${active.routineName} is still open`
-            : finished.length
-              ? `${finished.length} finished today`
-              : today.routines.length === 0
-                ? "Save a routine to start from here"
-                : "Ready to train"}
+          {weekGoal
+            ? `${weekDone} of ${weekGoal} this week`
+            : active
+              ? `${active.routineName} is still open`
+              : finished.length
+                ? `${finished.length} finished today`
+                : today.routines.length === 0
+                  ? "Save a routine to start from here"
+                  : "Ready to train"}
         </CardDescription>
-        {active && (
-          <CardAction>
-            <Badge>In progress</Badge>
-          </CardAction>
-        )}
       </CardHeader>
       <CardContent>
         {today.routines.length === 0 && !active && finished.length === 0 ? (
@@ -324,83 +512,121 @@ function WorkoutWidget({
             </EmptyContent>
           </Empty>
         ) : (
-          <ItemGroup>
-            {active ? (
-              <Item variant="outline" size="sm">
-                <ItemMedia variant="icon">
-                  <Dumbbell />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{active.routineName}</ItemTitle>
-                  <ItemDescription>Continue this session</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void navigate({
-                        to: `/workouts/session/${active.id}`,
-                      })
-                    }
-                  >
-                    Continue
-                  </Button>
-                </ItemActions>
-              </Item>
-            ) : (
-              !trainedToday &&
-              today.routines.length > 0 && (
-                <Item variant="outline" size="sm">
-                  <ItemMedia variant="icon">
-                    <Dumbbell />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>
-                      {today.routines.length === 1 && nextRoutine
-                        ? nextRoutine.name
-                        : "Start a saved routine"}
-                    </ItemTitle>
-                    <ItemDescription>
-                      {today.routines.length === 1 && nextRoutine
-                        ? `${nextRoutine.completedThisWeek} of ${nextRoutine.daysPerWeek} this week`
-                        : `${today.routines.length} routines saved`}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button size="sm" onClick={() => onPick(true)}>
-                      Start workout
-                    </Button>
-                  </ItemActions>
-                </Item>
-              )
+          <>
+            <div className="today-training-grid">
+              <div className="today-training-stat">
+                <span>Routine</span>
+                <strong>
+                  {active?.routineName ?? nextRoutine?.name ?? "Saved routines"}
+                </strong>
+                <small>
+                  {exerciseCount
+                    ? `${exerciseCount} ${exerciseCount === 1 ? "exercise" : "exercises"}`
+                    : `${today.routines.length} ${today.routines.length === 1 ? "routine" : "routines"} saved`}
+                </small>
+              </div>
+              <div className="today-training-stat">
+                <span>This week</span>
+                <strong>
+                  {week.data?.frequency ?? weekDone}{" "}
+                  {(week.data?.frequency ?? weekDone) === 1
+                    ? "session"
+                    : "sessions"}
+                </strong>
+                <small>
+                  {weekGoal ? `${weekGoal} planned` : "No weekly goal yet"}
+                </small>
+              </div>
+              <div className="today-training-stat">
+                <span>Last session</span>
+                <strong>
+                  {lastSession
+                    ? formatDisplayDate(lastSession.performedOn)
+                    : active
+                      ? "In progress"
+                      : "None yet"}
+                </strong>
+                <small>
+                  {lastSession
+                    ? lastSession.routineName
+                    : finished.length
+                      ? `${finished.length} finished today`
+                      : "No session finished yet"}
+                </small>
+              </div>
+            </div>
+            {(active || finished.length > 0) && (
+              <ItemGroup>
+                {active ? (
+                  <DoseItem variant="outline" size="sm">
+                    <ItemMedia variant="icon">
+                      <Dumbbell />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{active.routineName}</ItemTitle>
+                      <ItemDescription>Continue this session</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void navigate({
+                            to: `/workouts/session/${active.id}`,
+                          })
+                        }
+                      >
+                        Continue
+                      </Button>
+                    </ItemActions>
+                  </DoseItem>
+                ) : null}
+                {finished.map((session) => (
+                  <DoseItem key={session.id} variant="muted" size="sm">
+                    <ItemContent>
+                      <ItemTitle>{session.routineName}</ItemTitle>
+                      <ItemDescription>Finished today</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        render={
+                          <Link to={`/workouts/session/${session.id}/recap`} />
+                        }
+                      >
+                        Recap
+                      </Button>
+                    </ItemActions>
+                  </DoseItem>
+                ))}
+              </ItemGroup>
             )}
-            {finished.map((session) => (
-              <Item key={session.id} variant="muted" size="sm">
-                <ItemContent>
-                  <ItemTitle>{session.routineName}</ItemTitle>
-                  <ItemDescription>Finished today</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    render={
-                      <Link to={`/workouts/session/${session.id}/recap`} />
-                    }
-                  >
-                    Recap
-                  </Button>
-                </ItemActions>
-              </Item>
-            ))}
-          </ItemGroup>
+          </>
         )}
       </CardContent>
-      <CardFooter>
+      <footer className="today-widget-footer">
         <Button type="button" variant="outline" onClick={() => onLog(true)}>
           Log activity
         </Button>
-      </CardFooter>
+        {active ? (
+          <Button
+            type="button"
+            onClick={() =>
+              void navigate({ to: `/workouts/session/${active.id}` })
+            }
+          >
+            Continue
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={today.routines.length === 0 || trainedToday}
+            onClick={() => onPick(true)}
+          >
+            Start workout
+          </Button>
+        )}
+      </footer>
       <StartWorkoutDialog
         open={picking}
         onOpenChange={onPick}
@@ -415,16 +641,10 @@ function WorkoutWidget({
   );
 }
 
-function doseDetail(dose: Today["doses"][number], isPeptide: boolean) {
-  const amount =
-    dose.occurrence.amount && dose.occurrence.unit
-      ? `${dose.occurrence.amount} ${dose.occurrence.unit}`
-      : "No planned amount";
-  if (!isPeptide) return amount;
-  const mix = dose.mixLabel ?? "No active mix";
-  const draw =
-    dose.drawUnits != null ? ` · ${dose.drawUnits.toFixed(1)} U-100 units` : "";
-  return `${amount} · ${mix}${draw}`;
+function doseDetail(dose: Today["doses"][number]) {
+  return dose.occurrence.amount && dose.occurrence.unit
+    ? `${dose.occurrence.amount} ${dose.occurrence.unit}`
+    : "No planned amount";
 }
 
 function doseStatusLabel(

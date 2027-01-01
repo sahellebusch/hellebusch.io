@@ -5,14 +5,12 @@ import type { WorkoutPersonalRecordRepositoryPort } from "./workout-personal-rec
 import type { WorkoutPreferencesRepositoryPort } from "./workout-preferences-repository.port";
 import type { WorkoutRoutineRepositoryPort } from "./workout-routine-repository.port";
 import type { WorkoutSessionRepositoryPort } from "./workout-session-repository.port";
-import type { WorkoutSuggestionRepositoryPort } from "./workout-suggestion-repository.port";
 
 export type WorkoutRepositories = {
   readonly preferences: WorkoutPreferencesRepositoryPort;
   readonly exercises: WorkoutExerciseRepositoryPort;
   readonly routines: WorkoutRoutineRepositoryPort;
   readonly sessions: WorkoutSessionRepositoryPort;
-  readonly suggestions: WorkoutSuggestionRepositoryPort;
   readonly activities: WorkoutActivityRepositoryPort;
   readonly records: WorkoutPersonalRecordRepositoryPort;
   readonly history: WorkoutHistoryRepositoryPort;

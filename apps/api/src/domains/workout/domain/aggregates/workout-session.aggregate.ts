@@ -90,7 +90,6 @@ const sessionSchema = z.strictObject({
   status: z.enum(domainSessionStatuses),
   startedAt: z.string().nullable(),
   finalizedAt: z.string().nullable(),
-  suggestionId: domainEntityId.nullable(),
   groups: z.array(sessionGroupSchema),
   logs: z.array(setLogSchema),
 });
@@ -104,7 +103,6 @@ export class WorkoutSessionAggregate {
   readonly status: DomainSessionStatus;
   readonly startedAt: string | null;
   readonly finalizedAt: string | null;
-  readonly suggestionId: string | null;
   readonly revision: number;
   private readonly nestedGroups: z.infer<typeof sessionSchema>["groups"];
   private readonly nestedLogs: z.infer<typeof sessionSchema>["logs"];
@@ -122,7 +120,6 @@ export class WorkoutSessionAggregate {
     this.status = props.session.status;
     this.startedAt = props.session.startedAt;
     this.finalizedAt = props.session.finalizedAt;
-    this.suggestionId = props.session.suggestionId;
     this.revision = props.revision;
     this.nestedGroups = structuredClone(props.session.groups);
     this.nestedLogs = structuredClone(props.session.logs);
@@ -209,7 +206,6 @@ export class WorkoutSessionAggregate {
         status: this.status,
         startedAt: this.startedAt,
         finalizedAt: this.finalizedAt,
-        suggestionId: this.suggestionId,
         groups,
         logs,
       },
@@ -370,7 +366,6 @@ export class WorkoutSessionAggregate {
       status: this.status,
       startedAt: this.startedAt,
       finalizedAt: this.finalizedAt,
-      suggestionId: this.suggestionId,
       groups: this.groups,
       logs: this.logs,
     };
@@ -386,7 +381,6 @@ export class WorkoutSessionAggregate {
       status: this.status,
       startedAt: this.startedAt,
       finalizedAt: this.finalizedAt,
-      suggestionId: this.suggestionId,
       revision: this.revision,
       groups: structuredClone(this.groups).map((group) => ({
         id: group.id,

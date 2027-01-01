@@ -397,6 +397,52 @@ export class WorkoutConfigurationDomainService {
     }
   }
 
+  planSessionStart(
+    routine: WorkoutRoutineRecord,
+    previous?: WorkoutSessionRecord,
+  ) {
+    const priorByExercise = new Map(
+      previous?.groups.flatMap((group) =>
+        group.exercises.map((exercise) => [exercise.exerciseId, exercise]),
+      ) ?? [],
+    );
+    return routine.groups.map((group) => ({
+      kind: group.kind,
+      exercises: group.exercises.map((exercise) => {
+        const prior = priorByExercise.get(exercise.exerciseId);
+        const lastWorking = previous?.logs
+          .filter(
+            (log) =>
+              log.exerciseId === exercise.exerciseId &&
+              log.setKind === "working" &&
+              log.voidedAt === null,
+          )
+          .at(-1);
+        return {
+          exerciseId: exercise.exerciseId,
+          name: exercise.name,
+          plannedWarmupSets:
+            prior?.plannedWarmupSets ?? exercise.plannedWarmupSets,
+          plannedSets: prior?.plannedSets ?? exercise.plannedSets,
+          plannedReps: exercise.untilFailure
+            ? null
+            : (lastWorking?.reps ?? prior?.plannedReps ?? exercise.plannedReps),
+          plannedHoldSeconds: exercise.untilFailure
+            ? null
+            : (lastWorking?.holdSeconds ??
+              prior?.plannedHoldSeconds ??
+              exercise.plannedHoldSeconds),
+          plannedLoad:
+            lastWorking?.load ?? prior?.plannedLoad ?? exercise.plannedLoad,
+          loadUnit:
+            lastWorking?.loadUnit ?? prior?.loadUnit ?? exercise.loadUnit,
+          effortKind: exercise.effortKind,
+          untilFailure: exercise.untilFailure,
+        };
+      }),
+    }));
+  }
+
   learnedRoutineLoads(
     routine: WorkoutRoutineRecord,
     session: WorkoutSessionRecord,

@@ -175,12 +175,18 @@ importers:
       '@base-ui/react':
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fontsource-variable/fraunces':
+        specifier: ^6.0.4
+        version: 6.0.4
       '@fontsource-variable/inter':
         specifier: 6.0.0
         version: 6.0.0
       '@fontsource-variable/lora':
         specifier: 6.0.0
         version: 6.0.0
+      '@fontsource-variable/plus-jakarta-sans':
+        specifier: ^6.0.2
+        version: 6.0.2
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -813,11 +819,17 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
+  '@fontsource-variable/fraunces@6.0.4':
+    resolution: {integrity: sha512-YAXmzADLTtBhfIVKGy8MeFPE6JQZvgGEaPaqIS2Uz45jp5eEAiv5MtGXUK0g4uIPHjfr7NrvexeSrL2VIESVWg==}
+
   '@fontsource-variable/inter@6.0.0':
     resolution: {integrity: sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng==}
 
   '@fontsource-variable/lora@6.0.0':
     resolution: {integrity: sha512-I+n24KBp5BMWguNv6BbOi7TFnEvKlZ8ofylPQA2QDyGAFGMOufSYWgIuJVTiXoiuXQlJSkM1/5wF18cBblGwSQ==}
+
+  '@fontsource-variable/plus-jakarta-sans@6.0.2':
+    resolution: {integrity: sha512-psErxGd+AJbpvIx4vwTETBtnIwp9XsqpMeZrfj1WN518yVzt6IBdsCuEiDZFxr18jlFhdxjj9W3G1X0Yd5x5ow==}
 
   '@graphql-typed-document-node/core@3.3.0':
     resolution: {integrity: sha512-crK4T0JUWj6LdSnXeSRgjXk3oJ36YfeTkJSDDjCv/K7n6gW9Nb+hzfzMaaJLuR3rQNduQQY8LywKILaK0UmWVQ==}
@@ -3280,9 +3292,13 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
+  '@fontsource-variable/fraunces@6.0.4': {}
+
   '@fontsource-variable/inter@6.0.0': {}
 
   '@fontsource-variable/lora@6.0.0': {}
+
+  '@fontsource-variable/plus-jakarta-sans@6.0.2': {}
 
   '@graphql-typed-document-node/core@3.3.0(graphql@16.16.0)':
     dependencies:

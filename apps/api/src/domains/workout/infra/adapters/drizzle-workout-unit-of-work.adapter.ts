@@ -11,7 +11,6 @@ import { DrizzleWorkoutPersonalRecordAdapter } from "./drizzle-workout-personal-
 import { DrizzleWorkoutPreferencesAdapter } from "./drizzle-workout-preferences.adapter";
 import { DrizzleWorkoutRoutineAdapter } from "./drizzle-workout-routine.adapter";
 import { DrizzleWorkoutSessionAdapter } from "./drizzle-workout-session.adapter";
-import { DrizzleWorkoutSuggestionAdapter } from "./drizzle-workout-suggestion.adapter";
 import type { WorkoutExecutor } from "./workout-db";
 
 @Injectable()
@@ -34,7 +33,6 @@ export class DrizzleWorkoutUnitOfWorkAdapter extends WorkoutUnitOfWorkPort {
       exercises: new DrizzleWorkoutExerciseAdapter(this.database).using(db),
       routines: new DrizzleWorkoutRoutineAdapter(this.database).using(db),
       sessions: new DrizzleWorkoutSessionAdapter(this.database).using(db),
-      suggestions: new DrizzleWorkoutSuggestionAdapter(this.database).using(db),
       activities: new DrizzleWorkoutActivityAdapter(this.database).using(db),
       records: new DrizzleWorkoutPersonalRecordAdapter(this.database).using(db),
       history: new DrizzleWorkoutHistoryAdapter(this.database).using(db),

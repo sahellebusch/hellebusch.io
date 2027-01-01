@@ -25,7 +25,6 @@ import type {
   ReplySource,
   Settings,
   WeeklyRecap,
-  WorkoutSuggestion,
 } from "@house/contract";
 
 export const members = pgTable(
@@ -474,33 +473,6 @@ export const workoutRoutineExercises = pgTable(
   ],
 );
 
-export const workoutProgressionSuggestions = pgTable(
-  "workout_progression_suggestions",
-  {
-    id: text("id").primaryKey(),
-    seat: integer("seat")
-      .notNull()
-      .references(() => members.seat, { onDelete: "cascade" }),
-    routineId: text("routine_id")
-      .notNull()
-      .references(() => workoutRoutines.id, { onDelete: "cascade" }),
-    sessionId: text("session_id"),
-    historySummary: jsonb("history_summary").$type<unknown>().notNull(),
-    suggestedExercises: jsonb("suggested_exercises")
-      .$type<WorkoutSuggestion["groups"]>()
-      .notNull(),
-    status: text("status").notNull(),
-    createdAt: text("created_at").notNull(),
-    expiresAt: text("expires_at").notNull(),
-  },
-  (table) => [
-    index("workout_progression_suggestions_seat_routine_idx").on(
-      table.seat,
-      table.routineId,
-    ),
-  ],
-);
-
 export const workoutSessions = pgTable(
   "workout_sessions",
   {
@@ -516,10 +488,6 @@ export const workoutSessions = pgTable(
     status: text("status").notNull(),
     startedAt: text("started_at"),
     finalizedAt: text("finalized_at"),
-    suggestionId: text("suggestion_id").references(
-      () => workoutProgressionSuggestions.id,
-      { onDelete: "set null" },
-    ),
     revision: integer("revision").notNull().default(0),
     seq: integer("seq").generatedAlwaysAsIdentity(),
   },

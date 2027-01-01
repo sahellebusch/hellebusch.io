@@ -69,7 +69,7 @@ async function signedIn(
     sean: await hasher.hash(sean),
     kelly: await hasher.hash(`kelly-${randomUUID()}-secret`),
   });
-  const app = await createApp(store, model, undefined, kitchen);
+  const app = await createApp(store, model, kitchen);
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const url = await app.getUrl();

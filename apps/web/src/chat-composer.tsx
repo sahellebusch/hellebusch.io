@@ -75,7 +75,7 @@ export function ChatComposer({ vm }: { vm: HouseholdVm }) {
           aria-label="Message"
           maxLength={CHAT_MESSAGE_MAX}
           ref={vm.input}
-          placeholder="Ask anything, paste a photo, or change your settings…"
+          placeholder="Ask anything, paste a photo, or tell me what object to update..."
           value={vm.draft}
           onChange={(event) =>
             vm.setDraft(event.target.value.slice(0, CHAT_MESSAGE_MAX))

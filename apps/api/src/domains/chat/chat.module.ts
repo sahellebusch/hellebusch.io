@@ -9,7 +9,6 @@ import {
 import { PreviewsModule } from "../previews/previews.module";
 import { SettingsModule } from "../settings/settings.module";
 import { registerWorkoutModule } from "../workout/workout.module";
-import type { WorkoutSuggestionPort } from "../workout/domain/ports/workout-suggestion.port";
 import { ChatOrpcController } from "./application/controllers/chat.orpc.controller";
 import { ChatConversationService } from "./application/services/chat-conversation.service";
 import { ChatToolRegistryService } from "./application/services/chat-tool-registry.service";
@@ -32,7 +31,6 @@ export class ChatModule {}
 
 export function registerChatModule(
   model?: LanguageModelV4,
-  suggestions?: WorkoutSuggestionPort,
   kitchen?: KitchenRuntimePorts,
 ): DynamicModule {
   return {
@@ -42,7 +40,7 @@ export function registerChatModule(
       PreviewsModule,
       SettingsModule,
       HealthModule,
-      registerWorkoutModule(suggestions),
+      registerWorkoutModule(),
       registerKitchenModule(kitchen),
     ],
     controllers: [ChatOrpcController],

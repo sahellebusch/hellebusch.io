@@ -15,7 +15,6 @@ import {
 } from "./domains/kitchen/kitchen.module";
 import { PreviewsModule } from "./domains/previews/previews.module";
 import { SettingsModule } from "./domains/settings/settings.module";
-import type { WorkoutSuggestionPort } from "./domains/workout/domain/ports/workout-suggestion.port";
 import { registerWorkoutModule } from "./domains/workout/workout.module";
 import { registerDatabaseModule } from "./modules/database/database.module";
 import { HealthProbeModule } from "./modules/health/health.module";
@@ -27,7 +26,6 @@ export type DatabaseSource =
 export async function createApp(
   database: DatabaseSource,
   model?: LanguageModelV4,
-  suggestions?: WorkoutSuggestionPort,
   kitchen?: KitchenRuntimePorts,
 ) {
   const connection =
@@ -44,9 +42,9 @@ export async function createApp(
       PreviewsModule,
       SettingsModule,
       HealthModule,
-      registerWorkoutModule(suggestions),
+      registerWorkoutModule(),
       registerKitchenModule(kitchen),
-      registerChatModule(model, suggestions, kitchen),
+      registerChatModule(model, kitchen),
     ],
   })
   class AppModule {}

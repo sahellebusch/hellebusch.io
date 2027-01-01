@@ -57,6 +57,7 @@ export function CyclesView({
     vm.dialogMode === "addItem" || vm.dialogMode === "editItem";
   const isCycleDialog =
     vm.dialogMode === "addCycle" || vm.dialogMode === "editCycle";
+  const isMixDialog = vm.dialogMode === "saveMix";
   const isEditingItem = vm.dialogMode === "editItem";
   const isEditingCycle = vm.dialogMode === "editCycle";
   const canGoBackFromReview = vm.dialogMode !== "endCycle";
@@ -102,51 +103,82 @@ export function CyclesView({
           <h2 id="manage-items-heading" className="text-xl">
             Your {noun}s
           </h2>
-          <Button size="sm" onClick={vm.openAddItem}>
-            <PlusIcon data-icon="inline-start" />
-            Add {noun}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isPeptide && vm.items.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => vm.openSaveMix()}
+              >
+                Save mix
+              </Button>
+            )}
+            <Button size="sm" onClick={vm.openAddItem}>
+              <PlusIcon data-icon="inline-start" />
+              Add {noun}
+            </Button>
+          </div>
         </div>
 
         {vm.items.length > 0 ? (
           <div className="flex flex-col gap-2.5">
-            {vm.items.map((item) => (
-              <Card key={item.id} className="py-3.5">
-                <CardContent className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="font-serif text-base font-semibold text-foreground">
-                        {item.name}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {item.defaultAmount} {item.unit} default
-                      </span>
+            {vm.items.map((item) => {
+              const draw = isPeptide ? vm.drawForItem(item) : undefined;
+              return (
+                <Card key={item.id} className="py-3.5">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span className="font-serif text-base font-semibold text-foreground">
+                          {item.name}
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {item.defaultAmount} {item.unit} default
+                        </span>
+                      </div>
+                      {draw && (
+                        <>
+                          <p className="today-pull">{draw.pullLine}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {draw.mixLine}
+                          </p>
+                        </>
+                      )}
+                      {item.notes && (
+                        <p className="text-sm text-muted-foreground">
+                          {item.notes}
+                        </p>
+                      )}
                     </div>
-                    {item.notes && (
-                      <p className="text-sm text-muted-foreground">
-                        {item.notes}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => vm.openAddCycle(item.name)}
-                    >
-                      Add cycle
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => vm.openEditItem(item)}
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isPeptide && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => vm.openSaveMix(item.name)}
+                        >
+                          Save mix
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => vm.openAddCycle(item.name)}
+                      >
+                        Add cycle
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => vm.openEditItem(item)}
+                      >
+                        Edit
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         ) : (
           <Card>
@@ -220,6 +252,14 @@ export function CyclesView({
                     {row.lines.map((line) => (
                       <CardDescription key={line}>{line}</CardDescription>
                     ))}
+                    {isPeptide && row.pullLine && (
+                      <>
+                        <p className="today-pull">{row.pullLine}</p>
+                        {row.mixLine && (
+                          <CardDescription>{row.mixLine}</CardDescription>
+                        )}
+                      </>
+                    )}
                   </div>
                 </CardHeader>
               </Card>
@@ -370,6 +410,110 @@ export function CyclesView({
                 </Button>
                 <Button type="submit" disabled={vm.busy}>
                   Review {noun}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : isMixDialog ? (
+            <form
+              className="flex min-h-0 flex-1 flex-col"
+              onSubmit={(event) => {
+                event.preventDefault();
+                vm.onSaveMix();
+              }}
+            >
+              <DialogHeader>
+                <DialogTitle>Save mix</DialogTitle>
+                <DialogDescription>
+                  Enter the vial amount and diluent so syringe units can be
+                  calculated. This does not recommend a dose.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <FieldGroup>
+                  {vm.dialogError && (
+                    <FieldError className="text-left">
+                      {vm.dialogError}
+                    </FieldError>
+                  )}
+                  <Field>
+                    <FieldLabel htmlFor="manage-mix-item">Peptide</FieldLabel>
+                    <select
+                      id="manage-mix-item"
+                      className={selectClassName}
+                      value={vm.mixItem}
+                      onChange={(event) => vm.setMixItem(event.target.value)}
+                    >
+                      {vm.items.length === 0 && (
+                        <option value="">No peptide saved yet</option>
+                      )}
+                      {vm.items.map((item) => (
+                        <option key={item.id} value={item.name}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field>
+                      <FieldLabel htmlFor="manage-mix-vial">
+                        Vial amount (mg)
+                      </FieldLabel>
+                      <Input
+                        id="manage-mix-vial"
+                        className="h-9"
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="e.g. 10"
+                        value={vm.vialMg}
+                        onChange={(event) => vm.setVialMg(event.target.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="manage-mix-diluent">
+                        Diluent (ml)
+                      </FieldLabel>
+                      <Input
+                        id="manage-mix-diluent"
+                        className="h-9"
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="e.g. 2"
+                        value={vm.diluentMl}
+                        onChange={(event) =>
+                          vm.setDiluentMl(event.target.value)
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Field>
+                    <FieldLabel htmlFor="manage-mix-beyond">
+                      Beyond-use date (optional)
+                    </FieldLabel>
+                    <Input
+                      id="manage-mix-beyond"
+                      className="h-9"
+                      type="date"
+                      value={vm.beyondUseOn}
+                      onChange={(event) =>
+                        vm.setBeyondUseOn(event.target.value)
+                      }
+                    />
+                  </Field>
+                </FieldGroup>
+              </DialogBody>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={vm.busy}
+                  onClick={vm.onCancelDialog}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={vm.busy}>
+                  Review mix
                 </Button>
               </DialogFooter>
             </form>
@@ -640,44 +784,53 @@ export function CyclesView({
                   )}
 
                   {vm.selectedItem && (
-                    <div className="grid grid-cols-[1fr_7.5rem] items-end gap-3">
-                      <Field>
-                        <FieldLabel htmlFor="manage-cycle-dose">
-                          Planned dose
-                        </FieldLabel>
-                        <Input
-                          id="manage-cycle-dose"
-                          className="h-9"
-                          type="number"
-                          min="0"
-                          step="any"
-                          placeholder="Amount"
-                          value={vm.doseAmount}
-                          onChange={(event) =>
-                            vm.setDoseAmount(event.target.value)
-                          }
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="manage-cycle-unit">
-                          Unit
-                        </FieldLabel>
-                        <select
-                          id="manage-cycle-unit"
-                          className={selectClassName}
-                          value={vm.doseUnit}
-                          onChange={(event) =>
-                            vm.setDoseUnit(event.target.value as RegimenUnit)
-                          }
-                        >
-                          {vm.units.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
+                    <>
+                      <div className="grid grid-cols-[1fr_7.5rem] items-end gap-3">
+                        <Field>
+                          <FieldLabel htmlFor="manage-cycle-dose">
+                            Planned dose
+                          </FieldLabel>
+                          <Input
+                            id="manage-cycle-dose"
+                            className="h-9"
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="Amount"
+                            value={vm.doseAmount}
+                            onChange={(event) =>
+                              vm.setDoseAmount(event.target.value)
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="manage-cycle-unit">
+                            Unit
+                          </FieldLabel>
+                          <select
+                            id="manage-cycle-unit"
+                            className={selectClassName}
+                            value={vm.doseUnit}
+                            onChange={(event) =>
+                              vm.setDoseUnit(event.target.value as RegimenUnit)
+                            }
+                          >
+                            {vm.units.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                      {isPeptide && vm.cycleDraw && (
+                        <FieldDescription>
+                          {vm.cycleDraw.mixLine === "No mix saved"
+                            ? "Units need a saved mix. Dilution arithmetic only."
+                            : `${vm.cycleDraw.pullLine} on a U-100 syringe from ${vm.cycleDraw.mixLine}. Dilution arithmetic only.`}
+                        </FieldDescription>
+                      )}
+                    </>
                   )}
 
                   {isEditingCycle && vm.editingCycle && (
