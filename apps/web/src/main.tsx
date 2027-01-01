@@ -17,6 +17,7 @@ import { Brand, Household } from "./view";
 import {
   healthPaths,
   kitchenPaths,
+  choresPaths,
   sections,
   useIdentity,
   workoutPaths,
@@ -184,10 +185,12 @@ function Gate() {
 const root = createRootRoute({ component: Gate });
 const routes = [
   "/",
+  "/chat",
   ...sections,
   ...healthPaths,
   ...workoutPaths,
   ...kitchenPaths,
+  ...choresPaths,
 ].map((path) => createRoute({ getParentRoute: () => root, path }));
 const router = createRouter({ routeTree: root.addChildren(routes) });
 const client = new QueryClient({

@@ -9,6 +9,7 @@ import { DatabaseConnection } from "./db/index";
 import { registerChatModule } from "./domains/chat/chat.module";
 import { HealthModule } from "./domains/health/health.module";
 import { IdentityModule } from "./domains/identity/identity.module";
+import { registerChoresModule } from "./domains/chores/chores.module";
 import {
   registerKitchenModule,
   type KitchenRuntimePorts,
@@ -44,6 +45,7 @@ export async function createApp(
       HealthModule,
       registerWorkoutModule(),
       registerKitchenModule(kitchen),
+      registerChoresModule(),
       registerChatModule(model, kitchen),
     ],
   })

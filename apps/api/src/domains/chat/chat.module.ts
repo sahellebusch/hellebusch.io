@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { registerChoresModule } from "../chores/chores.module";
 import { HealthModule } from "../health/health.module";
 import {
   registerKitchenModule,
@@ -42,6 +43,7 @@ export function registerChatModule(
       HealthModule,
       registerWorkoutModule(),
       registerKitchenModule(kitchen),
+      registerChoresModule(),
     ],
     controllers: [ChatOrpcController],
     providers: [

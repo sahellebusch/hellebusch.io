@@ -1010,12 +1010,135 @@ export const kitchenOperations = {
 };
 export type KitchenOperation = keyof typeof kitchenOperations;
 
+const choreName = z.string().trim().min(1).max(80);
+const choreNotes = z.string().trim().max(1000);
+const ownerSeat = z.union([z.literal(1), z.literal(2)]).nullable();
+export const todoCategory = z.enum(["errand", "home", "kitchen", "household"]);
+export type TodoCategory = z.infer<typeof todoCategory>;
+const choreInterval = z.strictObject({
+  count: z.number().int().min(1).max(365),
+  unit: z.enum(["days", "weeks", "months"]),
+});
+export type ChoreInterval = z.infer<typeof choreInterval>;
+
+const householdMember = z.strictObject({
+  seat: z.union([z.literal(1), z.literal(2)]),
+  displayName: z.string(),
+});
+
+export const chore = z.strictObject({
+  id: entityId,
+  name: choreName,
+  notes: choreNotes,
+  interval: choreInterval,
+  firstDueOn: z.iso.date(),
+  nextDueOn: z.iso.date(),
+  ownerSeat,
+  ownerName: z.string().nullable(),
+  createdBySeat: z.union([z.literal(1), z.literal(2)]),
+  createdByName: z.string(),
+  lastCompletedOn: z.iso.date().nullable(),
+  lastCompletedByName: z.string().nullable(),
+  scheduleLabel: z.string(),
+  lastDoneLabel: z.string().nullable(),
+  bucket: z.enum(["overdue", "due", "upcoming", "later"]),
+  overdueDays: z.number().int().min(0),
+  revision: z.number().int().min(0),
+});
+export type Chore = z.infer<typeof chore>;
+
+export const todo = z.strictObject({
+  id: entityId,
+  title: choreName,
+  notes: choreNotes,
+  dueOn: z.iso.date().nullable(),
+  category: todoCategory.nullable(),
+  ownerSeat,
+  ownerName: z.string().nullable(),
+  createdBySeat: z.union([z.literal(1), z.literal(2)]),
+  createdByName: z.string(),
+  completedAt: z.string().nullable(),
+  completedBySeat: z.union([z.literal(1), z.literal(2)]).nullable(),
+  completedByName: z.string().nullable(),
+  revision: z.number().int().min(0),
+});
+export type Todo = z.infer<typeof todo>;
+
+export const saveChoreInput = z.strictObject({
+  id: entityId.optional(),
+  name: choreName,
+  notes: choreNotes.optional(),
+  interval: choreInterval,
+  firstDueOn: z.iso.date(),
+  ownerSeat: ownerSeat.optional(),
+  revision: z.number().int().min(0).optional(),
+});
+export type SaveChoreInput = z.infer<typeof saveChoreInput>;
+
+export const saveTodoInput = z.strictObject({
+  id: entityId.optional(),
+  title: choreName,
+  notes: choreNotes.optional(),
+  dueOn: z.iso.date().nullable().optional(),
+  category: todoCategory.nullable().optional(),
+  ownerSeat: ownerSeat.optional(),
+  revision: z.number().int().min(0).optional(),
+});
+export type SaveTodoInput = z.infer<typeof saveTodoInput>;
+
+export const choreBoard = z.strictObject({
+  date: z.iso.date(),
+  members: z.array(householdMember).length(2),
+  overdue: z.array(chore),
+  dueToday: z.array(chore),
+  upcoming: z.array(chore),
+  todos: z.array(todo),
+  overdueCount: z.number().int().min(0),
+  dueTodayCount: z.number().int().min(0),
+  todoOpenCount: z.number().int().min(0),
+  todoCompletedTodayCount: z.number().int().min(0),
+});
+export type ChoreBoard = z.infer<typeof choreBoard>;
+
+export const choresToday = z.strictObject({
+  date: z.iso.date(),
+  members: z.array(householdMember).length(2),
+  overdueCount: z.number().int().min(0),
+  dueTodayCount: z.number().int().min(0),
+  items: z.array(chore).max(3),
+});
+export type ChoresToday = z.infer<typeof choresToday>;
+
+export const todoList = z.strictObject({
+  date: z.iso.date(),
+  members: z.array(householdMember).length(2),
+  open: z.array(todo),
+  completedToday: z.array(todo),
+  openCount: z.number().int().min(0),
+  completedTodayCount: z.number().int().min(0),
+});
+export type TodoList = z.infer<typeof todoList>;
+
+export const choresOperations = {
+  getChoreBoard: post("chores.getBoard").input(empty).output(choreBoard),
+  getChoresToday: post("chores.getToday").input(empty).output(choresToday),
+  getChore: post("chores.get")
+    .input(z.strictObject({ id: entityId }))
+    .output(chore),
+  listTodos: post("chores.listTodos").input(empty).output(todoList),
+  getTodo: post("chores.getTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todo),
+};
+export type ChoresOperation = keyof typeof choresOperations;
+
 // A write operation only prepares a review. There is exactly one commit endpoint.
 export const operations = {
   ...settingsOperations,
   ...healthOperations,
   ...workoutOperations,
   ...kitchenOperations,
+  ...choresOperations,
   getRegimen: oc
     .input(
       z.strictObject({
@@ -1221,6 +1344,33 @@ export const contract = {
   ...healthOperations,
   ...workoutOperations,
   ...kitchenOperations,
+  ...choresOperations,
+  saveChore: post("chores.save").input(saveChoreInput).output(chore),
+  archiveChore: post("chores.archive")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  saveTodo: post("chores.saveTodo").input(saveTodoInput).output(todo),
+  archiveTodo: post("chores.archiveTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  completeChore: post("chores.complete")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  undoCompleteChore: post("chores.undoComplete")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  assignChore: post("chores.assign")
+    .input(z.strictObject({ id: entityId, ownerSeat }))
+    .output(chore),
+  completeTodo: post("chores.completeTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  undoTodo: post("chores.undoTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  assignTodo: post("chores.assignTodo")
+    .input(z.strictObject({ id: entityId, ownerSeat }))
+    .output(todo),
   getRecipePhoto: post("kitchen.getRecipePhoto")
     .input(z.strictObject({ id: entityId }))
     .output(z.strictObject({ photo: chatImage.nullable() })),

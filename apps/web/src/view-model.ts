@@ -81,6 +81,14 @@ export const kitchenPaths = [
   "/kitchen/recipes/$recipeId/edit",
 ];
 
+export const choresPaths = [
+  "/chores",
+  "/chores/new",
+  "/chores/$choreId/edit",
+  "/todos",
+  "/todos/$todoId/edit",
+];
+
 export const workoutPaths = [
   "/workouts/today",
   "/workouts/week",
@@ -129,7 +137,7 @@ export function useIdentity() {
     setError("");
     try {
       await identity.login(input);
-      location.replace("/today");
+      location.replace("/");
     } catch (e) {
       if (e instanceof ORPCError && e.status === 429)
         setError("Too many attempts. Try again in a minute.");
@@ -148,7 +156,7 @@ export function useIdentity() {
     setError("");
     try {
       await identity.setup(input);
-      location.replace("/today");
+      location.replace("/");
     } catch (e) {
       if (e instanceof ORPCError && e.status === 429)
         setError("Too many attempts. Try again in a minute.");
@@ -208,9 +216,12 @@ export function useHousehold(sessionKey: string) {
   const bottom = useRef<HTMLDivElement>(null);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const section = sections.find((name) => path === `/${name}`);
-  const todayBoard = path === "/today";
+  const todayBoard = path === "/" || path === "/today";
+  const chatBoard = path === "/chat";
   const workoutBoard = path === "/workouts" || path.startsWith("/workouts/");
   const kitchenBoard = path === "/kitchen" || path.startsWith("/kitchen/");
+  const choresBoard = path === "/chores" || path.startsWith("/chores/");
+  const todosBoard = path === "/todos" || path.startsWith("/todos/");
   const workoutView = workoutViewFromPath(path);
   const regimen = useMemo(() => {
     for (const group of healthGroups) {
@@ -237,6 +248,7 @@ export function useHousehold(sessionKey: string) {
       void cache.invalidateQueries({ queryKey: ["health"] });
       void cache.invalidateQueries({ queryKey: ["workout"] });
       void cache.invalidateQueries({ queryKey: ["kitchen"] });
+      void cache.invalidateQueries({ queryKey: ["chores"] });
       finish(
         id,
         res.committed ? "Change saved" : "Cancelled · No changes made",
@@ -294,7 +306,7 @@ export function useHousehold(sessionKey: string) {
           setError("Couldn’t open that chat. Try again.");
         });
     }
-    void navigate({ to: "/" }).then(() => input.current?.focus());
+    void navigate({ to: "/chat" }).then(() => input.current?.focus());
   }
   function healthPathFor(kind: RegimenKind, preferredView?: HealthView) {
     const group = healthGroups.find((item) => item.kind === kind)!;
@@ -439,8 +451,11 @@ export function useHousehold(sessionKey: string) {
     settings,
     section,
     todayBoard,
+    chatBoard,
     workoutBoard,
     kitchenBoard,
+    choresBoard,
+    todosBoard,
     workoutView,
     regimen,
     wellnessOpen,

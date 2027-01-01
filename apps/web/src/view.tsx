@@ -16,10 +16,11 @@ import {
   Menu,
   MessageCircle,
   CookingPot,
+  ListChecks,
+  CircleCheck,
   Pencil,
   Pill,
   CircleAlert,
-  CircleCheck,
   Globe,
   LoaderCircle,
   Search,
@@ -86,6 +87,7 @@ import { TodayView } from "./domains/health/view/today";
 import { HouseholdToday } from "./domains/today/view";
 import { WorkoutWorkspace } from "./domains/workout/view/workspace";
 import { KitchenWorkspace } from "./domains/kitchen/view/workspace";
+import { ChoresWorkspace } from "./domains/chores/view/workspace";
 import { RecipeCard } from "./domains/kitchen/view/recipe-card";
 import {
   headings,
@@ -299,7 +301,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
         </Button>
         <nav className="nav-today" aria-label="Today">
           <Link
-            to="/today"
+            to="/"
             data-active={vm.todayBoard || undefined}
             onClick={() => vm.setMenu(false)}
           >
@@ -353,6 +355,24 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
             Kitchen
             <ChevronRight />
           </Link>
+          <Link
+            to="/chores"
+            data-active={vm.choresBoard || undefined}
+            onClick={() => vm.setMenu(false)}
+          >
+            <ListChecks />
+            Chores
+            <ChevronRight />
+          </Link>
+          <Link
+            to="/todos"
+            data-active={vm.todosBoard || undefined}
+            onClick={() => vm.setMenu(false)}
+          >
+            <CircleCheck />
+            To-do list
+            <ChevronRight />
+          </Link>
         </nav>
         <nav aria-label="My settings">
           <p className="nav-label">My settings</p>
@@ -379,14 +399,7 @@ function Sidebar({ vm, data }: { vm: HouseholdVm; data: Settings }) {
               <ChatListItem
                 key={c.id}
                 chat={c}
-                current={
-                  !vm.section &&
-                  !vm.regimen &&
-                  !vm.todayBoard &&
-                  !vm.workoutBoard &&
-                  !vm.kitchenBoard &&
-                  c.id === vm.active
-                }
+                current={vm.chatBoard && c.id === vm.active}
                 busy={vm.busy}
                 onOpen={() => vm.go(c.id)}
                 onRename={(title) => vm.renameChat(c.id, title)}
@@ -1002,12 +1015,16 @@ export function Household({ sessionKey }: { sessionKey: string }) {
           <div className="scroll">
             <KitchenWorkspace sessionKey={sessionKey} />
           </div>
+        ) : vm.choresBoard || vm.todosBoard ? (
+          <div className="scroll">
+            <ChoresWorkspace sessionKey={sessionKey} />
+          </div>
         ) : vm.section ? (
           <div className="scroll">
             <section className="manage">
               <Details data={data} section={vm.section} />
               <NotificationSettings sessionKey={sessionKey} />
-              <Link to="/">Back to chat</Link>
+              <Link to="/chat">Back to chat</Link>
             </section>
           </div>
         ) : (

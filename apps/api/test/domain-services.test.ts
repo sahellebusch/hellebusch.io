@@ -218,6 +218,7 @@ test("DDD structural fitness: module per domain, pure domain layer without @hous
     health: 3,
     workout: 3,
     kitchen: 3,
+    chores: 3,
     settings: 2,
     identity: 1,
     previews: 1,
@@ -228,6 +229,7 @@ test("DDD structural fitness: module per domain, pure domain layer without @hous
   );
   assert.deepEqual(domainNames.slice().sort(), [
     "chat",
+    "chores",
     "health",
     "identity",
     "kitchen",
