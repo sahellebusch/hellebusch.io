@@ -36,16 +36,16 @@ Open **http://localhost:8080** (or set `WEB_PORT` and `STACK_APP_ORIGIN`). Stop 
 
 ## Hosted setup (Railway split services)
 
-Deploy from the repository root into a Railway project with three services:
+Project infrastructure lives in [`.railway/railway.ts`](.railway/railway.ts). After `pnpm install`, preview and apply it with `railway config plan` and `railway config apply`. Deploy from the repository root into a Railway project with three services:
 
-- **`Postgres`** — private persistent PostgreSQL service with backups enabled.
-- **`api`** — private NestJS service (`apps/api/railway.toml`, `apps/api/Dockerfile`, `numReplicas = 1`). Runs `pnpm run db:migrate` as its `preDeployCommand` before `/health` readiness checks. Binds dual-stack `::` on `PORT` for Railway private networking. Set only on `api`:
+- **`postgres`** — private persistent PostgreSQL service with daily and weekly backups.
+- **`api`** — private NestJS service (`apps/api/Dockerfile`, 1 replica). Runs `pnpm run db:migrate` as its pre-deploy command before `/health` readiness checks. Binds dual-stack `::` on `PORT` for Railway private networking. Set only on `api`:
   - `DATABASE_URL` referencing the private Postgres URL
-  - `APP_ORIGIN` set to the public HTTPS `web` origin (comma-separated when transitioning to a custom domain)
+  - `APP_ORIGIN` set to `https://hellebusch.io,https://www.hellebusch.io` (comma-separated; include the Railway HTTPS origin while proving a generated domain)
   - `SETUP_TOKEN` set temporarily for one-time initial password provisioning, then removed once configured
   - `XAI_API_KEY` (optional, enables Grok chat)
   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (optional, enables the 9:00 AM and 7:00 PM daily check-in notifications)
-- **`web`** — public Caddy service (`apps/web/railway.toml`, `apps/web/Dockerfile`, health check `/healthz`). Serves static Vite assets, proxies `/api/*` unchanged to `API_UPSTREAM` (`http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}`), and reserves SPA `index.html` fallback for frontend routes. Give `web` only `API_UPSTREAM`, never database or API secrets.
+- **`web`** — public Caddy service (`apps/web/Dockerfile`, health check `/healthz`). Serves static Vite assets, proxies `/api/*` unchanged to `API_UPSTREAM` (`http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000`; `${{api.PORT}}` is empty as a Railway reference), and reserves SPA `index.html` fallback for frontend routes. The live custom domain is `hellebusch.io`. Add `www.hellebusch.io` too when the Railway plan allows a second custom domain. Give `web` only `API_UPSTREAM`, never database or API secrets.
 
 Sessions persist in PostgreSQL for 24 hours and survive API restarts. Pending previews and sign-in rate limits live in memory on the single `api` replica and reset on restart. Move remaining in-memory state to shared storage before scaling `api` horizontally.
 

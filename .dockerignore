@@ -8,4 +8,5 @@ dist
 .household
 .railway
 .env*
+**/.env*
 *.sqlite*
