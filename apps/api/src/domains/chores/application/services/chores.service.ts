@@ -8,7 +8,6 @@ import type {
   Todo,
   TodoList,
 } from "@house/contract";
-import { DateTime } from "luxon";
 import { createUlid } from "../../../../shared/ddd/ulid";
 import type { Session } from "../../../identity/domain/entities/session.entity";
 import {
@@ -169,7 +168,7 @@ export class ChoresService {
         interval: input.interval,
         firstDueOn: input.firstDueOn,
         nextDueOn: existing
-          ? await this.nextDueAfterEdit(existing, input)
+          ? await this.nextDueAfterEdit(existing, input.firstDueOn)
           : input.firstDueOn,
         ownerSeat:
           input.ownerSeat === undefined
@@ -432,13 +431,16 @@ export class ChoresService {
 
   private async nextDueAfterEdit(
     existing: ChoreEntity,
-    input: SaveChoreInput,
+    firstDueOn: string,
   ): Promise<string> {
     const history = await this.completions.findMany({
       where: { choreId: existing.id },
     });
-    if (history.length === 0) return input.firstDueOn;
-    return existing.nextDueOn;
+    return this.schedule.nextDueAfterEdit(
+      history.length > 0,
+      firstDueOn,
+      existing.nextDueOn,
+    );
   }
 
   private async activeChores(context: {
@@ -501,11 +503,7 @@ export class ChoresService {
     timeZone: string,
     today: string,
   ): boolean {
-    if (!completedAt) return false;
-    const local = DateTime.fromISO(completedAt, { setZone: true }).setZone(
-      timeZone,
-    );
-    return local.toISODate() === today;
+    return this.schedule.completedOn(completedAt, timeZone, today);
   }
 
   private async requireChore(id: string): Promise<ChoreEntity> {

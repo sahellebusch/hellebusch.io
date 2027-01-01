@@ -2,8 +2,6 @@ import { Module } from "@nestjs/common";
 import { SettingsModule } from "../settings/settings.module";
 import { ChoresOrpcController } from "./application/controllers/chores.orpc.controller";
 import { ApplyChoresPreviewCommandHandler } from "./application/cqrs/commands/apply-chores-preview.command";
-import { GetChoreBoardQueryHandler } from "./application/cqrs/queries/get-chore-board.query";
-import { ListTodosQueryHandler } from "./application/cqrs/queries/list-todos.query";
 import { ChoresService } from "./application/services/chores.service";
 import { ChoresTool } from "./application/tools/chores.tool";
 import { ChoreCompletionRepositoryPort } from "./domain/ports/chore-completion-repository.port";
@@ -31,14 +29,8 @@ import { DrizzleTodoAdapter } from "./infra/adapters/drizzle-todo.adapter";
     ChoresService,
     ChoresTool,
     ApplyChoresPreviewCommandHandler,
-    GetChoreBoardQueryHandler,
-    ListTodosQueryHandler,
   ],
-  exports: [
-    ApplyChoresPreviewCommandHandler,
-    GetChoreBoardQueryHandler,
-    ListTodosQueryHandler,
-  ],
+  exports: [ApplyChoresPreviewCommandHandler],
 })
 export class ChoresModule {}
 

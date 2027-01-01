@@ -16,6 +16,26 @@ export class ChoreScheduleDomainService {
     return iso;
   }
 
+  completedOn(
+    completedAt: string | null,
+    timeZone: string,
+    today: string,
+  ): boolean {
+    if (!completedAt) return false;
+    const local = DateTime.fromISO(completedAt, { setZone: true }).setZone(
+      timeZone,
+    );
+    return local.toISODate() === today;
+  }
+
+  nextDueAfterEdit(
+    hasCompletions: boolean,
+    firstDueOn: string,
+    currentNextDueOn: string,
+  ): string {
+    return hasCompletions ? currentNextDueOn : firstDueOn;
+  }
+
   localDateTime(timeZone: string, at: DateTime = DateTime.now()): string {
     const local = at.setZone(timeZone);
     const iso = local.toISO();

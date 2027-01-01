@@ -59,6 +59,22 @@ test("buckets, overdue days, and schedule labels follow the member date", () => 
     "Every 2 weeks",
   );
   assert.equal(schedule.scheduleLabel({ count: 1, unit: "months" }), "Monthly");
+  assert.equal(
+    schedule.completedOn(
+      "2027-01-02T06:30:00.000Z",
+      "America/Boise",
+      "2027-01-01",
+    ),
+    true,
+  );
+  assert.equal(
+    schedule.nextDueAfterEdit(false, "2027-01-08", "2027-01-01"),
+    "2027-01-08",
+  );
+  assert.equal(
+    schedule.nextDueAfterEdit(true, "2027-01-08", "2027-01-05"),
+    "2027-01-05",
+  );
 });
 
 test("complete advances from the completion date and undo restores the previous due date", () => {

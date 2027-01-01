@@ -1129,10 +1129,37 @@ export const choresOperations = {
   getTodo: post("chores.getTodo")
     .input(z.strictObject({ id: entityId }))
     .output(todo),
+  saveChore: post("chores.save").input(saveChoreInput).output(chore),
+  archiveChore: post("chores.archive")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  saveTodo: post("chores.saveTodo").input(saveTodoInput).output(todo),
+  archiveTodo: post("chores.archiveTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  completeChore: post("chores.complete")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  undoCompleteChore: post("chores.undoComplete")
+    .input(z.strictObject({ id: entityId }))
+    .output(choreBoard),
+  assignChore: post("chores.assign")
+    .input(z.strictObject({ id: entityId, ownerSeat }))
+    .output(chore),
+  completeTodo: post("chores.completeTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  undoTodo: post("chores.undoTodo")
+    .input(z.strictObject({ id: entityId }))
+    .output(todoList),
+  assignTodo: post("chores.assignTodo")
+    .input(z.strictObject({ id: entityId, ownerSeat }))
+    .output(todo),
 };
 export type ChoresOperation = keyof typeof choresOperations;
 
-// A write operation only prepares a review. There is exactly one commit endpoint.
+// Most write operations only prepare a review. Chores writes commit immediately.
+// There is exactly one preview commit endpoint.
 export const operations = {
   ...settingsOperations,
   ...healthOperations,
@@ -1345,32 +1372,6 @@ export const contract = {
   ...workoutOperations,
   ...kitchenOperations,
   ...choresOperations,
-  saveChore: post("chores.save").input(saveChoreInput).output(chore),
-  archiveChore: post("chores.archive")
-    .input(z.strictObject({ id: entityId }))
-    .output(choreBoard),
-  saveTodo: post("chores.saveTodo").input(saveTodoInput).output(todo),
-  archiveTodo: post("chores.archiveTodo")
-    .input(z.strictObject({ id: entityId }))
-    .output(todoList),
-  completeChore: post("chores.complete")
-    .input(z.strictObject({ id: entityId }))
-    .output(choreBoard),
-  undoCompleteChore: post("chores.undoComplete")
-    .input(z.strictObject({ id: entityId }))
-    .output(choreBoard),
-  assignChore: post("chores.assign")
-    .input(z.strictObject({ id: entityId, ownerSeat }))
-    .output(chore),
-  completeTodo: post("chores.completeTodo")
-    .input(z.strictObject({ id: entityId }))
-    .output(todoList),
-  undoTodo: post("chores.undoTodo")
-    .input(z.strictObject({ id: entityId }))
-    .output(todoList),
-  assignTodo: post("chores.assignTodo")
-    .input(z.strictObject({ id: entityId, ownerSeat }))
-    .output(todo),
   getRecipePhoto: post("kitchen.getRecipePhoto")
     .input(z.strictObject({ id: entityId }))
     .output(z.strictObject({ photo: chatImage.nullable() })),
