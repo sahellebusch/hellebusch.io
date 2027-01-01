@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+export const domainEntityId = z.ulid();
+
 export type RecipeIngredientRecord = {
   readonly quantity?: string;
   readonly unit?: string;

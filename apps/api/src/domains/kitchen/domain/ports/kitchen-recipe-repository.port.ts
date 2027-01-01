@@ -11,6 +11,7 @@ export type KitchenRecipeWhereUnique = WhereUnique<{
 
 export type KitchenRecipeWhere = Where<{
   query: string;
+  ranked: boolean;
 }>;
 
 export type FindOneKitchenRecipeOptions = {
@@ -35,10 +36,6 @@ export abstract class KitchenRecipeRepositoryPort {
   abstract findMany(
     options: FindManyKitchenRecipeOptions,
   ): Promise<KitchenRecipePage>;
-  abstract search(
-    query: string,
-    limit?: number,
-  ): Promise<KitchenRecipeEntity[]>;
   abstract save(
     entity: KitchenRecipeEntity,
     expectedRevision: number,

@@ -103,8 +103,13 @@ export class KitchenService {
   }
 
   async search(input: Input<"searchRecipes">): Promise<{ items: Recipe[] }> {
-    const items = await this.recipes.search(input.query, 8);
-    return { items: items.map((item) => toRecipeContract(item.snapshot())) };
+    const page = await this.recipes.findMany({
+      where: { query: input.query, ranked: true },
+      limit: 8,
+    });
+    return {
+      items: page.items.map((item) => toRecipeContract(item.snapshot())),
+    };
   }
 
   async importRecipe(input: ImportRecipeInput): Promise<RecipeCard> {

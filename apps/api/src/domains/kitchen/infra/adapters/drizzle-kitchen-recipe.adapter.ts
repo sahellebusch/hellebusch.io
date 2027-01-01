@@ -72,6 +72,23 @@ export class DrizzleKitchenRecipeAdapter extends KitchenRecipeRepositoryPort {
   }: FindManyKitchenRecipeOptions): Promise<KitchenRecipePage> {
     const limit = requestedLimit ?? 40;
     const query = where?.query?.trim();
+    if (where?.ranked) {
+      if (!query) return { items: [] };
+      const rows = await this.database.db
+        .select(recipeListColumns)
+        .from(kitchenRecipes)
+        .where(
+          sql`to_tsvector('english', coalesce(${kitchenRecipes.title}, '') || ' ' || coalesce(${kitchenRecipes.summary}, '') || ' ' || coalesce(${kitchenRecipes.searchText}, '') || ' ' || coalesce(${kitchenRecipes.notes}, '')) @@ websearch_to_tsquery('english', ${query})
+          OR ${kitchenRecipes.searchText} ILIKE ${`%${query}%`}
+          OR ${kitchenRecipes.title} ILIKE ${`%${query}%`}`,
+        )
+        .orderBy(
+          sql`ts_rank(to_tsvector('english', coalesce(${kitchenRecipes.title}, '') || ' ' || coalesce(${kitchenRecipes.summary}, '') || ' ' || coalesce(${kitchenRecipes.searchText}, '') || ' ' || coalesce(${kitchenRecipes.notes}, '')), websearch_to_tsquery('english', ${query})) DESC`,
+          asc(kitchenRecipes.title),
+        )
+        .limit(limit);
+      return { items: rows.map((row) => this.toDomain(row)) };
+    }
     const conditions = [];
     if (query) {
       conditions.push(
@@ -94,28 +111,9 @@ export class DrizzleKitchenRecipeAdapter extends KitchenRecipeRepositoryPort {
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
     const last = pageRows.at(-1);
     return {
-      items: pageRows.map((row) => this.toListDomain(row)),
+      items: pageRows.map((row) => this.toDomain(row)),
       ...(hasMore && last ? { nextCursor: String(last.seq) } : {}),
     };
-  }
-
-  async search(query: string, limit = 8): Promise<KitchenRecipeEntity[]> {
-    const trimmed = query.trim();
-    if (!trimmed) return [];
-    const rows = await this.database.db
-      .select(recipeListColumns)
-      .from(kitchenRecipes)
-      .where(
-        sql`to_tsvector('english', coalesce(${kitchenRecipes.title}, '') || ' ' || coalesce(${kitchenRecipes.summary}, '') || ' ' || coalesce(${kitchenRecipes.searchText}, '') || ' ' || coalesce(${kitchenRecipes.notes}, '')) @@ websearch_to_tsquery('english', ${trimmed})
-          OR ${kitchenRecipes.searchText} ILIKE ${`%${trimmed}%`}
-          OR ${kitchenRecipes.title} ILIKE ${`%${trimmed}%`}`,
-      )
-      .orderBy(
-        sql`ts_rank(to_tsvector('english', coalesce(${kitchenRecipes.title}, '') || ' ' || coalesce(${kitchenRecipes.summary}, '') || ' ' || coalesce(${kitchenRecipes.searchText}, '') || ' ' || coalesce(${kitchenRecipes.notes}, '')), websearch_to_tsquery('english', ${trimmed})) DESC`,
-        asc(kitchenRecipes.title),
-      )
-      .limit(limit);
-    return rows.map((row) => this.toListDomain(row));
   }
 
   async save(
@@ -153,25 +151,18 @@ export class DrizzleKitchenRecipeAdapter extends KitchenRecipeRepositoryPort {
     return updated[0]!.revision;
   }
 
-  private toDomain(row: RecipeRow): KitchenRecipeEntity {
-    const photo = recipePhoto(row.photoMediaType, row.photoData);
+  private toDomain(row: RecipeRow | RecipeListRow): KitchenRecipeEntity {
+    const photo =
+      "photoData" in row
+        ? recipePhoto(row.photoMediaType, row.photoData)
+        : null;
     return KitchenRecipeEntity.create({
       revision: row.revision,
       recipe: {
         ...recipeFields(row),
-        hasPhoto: Boolean(photo),
+        hasPhoto:
+          "photoData" in row ? Boolean(photo) : Boolean(row.photoMediaType),
         photo,
-      },
-    });
-  }
-
-  private toListDomain(row: RecipeListRow): KitchenRecipeEntity {
-    return KitchenRecipeEntity.create({
-      revision: row.revision,
-      recipe: {
-        ...recipeFields(row),
-        hasPhoto: Boolean(row.photoMediaType),
-        photo: null,
       },
     });
   }

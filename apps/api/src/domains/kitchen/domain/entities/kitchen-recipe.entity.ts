@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { KitchenRuleViolationError } from "../errors/kitchen.error";
 import {
+  domainEntityId,
   nameKey,
   type RecipeIngredientRecord,
   type RecipePhotoRecord,
@@ -21,7 +22,7 @@ const photoSchema = z.strictObject({
 
 const recipeSchema = z
   .strictObject({
-    id: z.string().regex(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/),
+    id: domainEntityId,
     title: z.string().trim().min(1).max(80),
     summary: z.string().trim().max(400),
     servings: z.number().int().min(1).max(48).nullable(),
